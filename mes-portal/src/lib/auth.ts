@@ -2,6 +2,15 @@ import type { NextAuthOptions } from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
+
+// ── 데모 계정 (백엔드 없이 동작) ─────────────────────────────
+const DEMO_ACCOUNTS: Record<string, { id: string; name: string; email: string; role: string }> = {
+  admin:    { id: 'demo-admin',    name: '관리자 (Demo)',  email: 'admin@ax-mes.demo',    role: 'ADMIN' },
+  operator: { id: 'demo-operator', name: '작업자 (Demo)',  email: 'operator@ax-mes.demo', role: 'OPERATOR' },
+  quality:  { id: 'demo-quality',  name: '품질담당 (Demo)',email: 'quality@ax-mes.demo',  role: 'QUALITY' },
+}
+const DEMO_PASSWORD = 'admin1234'
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -14,6 +23,27 @@ export const authOptions: NextAuthOptions = {
       async authorize(credentials) {
         if (!credentials?.username || !credentials?.password) return null
 
+        // ── Demo Mode: 백엔드 없이 로그인 ─────────────────────
+        if (IS_DEMO) {
+          const demoUser = DEMO_ACCOUNTS[credentials.username]
+          if (demoUser && credentials.password === DEMO_PASSWORD) {
+            return {
+              id:          demoUser.id,
+              name:        demoUser.name,
+              email:       demoUser.email,
+              image:       null,
+              username:    credentials.username,
+              roleCode:    demoUser.role,
+              roleName:    demoUser.role,
+              permissions: ['*'],
+              department:  '데모 부서',
+              accessToken: 'demo-token',
+            }
+          }
+          return null
+        }
+
+        // ── Real Mode: 백엔드 API 인증 ─────────────────────────
         try {
           const res = await fetch(`${API_URL}/api/auth/login`, {
             method:  'POST',
@@ -83,5 +113,5 @@ export const authOptions: NextAuthOptions = {
     error:  '/login',
   },
 
-  secret: process.env.NEXTAUTH_SECRET ?? 'MES_NEXTAUTH_SECRET_CHANGE_IN_PROD',
+  secret: process.env.NEXTAUTH_SECRET ?? 'AX-MES-DEMO-SECRET-KEY-2026',
 }

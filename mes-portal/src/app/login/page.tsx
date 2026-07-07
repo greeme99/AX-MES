@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useEffect, FormEvent } from 'react'
+import { useState, useEffect, FormEvent, Suspense } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Factory, Lock, User, AlertCircle, CheckCircle, Settings, WifiOff } from 'lucide-react'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? ''
+const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !API_URL
 
 type Tab = 'login' | 'setup'
 
@@ -37,7 +38,6 @@ function SetupForm({ onSuccess, apiReachable }: { onSuccess: () => void; apiReac
   const [loading, setLoading] = useState(false)
   const [error, setError]     = useState<string | null>(null)
   const [done, setDone]       = useState(false)
-
   const f = (k: keyof typeof form) => (v: string) => setForm(p => ({ ...p, [k]: v }))
 
   const handleSubmit = async (e: FormEvent) => {
@@ -45,7 +45,6 @@ function SetupForm({ onSuccess, apiReachable }: { onSuccess: () => void; apiReac
     if (!form.username || !form.password || !form.email) { setError('모든 필드를 입력해주세요.'); return }
     if (form.password.length < 6) { setError('비밀번호는 6자 이상이어야 합니다.'); return }
     if (form.password !== form.confirm) { setError('비밀번호가 일치하지 않습니다.'); return }
-
     setLoading(true); setError(null)
     try {
       const res  = await fetch(`${API_URL}/api/auth/setup`, {
@@ -57,36 +56,27 @@ function SetupForm({ onSuccess, apiReachable }: { onSuccess: () => void; apiReac
       setDone(true)
       setTimeout(onSuccess, 1500)
     } catch {
-      setError('서버에 연결할 수 없습니다. API가 실행 중인지 확인하세요.')
+      setError('서버에 연결할 수 없습니다.')
     } finally { setLoading(false) }
   }
 
-  if (!apiReachable) {
-    return (
-      <div className="flex flex-col items-center gap-3 py-6 text-center">
-        <div className="w-12 h-12 bg-red-500/10 rounded-full flex items-center justify-center">
-          <WifiOff className="w-6 h-6 text-red-400" />
-        </div>
-        <p className="text-sm text-red-400 font-medium">API 서버에 연결할 수 없습니다</p>
-        <p className="text-xs text-slate-500">
-          백엔드가 실행 중인지 확인하세요.<br />
-          <code className="text-slate-400">cd api && npm run start:dev</code>
-        </p>
+  if (!apiReachable) return (
+    <div className="flex flex-col items-center gap-3 py-6 text-center">
+      <div className="w-12 h-12 bg-red-500/10 rounded-full flex items-center justify-center">
+        <WifiOff className="w-6 h-6 text-red-400" />
       </div>
-    )
-  }
+      <p className="text-sm text-red-400 font-medium">API 서버에 연결할 수 없습니다</p>
+    </div>
+  )
 
-  if (done) {
-    return (
-      <div className="flex flex-col items-center gap-3 py-6">
-        <div className="w-12 h-12 bg-green-500/20 rounded-full flex items-center justify-center">
-          <CheckCircle className="w-6 h-6 text-green-400" />
-        </div>
-        <p className="text-sm text-green-400 font-medium">관리자 계정이 생성되었습니다!</p>
-        <p className="text-xs text-slate-500">로그인 탭으로 이동 중...</p>
+  if (done) return (
+    <div className="flex flex-col items-center gap-3 py-6">
+      <div className="w-12 h-12 bg-green-500/20 rounded-full flex items-center justify-center">
+        <CheckCircle className="w-6 h-6 text-green-400" />
       </div>
-    )
-  }
+      <p className="text-sm text-green-400 font-medium">관리자 계정이 생성되었습니다!</p>
+    </div>
+  )
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -95,11 +85,11 @@ function SetupForm({ onSuccess, apiReachable }: { onSuccess: () => void; apiReac
           <AlertCircle className="w-4 h-4 shrink-0" />{error}
         </div>
       )}
-      <Input label="아이디 *"             value={form.username} onChange={f('username')} placeholder="admin"             icon={User} autoFocus />
-      <Input label="이름 *"               value={form.name}     onChange={f('name')}     placeholder="시스템 관리자" />
-      <Input label="이메일 *"             value={form.email}    onChange={f('email')}    placeholder="admin@mes.local"   type="email" />
-      <Input label="비밀번호 * (6자 이상)" type="password"       value={form.password}    onChange={f('password')}  placeholder="••••••" icon={Lock} />
-      <Input label="비밀번호 확인 *"       type="password"       value={form.confirm}     onChange={f('confirm')}   placeholder="••••••" icon={Lock} />
+      <Input label="아이디 *"              value={form.username} onChange={f('username')} placeholder="admin"           icon={User} autoFocus />
+      <Input label="이름 *"                value={form.name}     onChange={f('name')}     placeholder="시스템 관리자" />
+      <Input label="이메일 *"              value={form.email}    onChange={f('email')}    placeholder="admin@mes.local" type="email" />
+      <Input label="비밀번호 * (6자 이상)" type="password"        value={form.password}    onChange={f('password')}      placeholder="••••••" icon={Lock} />
+      <Input label="비밀번호 확인 *"        type="password"        value={form.confirm}     onChange={f('confirm')}       placeholder="••••••" icon={Lock} />
       <button type="submit" disabled={loading}
         className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-medium py-2.5 rounded-lg text-sm transition-colors"
       >
@@ -111,8 +101,8 @@ function SetupForm({ onSuccess, apiReachable }: { onSuccess: () => void; apiReac
 
 function LoginForm({ callbackUrl, apiReachable }: { callbackUrl: string; apiReachable: boolean }) {
   const router = useRouter()
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
+  const [username, setUsername] = useState(IS_DEMO ? 'admin' : '')
+  const [password, setPassword] = useState(IS_DEMO ? 'admin1234' : '')
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState<string | null>(null)
 
@@ -129,23 +119,22 @@ function LoginForm({ callbackUrl, apiReachable }: { callbackUrl: string; apiReac
     }
   }
 
-  if (!apiReachable) {
-    return (
-      <div className="flex flex-col items-center gap-3 py-6 text-center">
-        <div className="w-12 h-12 bg-red-500/10 rounded-full flex items-center justify-center">
-          <WifiOff className="w-6 h-6 text-red-400" />
-        </div>
-        <p className="text-sm text-red-400 font-medium">API 서버에 연결할 수 없습니다</p>
-        <p className="text-xs text-slate-500">
-          백엔드가 실행 중인지 확인하세요.<br />
-          <code className="text-slate-400">cd api && npm run start:dev</code>
-        </p>
+  if (!apiReachable && !IS_DEMO) return (
+    <div className="flex flex-col items-center gap-3 py-6 text-center">
+      <div className="w-12 h-12 bg-red-500/10 rounded-full flex items-center justify-center">
+        <WifiOff className="w-6 h-6 text-red-400" />
       </div>
-    )
-  }
+      <p className="text-sm text-red-400 font-medium">API 서버에 연결할 수 없습니다</p>
+    </div>
+  )
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {IS_DEMO && (
+        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-3 py-2.5 text-xs text-blue-300">
+          🎯 <strong>Demo 계정:</strong> admin / admin1234
+        </div>
+      )}
       {error && (
         <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/30 text-red-400 px-3 py-2.5 rounded-lg text-sm">
           <AlertCircle className="w-4 h-4 shrink-0" />{error}
@@ -162,19 +151,20 @@ function LoginForm({ callbackUrl, apiReachable }: { callbackUrl: string; apiReac
   )
 }
 
-export default function LoginPage() {
+// ── useSearchParams는 Suspense 내부에서만 사용 ────────────────
+function LoginPageInner() {
   const params      = useSearchParams()
   const callbackUrl = params.get('callbackUrl') ?? '/'
 
   const [tab, setTab]                   = useState<Tab>('login')
   const [needsSetup, setNeedsSetup]     = useState<boolean | null>(null)
-  const [apiReachable, setApiReachable] = useState<boolean | null>(null)
-  const [checking, setChecking]         = useState(true)
+  const [apiReachable, setApiReachable] = useState<boolean | null>(IS_DEMO ? true : null)
+  const [checking, setChecking]         = useState(!IS_DEMO)
 
   useEffect(() => {
+    if (IS_DEMO) return
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 5000)  // 5초 타임아웃
-
+    const timer = setTimeout(() => controller.abort(), 5000)
     fetch(`${API_URL}/api/auth/setup/status`, { signal: controller.signal })
       .then(r => r.json())
       .then(b => {
@@ -184,47 +174,38 @@ export default function LoginPage() {
         setNeedsSetup(ns)
         if (ns) setTab('setup')
       })
-      .catch(() => {
-        clearTimeout(timer)
-        setApiReachable(false)
-        setNeedsSetup(null)
-      })
+      .catch(() => { clearTimeout(timer); setApiReachable(false); setNeedsSetup(null) })
       .finally(() => setChecking(false))
   }, [])
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
-        {/* 로고 */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-600 rounded-2xl mb-4 shadow-lg shadow-blue-500/30">
             <Factory className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-white">MES Portal</h1>
-          <p className="text-slate-400 text-sm mt-1">Manufacturing Execution System</p>
+          <h1 className="text-2xl font-bold text-white">AX-MES Portal</h1>
+          <p className="text-slate-400 text-sm mt-1">Manufacturing Execution System{IS_DEMO ? ' · Demo' : ''}</p>
         </div>
 
-        {/* 카드 */}
         <div className="bg-white/5 backdrop-blur border border-white/10 rounded-2xl shadow-2xl overflow-hidden">
-          {/* 탭 헤더 */}
-          <div className="flex border-b border-white/10">
-            <button onClick={() => setTab('login')}
-              className={`flex-1 py-3.5 text-sm font-medium transition-colors ${
-                tab === 'login' ? 'text-white bg-white/5 border-b-2 border-blue-500' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >로그인</button>
-            <button onClick={() => setTab('setup')}
-              className={`flex-1 py-3.5 text-sm font-medium transition-colors flex items-center justify-center gap-1.5 ${
-                tab === 'setup' ? 'text-white bg-white/5 border-b-2 border-emerald-500' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Settings className="w-3.5 h-3.5" />
-              초기 설정
-              {needsSetup === true && (
-                <span className="ml-1 bg-emerald-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold leading-none">필요</span>
-              )}
-            </button>
-          </div>
+          {!IS_DEMO && (
+            <div className="flex border-b border-white/10">
+              <button onClick={() => setTab('login')}
+                className={`flex-1 py-3.5 text-sm font-medium transition-colors ${tab === 'login' ? 'text-white bg-white/5 border-b-2 border-blue-500' : 'text-slate-400 hover:text-slate-200'}`}
+              >로그인</button>
+              <button onClick={() => setTab('setup')}
+                className={`flex-1 py-3.5 text-sm font-medium transition-colors flex items-center justify-center gap-1.5 ${tab === 'setup' ? 'text-white bg-white/5 border-b-2 border-emerald-500' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                <Settings className="w-3.5 h-3.5" />
+                초기 설정
+                {needsSetup === true && (
+                  <span className="ml-1 bg-emerald-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold leading-none">필요</span>
+                )}
+              </button>
+            </div>
+          )}
 
           <div className="p-6">
             {checking ? (
@@ -232,48 +213,52 @@ export default function LoginPage() {
                 <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
                 <p className="text-xs text-slate-500">API 서버 확인 중...</p>
               </div>
-            ) : tab === 'login' ? (
+            ) : (IS_DEMO || tab === 'login') ? (
               <>
                 <LoginForm callbackUrl={callbackUrl} apiReachable={apiReachable === true} />
-                {apiReachable && needsSetup && (
+                {apiReachable && needsSetup && !IS_DEMO && (
                   <div className="mt-4 p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
                     <p className="text-xs text-amber-400 font-medium">⚠ 등록된 사용자가 없습니다</p>
                     <p className="text-xs text-amber-500/70 mt-0.5">
-                      <button onClick={() => setTab('setup')} className="underline hover:text-amber-300">
-                        초기 설정 탭
-                      </button>에서 관리자 계정을 먼저 만들어주세요.
+                      <button onClick={() => setTab('setup')} className="underline hover:text-amber-300">초기 설정 탭</button>에서 관리자 계정을 먼저 만들어주세요.
                     </p>
                   </div>
                 )}
               </>
             ) : (
               <>
-                {/* 사용자가 이미 있을 때만 안내 표시 (API 연결 불가 시에는 표시 안 함) */}
                 {apiReachable === true && needsSetup === false && (
                   <div className="mb-4 p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg">
                     <p className="text-xs text-blue-300">
                       이미 등록된 사용자가 있습니다.{' '}
-                      <button onClick={() => setTab('login')} className="underline hover:text-blue-200">
-                        로그인
-                      </button>하거나 관리자에게 계정을 요청하세요.
+                      <button onClick={() => setTab('login')} className="underline hover:text-blue-200">로그인</button>하거나 관리자에게 계정을 요청하세요.
                     </p>
                   </div>
                 )}
-                <SetupForm
-                  onSuccess={() => { setNeedsSetup(false); setTab('login') }}
-                  apiReachable={apiReachable === true}
-                />
+                <SetupForm onSuccess={() => { setNeedsSetup(false); setTab('login') }} apiReachable={apiReachable === true} />
               </>
             )}
           </div>
 
           <div className="px-6 pb-5 border-t border-white/5 pt-3">
             <p className="text-xs text-slate-600 text-center">
-              로그인 후 시스템 &gt; 사용자 관리에서 추가 계정을 생성할 수 있습니다
+              {IS_DEMO ? 'Demo Mode — 실제 데이터는 저장되지 않습니다' : '로그인 후 시스템 > 사용자 관리에서 추가 계정을 생성할 수 있습니다'}
             </p>
           </div>
         </div>
       </div>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    }>
+      <LoginPageInner />
+    </Suspense>
   )
 }
