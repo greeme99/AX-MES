@@ -1,0 +1,250 @@
+// 재고/WIP 서비스 — 재고 조회, 입출고 트랜잭션, 부족 감지 알람 (MES_개발명세서_v2 BE-05)
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common'
+import { Prisma } from '@prisma/client'
+import { PrismaService } from '../../prisma/prisma.service'
+import { AlarmService } from '../alarm/alarm.service'
+import { CreateMovementDto, MovementTypeDto } from './dto/create-movement.dto'
+
+const STOCK_SELECT = {
+  id: true,
+  locationCode: true,
+  lotNo: true,
+  qtyOnHand: true,
+  qtyAllocated: true,
+  safetyStock: true,
+  unitCode: true,
+  updatedAt: true,
+  item: { select: { id: true, itemCode: true, name: true, itemType: true, unit: true } },
+} as const
+
+type StockRow = Prisma.InventoryStockGetPayload<{ select: typeof STOCK_SELECT }>
+
+@Injectable()
+export class InventoryService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly alarmService: AlarmService,
+  ) {}
+
+  // ── 재고 목록 ─────────────────────────────────────────────
+  async findStocks(opts?: { q?: string; locationCode?: string; shortageOnly?: boolean }) {
+    const stocks = await this.prisma.inventoryStock.findMany({
+      where: {
+        locationCode: opts?.locationCode || undefined,
+        item: opts?.q
+          ? { OR: [{ itemCode: { contains: opts.q, mode: 'insensitive' } }, { name: { contains: opts.q, mode: 'insensitive' } }] }
+          : undefined,
+      },
+      select: STOCK_SELECT,
+      orderBy: [{ item: { itemCode: 'asc' } }, { locationCode: 'asc' }],
+    })
+    const rows = stocks.map((s) => this._formatStock(s))
+    return opts?.shortageOnly ? rows.filter((r) => r.isShortage) : rows
+  }
+
+  // ── WIP 현황 ─────────────────────────────────────────────
+  async findWip(workOrderId?: string) {
+    const wips = await this.prisma.wip.findMany({
+      where: workOrderId ? { workOrderId } : undefined,
+      select: {
+        id: true,
+        processCode: true,
+        qtyWip: true,
+        lineCode: true,
+        updatedAt: true,
+        workOrder: {
+          select: {
+            id: true, woNumber: true, status: true,
+            item: { select: { itemCode: true, name: true } },
+          },
+        },
+      },
+      orderBy: [{ workOrder: { woNumber: 'asc' } }, { processCode: 'asc' }],
+    })
+    return wips.map((w) => ({
+      id: w.id,
+      processCode: w.processCode,
+      qtyWip: Number(w.qtyWip),
+      lineCode: w.lineCode,
+      updatedAt: w.updatedAt,
+      workOrderId: w.workOrder.id,
+      woNumber: w.workOrder.woNumber,
+      woStatus: w.workOrder.status,
+      itemCode: w.workOrder.item.itemCode,
+      itemName: w.workOrder.item.name,
+    }))
+  }
+
+  // ── 입출고 이력 ───────────────────────────────────────────
+  async findMovements(opts?: { stockId?: string; itemId?: string; limit?: number }) {
+    const movements = await this.prisma.stockMovement.findMany({
+      where: {
+        stockId: opts?.stockId || undefined,
+        stock: opts?.itemId ? { itemId: opts.itemId } : undefined,
+      },
+      select: {
+        id: true, movementType: true, qty: true, referenceNo: true, note: true,
+        createdBy: true, createdAt: true,
+        stock: {
+          select: {
+            id: true, locationCode: true, lotNo: true,
+            item: { select: { itemCode: true, name: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: opts?.limit ?? 100,
+    })
+    return movements.map((m) => ({
+      id: m.id,
+      movementType: m.movementType,
+      qty: Number(m.qty),
+      referenceNo: m.referenceNo,
+      note: m.note,
+      createdBy: m.createdBy,
+      createdAt: m.createdAt,
+      stockId: m.stock.id,
+      locationCode: m.stock.locationCode,
+      lotNo: m.stock.lotNo,
+      itemCode: m.stock.item.itemCode,
+      itemName: m.stock.item.name,
+    }))
+  }
+
+  // ── 입출고 등록 (트랜잭션) ─────────────────────────────────
+  async createMovement(dto: CreateMovementDto) {
+    const item = await this.prisma.item.findUnique({ where: { id: dto.itemId } })
+    if (!item) throw new NotFoundException(`Item ${dto.itemId} not found`)
+
+    if (dto.movementType === MovementTypeDto.TRANSFER && !dto.targetLocationCode) {
+      throw new BadRequestException('TRANSFER는 targetLocationCode가 필수입니다.')
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const source = await this._upsertStock(tx, dto.itemId, dto.locationCode, dto.lotNo, item.unit)
+
+      const delta =
+        dto.movementType === MovementTypeDto.RECEIPT ? dto.qty
+        : dto.movementType === MovementTypeDto.ADJUST ? dto.qty
+        : -dto.qty // ISSUE, TRANSFER(원천 차감)
+
+      const newQty = Number(source.qtyOnHand) + delta
+      if (newQty < 0) {
+        throw new BadRequestException(
+          `재고 부족: ${item.itemCode} @ ${dto.locationCode} 현재고 ${Number(source.qtyOnHand)} < 출고요청 ${dto.qty}`,
+        )
+      }
+
+      const updated = await tx.inventoryStock.update({
+        where: { id: source.id },
+        data: { qtyOnHand: newQty },
+        select: STOCK_SELECT,
+      })
+
+      await tx.stockMovement.create({
+        data: {
+          stockId: source.id,
+          movementType: dto.movementType,
+          qty: dto.qty,
+          referenceNo: dto.referenceNo,
+          note: dto.note,
+          createdBy: dto.createdBy,
+        },
+      })
+
+      // TRANSFER: 목적지 위치 입고
+      if (dto.movementType === MovementTypeDto.TRANSFER && dto.targetLocationCode) {
+        const target = await this._upsertStock(tx, dto.itemId, dto.targetLocationCode, dto.lotNo, item.unit)
+        await tx.inventoryStock.update({
+          where: { id: target.id },
+          data: { qtyOnHand: Number(target.qtyOnHand) + dto.qty },
+        })
+        await tx.stockMovement.create({
+          data: {
+            stockId: target.id,
+            movementType: 'RECEIPT',
+            qty: dto.qty,
+            referenceNo: dto.referenceNo,
+            note: `TRANSFER from ${dto.locationCode}`,
+            createdBy: dto.createdBy,
+          },
+        })
+      }
+
+      return updated
+    })
+
+    // 부족 감지 → 알람 (inventory.shortage.detected)
+    const formatted = this._formatStock(result)
+    if (formatted.isShortage) {
+      this.alarmService.create({
+        severity: 'WARNING',
+        category: 'INVENTORY',
+        code: 'INVENTORY_SHORTAGE',
+        title: '재고 부족',
+        message: `${formatted.itemCode} @ ${formatted.locationCode} 현재고 ${formatted.qtyOnHand} < 안전재고 ${formatted.safetyStock}`,
+        sourceId: formatted.id,
+        sourceRef: formatted.itemCode,
+      })
+    }
+    return formatted
+  }
+
+  // ── 재고 KPI 요약 ─────────────────────────────────────────
+  async getSummary() {
+    const [stocks, wipAgg, todayMoves] = await Promise.all([
+      this.prisma.inventoryStock.findMany({ select: STOCK_SELECT }),
+      this.prisma.wip.aggregate({ _sum: { qtyWip: true }, _count: true }),
+      this.prisma.stockMovement.count({
+        where: { createdAt: { gte: new Date(new Date().setHours(0, 0, 0, 0)) } },
+      }),
+    ])
+    const rows = stocks.map((s) => this._formatStock(s))
+    return {
+      totalStockItems: rows.length,
+      shortageCount: rows.filter((r) => r.isShortage).length,
+      totalQtyOnHand: rows.reduce((acc, r) => acc + r.qtyOnHand, 0),
+      totalWipQty: Number(wipAgg._sum.qtyWip ?? 0),
+      wipCount: wipAgg._count,
+      todayMovements: todayMoves,
+    }
+  }
+
+  // ── 내부 유틸 ─────────────────────────────────────────────
+  private async _upsertStock(
+    tx: Prisma.TransactionClient,
+    itemId: string,
+    locationCode: string,
+    lotNo: string | undefined,
+    unit: string,
+  ) {
+    const existing = await tx.inventoryStock.findFirst({
+      where: { itemId, locationCode, lotNo: lotNo ?? null },
+    })
+    if (existing) return existing
+    return tx.inventoryStock.create({
+      data: { itemId, locationCode, lotNo: lotNo ?? null, qtyOnHand: 0, qtyAllocated: 0, unitCode: unit },
+    })
+  }
+
+  private _formatStock(s: StockRow) {
+    const qtyOnHand = Number(s.qtyOnHand)
+    const safetyStock = s.safetyStock !== null ? Number(s.safetyStock) : null
+    return {
+      id: s.id,
+      itemId: s.item.id,
+      itemCode: s.item.itemCode,
+      itemName: s.item.name,
+      itemType: s.item.itemType,
+      locationCode: s.locationCode,
+      lotNo: s.lotNo,
+      qtyOnHand,
+      qtyAllocated: Number(s.qtyAllocated),
+      qtyAvailable: qtyOnHand - Number(s.qtyAllocated),
+      safetyStock,
+      isShortage: safetyStock !== null && qtyOnHand < safetyStock,
+      unitCode: s.unitCode,
+      updatedAt: s.updatedAt,
+    }
+  }
+}

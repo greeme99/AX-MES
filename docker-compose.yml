@@ -1,0 +1,71 @@
+version: '3.9'
+
+# ═══════════════════════════════════════════════
+# MES Portal – Docker Compose
+# 서비스: PostgreSQL + NestJS API + Next.js Portal
+# ═══════════════════════════════════════════════
+
+services:
+
+  # ── PostgreSQL 16 ─────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: mes-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER:     mes
+      POSTGRES_PASSWORD: mes1234
+      POSTGRES_DB:       mes_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mes -d mes_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── NestJS API ────────────────────────────────
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: mes-api
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV:      production
+      PORT:          4000
+      DATABASE_URL:  postgresql://mes:mes1234@postgres:5432/mes_db
+      FRONTEND_URL:  http://localhost:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/api/health/ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Next.js Portal ────────────────────────────
+  mes-portal:
+    build:
+      context: ./mes-portal
+      dockerfile: Dockerfile
+    container_name: mes-portal
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV:                  production
+      NEXT_TELEMETRY_DISABLED:   "1"
+      NEXT_PUBLIC_API_BASE_URL:  http://api:4000/api
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+    name: mes_postgres_data

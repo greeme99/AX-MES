@@ -1,0 +1,31 @@
+﻿change_id,domain,object_type,object_id,change_type,before_value,after_value,requested_by,approved_by,requested_at,approved_at,status,data_quality_flag
+MRM-00001,시스템,Machine,MCH-002,Update,status=Active,version=V1.1,admin,,2026-06-05 15:00:00,,Pending Review,중복
+MRM-00002,자재,Machine,RM-0004,Create,cycle=30,qty=2,planner01,,2026-05-14 03:00:00,,Requested,불일치
+MRM-00003,시스템,Machine,FG-FX220,Version Up,qty=1,cycle=14,facility01,,2026-05-19 04:00:00,2026-05-20 17:00:00,Rejected,정상
+MRM-00004,방법,BOM,OPR-012,Deactivate,qty=1,grade=A,mrm01,mrm_leader,2026-05-24 12:00:00,2026-05-26 02:00:00,Rejected,중복
+MRM-00005,자재,BOM,RM-0009,Version Up,,grade=A,facility01,mrm_leader,2026-05-24 17:00:00,2026-05-25 19:00:00,Applied,누락
+MRM-00006,인력,Routing,OPR-006,Update,status=Active,qty=2,facility01,admin,2026-06-14 19:00:00,2026-06-16 10:00:00,Approved,불일치
+MRM-00007,인력,Item,OPR-009,Create,,qty=2,mrm01,mrm_leader,2026-06-21 23:00:00,,Pending Review,중복
+MRM-00008,시스템,InspectionPlan,OPR-015,Create,status=Active,cycle=14,planner01,mrm_leader,2026-06-01 15:00:00,2026-06-01 19:00:00,Applied,정상
+MRM-00009,자재,Machine,MCH-023,Create,,qty=2,planner01,mrm_leader,2026-05-12 14:00:00,,Pending Review,불일치
+MRM-00010,설비,Machine,MCH-021,Create,status=Active,version=V1.1,admin,mrm_leader,2026-06-11 05:00:00,2026-06-12 03:00:00,Approved,중복
+MRM-00011,인력,ReasonCode,MCH-012,Update,,status=Active,mrm01,mrm_leader,2026-06-10 06:00:00,2026-06-11 15:00:00,Approved,불일치
+MRM-00012,자재,Routing,MCH-001,Create,status=Active,status=Active,admin,admin,2026-06-15 20:00:00,2026-06-18 00:00:00,Applied,누락
+MRM-00013,설비,Item,OPR-023,Deactivate,status=Active,version=V1.1,mrm01,admin,2026-06-17 09:00:00,2026-06-18 17:00:00,Approved,정상
+MRM-00014,자재,Routing,OPR-002,Update,cycle=30,version=V1.1,mrm01,admin,2026-05-15 12:00:00,,Pending Review,중복
+MRM-00015,방법,Machine,OPR-016,Create,,qty=2,mrm01,mrm_leader,2026-05-08 10:00:00,2026-05-09 12:00:00,Applied,누락
+MRM-00016,방법,InspectionPlan,RM-0009,Deactivate,cycle=30,grade=A,admin,mrm_leader,2026-06-12 03:00:00,2026-06-13 03:00:00,Applied,누락
+MRM-00017,설비,Item,RM-0011,Create,status=Active,version=V1.1,admin,admin,2026-05-08 23:00:00,2026-05-09 04:00:00,Rejected,누락
+MRM-00018,방법,BOM,OPR-019,Update,grade=B,cycle=14,planner01,,2026-05-18 23:00:00,,Requested,불일치
+MRM-00019,인력,BOM,FG-GX700,Version Up,,grade=A,mrm01,,2026-05-29 13:00:00,2026-05-31 06:00:00,Rejected,불일치
+MRM-00020,자재,BOM,MCH-002,Version Up,status=Active,grade=A,facility01,admin,2026-06-01 13:00:00,,Pending Review,불일치
+MRM-00021,방법,Operator,MCH-016,Create,qty=1,version=V1.1,facility01,,2026-06-12 10:00:00,2026-06-12 14:00:00,Rejected,누락
+MRM-00022,방법,Routing,OPR-006,Create,grade=B,cycle=14,admin,,2026-06-16 15:00:00,2026-06-17 14:00:00,Applied,불일치
+MRM-00023,자재,Machine,MCH-005,Deactivate,grade=B,status=Active,facility01,mrm_leader,2026-06-19 16:00:00,2026-06-21 22:00:00,Rejected,정상
+MRM-00024,방법,InspectionPlan,RM-0009,Deactivate,cycle=30,qty=2,facility01,,2026-05-15 15:00:00,,Requested,정상
+MRM-00025,시스템,InspectionPlan,FG-GX700,Update,,qty=2,admin,admin,2026-06-04 08:00:00,,Pending Review,불일치
+MRM-00026,시스템,Operator,MCH-014,Update,status=Active,status=Active,mrm01,,2026-05-16 16:00:00,2026-05-16 18:00:00,Approved,중복
+MRM-00027,설비,Item,MCH-026,Version Up,qty=1,version=V1.1,facility01,,2026-06-13 18:00:00,,Requested,불일치
+MRM-00028,인력,Routing,FG-CX500,Version Up,qty=1,cycle=14,mrm01,,2026-06-22 03:00:00,,Pending Review,누락
+MRM-00029,설비,ReasonCode,MCH-003,Version Up,,status=Active,facility01,,2026-05-17 06:00:00,2026-05-17 20:00:00,Rejected,중복
+MRM-00030,설비,Routing,MCH-003,Create,status=Active,status=Active,mrm01,mrm_leader,2026-05-09 03:00:00,2026-05-11 16:00:00,Approved,누락

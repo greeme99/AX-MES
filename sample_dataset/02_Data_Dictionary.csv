@@ -1,0 +1,292 @@
+﻿dataset,dataset_desc,column_name,data_type,required,key_type,description,sample_value,validation_hint
+10_Item_Master,품목/제품/자재 기준정보,item_id,text,Y,PK,품목/자재/완제품 코드,FG-AX100,
+10_Item_Master,품목/제품/자재 기준정보,item_name,text,Y,,item name,스마트 모듈 A100,
+10_Item_Master,품목/제품/자재 기준정보,item_type,text,Y,,item type,완제품,
+10_Item_Master,품목/제품/자재 기준정보,model,text,N,,model,AX100,
+10_Item_Master,품목/제품/자재 기준정보,category,datetime,N,,category,전자모듈,
+10_Item_Master,품목/제품/자재 기준정보,uom,text,N,,uom,EA,
+10_Item_Master,품목/제품/자재 기준정보,customer,text,N,,customer,LG,
+10_Item_Master,품목/제품/자재 기준정보,standard_tact_sec,number,N,,standard tact sec,45,
+10_Item_Master,품목/제품/자재 기준정보,inspection_plan_id,text,N,FK,inspection plan id,IP-FG-001,참조무결성 확인
+10_Item_Master,품목/제품/자재 기준정보,active_flag,text,N,,active flag,Y,
+10_Item_Master,품목/제품/자재 기준정보,created_at,datetime,N,,생성 일시,2025-06-21,
+10_Item_Master,품목/제품/자재 기준정보,updated_at,datetime,N,,수정 일시,2026-06-02,
+11_BOM_Master,완제품-자재 소요량 기준정보,bom_id,text,Y,PK,bom id,BOM-001-01,
+11_BOM_Master,완제품-자재 소요량 기준정보,parent_item_id,text,Y,FK,parent item id,FG-AX100,참조무결성 확인
+11_BOM_Master,완제품-자재 소요량 기준정보,component_item_id,text,Y,FK,component item id,RM-0006,참조무결성 확인
+11_BOM_Master,완제품-자재 소요량 기준정보,component_name,text,N,,component name,Housing,
+11_BOM_Master,완제품-자재 소요량 기준정보,qty_per,number,N,,qty per,8,
+11_BOM_Master,완제품-자재 소요량 기준정보,uom,text,N,,uom,EA,
+11_BOM_Master,완제품-자재 소요량 기준정보,scrap_rate_pct,datetime,N,,scrap rate pct,0.3,
+11_BOM_Master,완제품-자재 소요량 기준정보,version,text,N,,version,V1.0,
+11_BOM_Master,완제품-자재 소요량 기준정보,effective_from,text,N,,effective from,2026-01-01,
+11_BOM_Master,완제품-자재 소요량 기준정보,effective_to,text,N,,effective to,,
+11_BOM_Master,완제품-자재 소요량 기준정보,status,datetime,Y,,업무 상태값,Active,
+12_Routing_Master,제품별 공정 라우팅/표준시간,routing_id,text,Y,PK,routing id,RT-001,
+12_Routing_Master,제품별 공정 라우팅/표준시간,item_id,text,Y,FK,품목/자재/완제품 코드,FG-AX100,참조무결성 확인
+12_Routing_Master,제품별 공정 라우팅/표준시간,operation_seq,datetime,Y,,operation seq,10,
+12_Routing_Master,제품별 공정 라우팅/표준시간,operation_id,datetime,N,FK,operation id,OP10,참조무결성 확인
+12_Routing_Master,제품별 공정 라우팅/표준시간,operation_name,datetime,N,,operation name,SMT 투입,
+12_Routing_Master,제품별 공정 라우팅/표준시간,work_center_id,text,N,FK,work center id,WC-SMT-03,참조무결성 확인
+12_Routing_Master,제품별 공정 라우팅/표준시간,default_machine_group,text,N,,default machine group,SMT,
+12_Routing_Master,제품별 공정 라우팅/표준시간,std_cycle_time_sec,datetime,N,,std cycle time sec,24,
+12_Routing_Master,제품별 공정 라우팅/표준시간,setup_time_min,datetime,N,,setup time min,10,
+12_Routing_Master,제품별 공정 라우팅/표준시간,inspection_required,text,N,,inspection required,Y,
+12_Routing_Master,제품별 공정 라우팅/표준시간,active_flag,text,N,,active flag,Y,
+13_Machine_Master,라인/설비 기준정보,machine_id,text,Y,PK,설비 고유 ID,MCH-001,
+13_Machine_Master,라인/설비 기준정보,machine_name,text,Y,,machine name,Line01-Mounter-01,
+13_Machine_Master,라인/설비 기준정보,line_id,text,Y,FK,생산 라인 ID,Line01,참조무결성 확인
+13_Machine_Master,라인/설비 기준정보,work_center_id,text,N,FK,work center id,WC-SMT-01,참조무결성 확인
+13_Machine_Master,라인/설비 기준정보,machine_type,text,N,,machine type,Mounter,
+13_Machine_Master,라인/설비 기준정보,status,datetime,Y,,업무 상태값,RUNNING,
+13_Machine_Master,라인/설비 기준정보,install_date,datetime,N,,install date,2024-05-01,
+13_Machine_Master,라인/설비 기준정보,pm_cycle_days,text,N,,pm cycle days,60,
+13_Machine_Master,라인/설비 기준정보,maker,text,N,,maker,Yamaha,
+13_Machine_Master,라인/설비 기준정보,criticality,text,N,,criticality,B,
+13_Machine_Master,라인/설비 기준정보,active_flag,text,N,,active flag,Y,
+14_Operator_Master,작업자/스킬 기준정보,operator_id,datetime,Y,PK,operator id,OPR-001,
+14_Operator_Master,작업자/스킬 기준정보,operator_name,datetime,Y,,operator name,김민준,
+14_Operator_Master,작업자/스킬 기준정보,team,text,Y,,team,생산3팀,
+14_Operator_Master,작업자/스킬 기준정보,shift,text,N,,shift,B,
+14_Operator_Master,작업자/스킬 기준정보,line_id,text,N,FK,생산 라인 ID,Line03,참조무결성 확인
+14_Operator_Master,작업자/스킬 기준정보,skill_grade,text,N,,skill grade,C,
+14_Operator_Master,작업자/스킬 기준정보,skill_codes,text,N,,skill codes,"PM,AOI,SMT,ASSY",
+14_Operator_Master,작업자/스킬 기준정보,certification_valid_to,datetime,N,,certification valid to,2027-03-22,
+14_Operator_Master,작업자/스킬 기준정보,status,datetime,Y,,업무 상태값,Available,
+14_Operator_Master,작업자/스킬 기준정보,active_flag,text,N,,active flag,Y,
+20_Production_Plan,생산계획 업로드 데이터,plan_id,text,Y,PK,plan id,PLAN-20260615-001,
+20_Production_Plan,생산계획 업로드 데이터,plan_date,datetime,Y,,plan date,2026-06-15,
+20_Production_Plan,생산계획 업로드 데이터,shift,text,Y,,shift,B,
+20_Production_Plan,생산계획 업로드 데이터,item_id,text,N,FK,품목/자재/완제품 코드,FG-DX310,참조무결성 확인
+20_Production_Plan,생산계획 업로드 데이터,customer,text,N,,customer,Hyundai,
+20_Production_Plan,생산계획 업로드 데이터,plan_qty,number,N,,plan qty,1000,
+20_Production_Plan,생산계획 업로드 데이터,due_date,datetime,N,,due date,2026-06-20,
+20_Production_Plan,생산계획 업로드 데이터,priority,text,N,,priority,Medium,
+20_Production_Plan,생산계획 업로드 데이터,source,text,N,,source,Manual,
+20_Production_Plan,생산계획 업로드 데이터,status,datetime,Y,,업무 상태값,Completed,
+20_Production_Plan,생산계획 업로드 데이터,created_by,datetime,N,,created by,planner02,
+20_Production_Plan,생산계획 업로드 데이터,created_at,datetime,N,,생성 일시,2026-06-11 08:00:00,
+21_Work_Order,작업지시/디스패치 데이터,work_order_id,text,Y,PK,작업지시 고유 ID,WO-202606-0001,
+21_Work_Order,작업지시/디스패치 데이터,plan_id,text,Y,FK,plan id,PLAN-20260614-002,참조무결성 확인
+21_Work_Order,작업지시/디스패치 데이터,production_order_id,text,Y,FK,production order id,PO-202606-0028,참조무결성 확인
+21_Work_Order,작업지시/디스패치 데이터,item_id,text,N,FK,품목/자재/완제품 코드,FG-CX500,참조무결성 확인
+21_Work_Order,작업지시/디스패치 데이터,lot_id,text,N,FK,LOT 추적 ID,LOT-20260622-0001,참조무결성 확인
+21_Work_Order,작업지시/디스패치 데이터,line_id,text,N,FK,생산 라인 ID,Line03,참조무결성 확인
+21_Work_Order,작업지시/디스패치 데이터,work_center_id,text,N,FK,work center id,WC-ASSY-01,참조무결성 확인
+21_Work_Order,작업지시/디스패치 데이터,machine_id,text,N,FK,설비 고유 ID,MCH-017,참조무결성 확인
+21_Work_Order,작업지시/디스패치 데이터,operation_seq,datetime,N,,operation seq,40,
+21_Work_Order,작업지시/디스패치 데이터,planned_start,datetime,N,,planned start,2026-06-14 00:00:00,
+21_Work_Order,작업지시/디스패치 데이터,planned_end,datetime,N,,planned end,2026-06-14 05:00:00,
+21_Work_Order,작업지시/디스패치 데이터,target_qty,number,N,,target qty,1113,
+21_Work_Order,작업지시/디스패치 데이터,released_qty,number,N,,released qty,1113,
+21_Work_Order,작업지시/디스패치 데이터,actual_good_qty,number,N,,actual good qty,0,
+21_Work_Order,작업지시/디스패치 데이터,actual_defect_qty,number,N,,actual defect qty,0,
+21_Work_Order,작업지시/디스패치 데이터,wo_status,datetime,N,,wo status,Released,
+21_Work_Order,작업지시/디스패치 데이터,priority,text,N,,priority,Medium,
+21_Work_Order,작업지시/디스패치 데이터,dispatch_status,datetime,N,,dispatch status,Dispatched,
+22_Production_Report,생산실적/공정실적 데이터,report_id,text,Y,PK,report id,PRD-000001,
+22_Production_Report,생산실적/공정실적 데이터,work_order_id,text,Y,FK,작업지시 고유 ID,WO-202606-0039,참조무결성 확인
+22_Production_Report,생산실적/공정실적 데이터,line_id,text,Y,FK,생산 라인 ID,Line02,참조무결성 확인
+22_Production_Report,생산실적/공정실적 데이터,machine_id,text,N,FK,설비 고유 ID,MCH-008,참조무결성 확인
+22_Production_Report,생산실적/공정실적 데이터,operator_id,datetime,N,FK,operator id,OPR-003,참조무결성 확인
+22_Production_Report,생산실적/공정실적 데이터,operation_id,datetime,N,FK,operation id,OP60,참조무결성 확인
+22_Production_Report,생산실적/공정실적 데이터,start_time,datetime,N,,start time,2026-06-13 02:22:00,
+22_Production_Report,생산실적/공정실적 데이터,end_time,datetime,N,,end time,2026-06-13 04:56:00,
+22_Production_Report,생산실적/공정실적 데이터,good_qty,number,N,,good qty,395,
+22_Production_Report,생산실적/공정실적 데이터,defect_qty,number,N,,defect qty,9,
+22_Production_Report,생산실적/공정실적 데이터,rework_qty,number,N,,rework qty,0,
+22_Production_Report,생산실적/공정실적 데이터,scrap_qty,number,N,,scrap qty,9,
+22_Production_Report,생산실적/공정실적 데이터,down_time_min,datetime,N,,down time min,25,
+22_Production_Report,생산실적/공정실적 데이터,actual_tact_sec,number,N,,actual tact sec,22.9,
+22_Production_Report,생산실적/공정실적 데이터,achievement_rate_pct,datetime,N,,achievement rate pct,99.2,
+22_Production_Report,생산실적/공정실적 데이터,input_lot,text,N,,input lot,MATLOT-4467,
+22_Production_Report,생산실적/공정실적 데이터,output_lot,text,N,,output lot,LOT-20260622-0039,
+22_Production_Report,생산실적/공정실적 데이터,status,datetime,Y,,업무 상태값,Posted,
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,issue_id,text,Y,PK,issue id,ISS-000001,
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,work_order_id,text,Y,FK,작업지시 고유 ID,WO-202606-0001,참조무결성 확인
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,component_item_id,text,Y,FK,component item id,RM-0003,참조무결성 확인
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,material_lot,datetime,N,,material lot,RMLOT-20265425,
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,warehouse,text,N,,warehouse,LINE-KIT,
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,location,datetime,N,,location,A-01-01,
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,required_qty,number,N,,required qty,372.7,
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,issued_qty,number,N,,issued qty,335.4,
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,consumed_qty,number,N,,consumed qty,273.0,
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,return_qty,number,N,,return qty,59.4,
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,wip_qty,number,N,,wip qty,3.0,
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,issue_time,datetime,N,,issue time,2026-06-13 23:18:00,
+23_Material_Issue_WIP,자재투입/재공 WIP 데이터,status,datetime,Y,,업무 상태값,Partial,
+30_Inspection_Result,공정/출하 검사결과 데이터,inspection_id,text,Y,PK,inspection id,INSP-000001,
+30_Inspection_Result,공정/출하 검사결과 데이터,work_order_id,text,Y,FK,작업지시 고유 ID,WO-202606-0043,참조무결성 확인
+30_Inspection_Result,공정/출하 검사결과 데이터,lot_id,text,Y,FK,LOT 추적 ID,LOT-20260622-0043,참조무결성 확인
+30_Inspection_Result,공정/출하 검사결과 데이터,item_id,text,N,FK,품목/자재/완제품 코드,FG-BX150,참조무결성 확인
+30_Inspection_Result,공정/출하 검사결과 데이터,operation_id,datetime,N,FK,operation id,OP30,참조무결성 확인
+30_Inspection_Result,공정/출하 검사결과 데이터,inspection_type,text,N,,inspection type,공정검사,
+30_Inspection_Result,공정/출하 검사결과 데이터,ctq_name,text,N,,ctq name,Voltage,
+30_Inspection_Result,공정/출하 검사결과 데이터,sample_qty,number,N,,sample qty,20,
+30_Inspection_Result,공정/출하 검사결과 데이터,defect_qty,number,N,,defect qty,5,
+30_Inspection_Result,공정/출하 검사결과 데이터,measured_value,number,N,,measured value,5.279,
+30_Inspection_Result,공정/출하 검사결과 데이터,spec_lsl,text,N,,spec lsl,4.8,
+30_Inspection_Result,공정/출하 검사결과 데이터,spec_usl,text,N,,spec usl,5.2,
+30_Inspection_Result,공정/출하 검사결과 데이터,unit,text,N,,unit,V,
+30_Inspection_Result,공정/출하 검사결과 데이터,result,text,N,,result,FAIL,
+30_Inspection_Result,공정/출하 검사결과 데이터,inspector_id,text,N,FK,inspector id,OPR-019,참조무결성 확인
+30_Inspection_Result,공정/출하 검사결과 데이터,inspection_time,datetime,N,,inspection time,2026-06-17 17:19:00,
+30_Inspection_Result,공정/출하 검사결과 데이터,ncr_flag,text,N,,ncr flag,Y,
+31_NCR_Rework,부적합/NCR/재작업 데이터,ncr_id,text,Y,PK,ncr id,NCR-00001,
+31_NCR_Rework,부적합/NCR/재작업 데이터,inspection_id,text,Y,FK,inspection id,INSP-000001,참조무결성 확인
+31_NCR_Rework,부적합/NCR/재작업 데이터,work_order_id,text,Y,FK,작업지시 고유 ID,WO-202606-0043,참조무결성 확인
+31_NCR_Rework,부적합/NCR/재작업 데이터,defect_code,text,N,,defect code,D003,
+31_NCR_Rework,부적합/NCR/재작업 데이터,defect_name,text,N,,defect name,전압 불량,
+31_NCR_Rework,부적합/NCR/재작업 데이터,severity,text,N,,severity,Major,
+31_NCR_Rework,부적합/NCR/재작업 데이터,hold_flag,text,N,,hold flag,Y,
+31_NCR_Rework,부적합/NCR/재작업 데이터,disposition,text,N,,disposition,Hold,
+31_NCR_Rework,부적합/NCR/재작업 데이터,rework_order_id,text,N,FK,rework order id,RWK-00001,참조무결성 확인
+31_NCR_Rework,부적합/NCR/재작업 데이터,owner,text,N,,owner,quality02,
+31_NCR_Rework,부적합/NCR/재작업 데이터,status,datetime,Y,,업무 상태값,Rework Requested,
+31_NCR_Rework,부적합/NCR/재작업 데이터,due_date,datetime,N,,due date,2026-06-24,
+31_NCR_Rework,부적합/NCR/재작업 데이터,closed_date,datetime,N,,closed date,,
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,event_id,text,Y,PK,event id,EVT-MCH-000001,
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,timestamp,datetime,Y,,이벤트 발생 시각,2026-06-16 08:55:49,
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,site_id,text,Y,FK,site id,HQ,참조무결성 확인
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,line_id,text,N,FK,생산 라인 ID,Line02,참조무결성 확인
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,machine_id,text,N,FK,설비 고유 ID,MCH-007,참조무결성 확인
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,status,datetime,Y,,업무 상태값,RUNNING,
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,reason_code,text,N,,reason code,,
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,alarm_code,text,N,,alarm code,,
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,runtime_sec,datetime,N,,runtime sec,2572,
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,stop_time_min,datetime,N,,stop time min,0,
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,energy_kwh,text,N,,energy kwh,8.98,
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,operator_id,datetime,N,FK,operator id,OPR-021,참조무결성 확인
+40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,trace_id,text,N,FK,trace id,trace-136952,참조무결성 확인
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,maintenance_id,text,Y,PK,maintenance id,MTN-00001,
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,machine_id,text,Y,FK,설비 고유 ID,MCH-014,참조무결성 확인
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,line_id,text,Y,FK,생산 라인 ID,Line03,참조무결성 확인
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,maintenance_type,text,N,,maintenance type,BM,
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,request_time,datetime,N,,request time,2026-06-08 09:00:00,
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,planned_time,datetime,N,,planned time,2026-06-11 09:00:00,
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,start_time,datetime,N,,start time,2026-06-09 03:00:00,
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,end_time,datetime,N,,end time,2026-06-09 06:00:00,
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,issue_desc,text,N,,issue desc,모터 과열,
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,action_desc,text,N,,action desc,SW 리셋,
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,spare_part_id,text,N,FK,spare part id,SP-0008,참조무결성 확인
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,spare_qty,number,N,,spare qty,2,
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,status,datetime,Y,,업무 상태값,InProgress,
+41_PM_BM_Maintenance,PM/BM 정비이력 데이터,owner,text,N,,owner,pm_leader,
+42_Spare_Parts,Spare Parts 재고 데이터,spare_part_id,text,Y,PK,spare part id,SP-0001,
+42_Spare_Parts,Spare Parts 재고 데이터,part_name,text,Y,,part name,Cylinder-01,
+42_Spare_Parts,Spare Parts 재고 데이터,machine_group,text,Y,,machine group,AOI,
+42_Spare_Parts,Spare Parts 재고 데이터,stock_qty,number,N,,stock qty,41,
+42_Spare_Parts,Spare Parts 재고 데이터,safety_stock,number,N,,safety stock,10,
+42_Spare_Parts,Spare Parts 재고 데이터,allocated_qty,datetime,N,,allocated qty,3,
+42_Spare_Parts,Spare Parts 재고 데이터,available_qty,number,N,,available qty,38,
+42_Spare_Parts,Spare Parts 재고 데이터,lead_time_days,datetime,N,,lead time days,5,
+42_Spare_Parts,Spare Parts 재고 데이터,vendor,datetime,N,,vendor,Vendor-B,
+42_Spare_Parts,Spare Parts 재고 데이터,shortage_flag,text,N,,shortage flag,N,
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,move_id,text,Y,PK,move id,MOVE-000001,
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,move_date,datetime,Y,,move date,2026-06-15,
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,source_location,datetime,Y,,source location,WH-FG,
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,target_location,datetime,N,,target location,LINE02,
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,item_id,text,N,FK,품목/자재/완제품 코드,RM-0003,참조무결성 확인
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,lot_id,text,N,FK,LOT 추적 ID,LOT-20260622-0053,참조무결성 확인
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,qty,number,N,,qty,652,
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,uom,text,N,,uom,EA,
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,move_type,text,N,,move type,완제품입고,
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,device_id,text,N,FK,device id,AGV-10,참조무결성 확인
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,automation_flag,datetime,N,,automation flag,Y,
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,status,datetime,Y,,업무 상태값,Completed,
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,requested_by,text,N,,requested by,logi02,
+50_Logistics_Move,이동지시/입출고/물류이동 데이터,completed_time,datetime,N,,completed time,2026-06-15 16:32:00,
+51_Shipment_Result,출하계획 대비 출하실적 데이터,shipment_id,text,Y,PK,shipment id,SHP-000001,
+51_Shipment_Result,출하계획 대비 출하실적 데이터,ship_date,datetime,Y,,ship date,2026-06-14,
+51_Shipment_Result,출하계획 대비 출하실적 데이터,customer,text,Y,,customer,Sony,
+51_Shipment_Result,출하계획 대비 출하실적 데이터,order_id,text,N,FK,order id,SO-202606-00052,참조무결성 확인
+51_Shipment_Result,출하계획 대비 출하실적 데이터,item_id,text,N,FK,품목/자재/완제품 코드,FG-DX310,참조무결성 확인
+51_Shipment_Result,출하계획 대비 출하실적 데이터,lot_id,text,N,FK,LOT 추적 ID,LOT-20260614-8398,참조무결성 확인
+51_Shipment_Result,출하계획 대비 출하실적 데이터,planned_qty,number,N,,planned qty,1500,
+51_Shipment_Result,출하계획 대비 출하실적 데이터,shipped_qty,number,N,,shipped qty,957,
+51_Shipment_Result,출하계획 대비 출하실적 데이터,plan_progress_rate_pct,datetime,N,,plan progress rate pct,63.8,
+51_Shipment_Result,출하계획 대비 출하실적 데이터,carrier,text,N,,carrier,CJ대한통운,
+51_Shipment_Result,출하계획 대비 출하실적 데이터,pallet_id,text,N,FK,pallet id,PLT-0773,참조무결성 확인
+51_Shipment_Result,출하계획 대비 출하실적 데이터,status,datetime,Y,,업무 상태값,Partial,
+51_Shipment_Result,출하계획 대비 출하실적 데이터,delay_reason,text,N,,delay reason,생산지연,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,snapshot_date,datetime,Y,,snapshot date,2026-06-22,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,item_id,text,Y,FK,품목/자재/완제품 코드,FG-FX220,참조무결성 확인
+52_Inventory_WIP,재고/재공 스냅샷 데이터,item_type,text,Y,,item type,완제품,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,lot_id,text,N,FK,LOT 추적 ID,LOTINV-85362,참조무결성 확인
+52_Inventory_WIP,재고/재공 스냅샷 데이터,warehouse,text,N,,warehouse,WH-RM,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,location,datetime,N,,location,B-01-02,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,onhand_qty,number,N,,onhand qty,3847,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,allocated_qty,datetime,N,,allocated qty,833,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,available_qty,number,N,,available qty,3014,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,wip_qty,number,N,,wip qty,1706,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,safety_stock,number,N,,safety stock,800,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,reorder_point,number,N,,reorder point,1000,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,inventory_risk,text,N,,inventory risk,과잉,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,aging_days,number,N,,aging days,99,
+52_Inventory_WIP,재고/재공 스냅샷 데이터,forecast_demand_7d,text,N,,forecast demand 7d,826,
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,analysis_id,text,Y,PK,analysis id,QA-000001,
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,analysis_time,datetime,Y,,analysis time,2026-06-16 15:00:00,
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,line_id,text,Y,FK,생산 라인 ID,Line05,참조무결성 확인
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,item_id,text,N,FK,품목/자재/완제품 코드,FG-DX310,참조무결성 확인
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,metric_name,text,N,,metric name,시장불량률,
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,metric_value,number,N,,metric value,0.407,
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,unit,text,N,,unit,%,
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,threshold,text,N,,threshold,0.2,
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,anomaly_flag,text,N,,anomaly flag,Y,
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,anomaly_score,number,N,,anomaly score,0.42,
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,root_cause,text,N,,root cause,자재 LOT 영향,
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,recommended_action,datetime,N,,recommended action,검사기준 재확인,
+60_Quality_Analytics,품질분석/이상감지 샘플 데이터,issue_status,datetime,N,,issue status,Open,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,change_id,text,Y,PK,change id,MRM-00001,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,domain,text,Y,,domain,시스템,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,object_type,text,Y,,object type,Machine,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,object_id,text,N,FK,object id,MCH-002,참조무결성 확인
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,change_type,text,N,,change type,Update,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,before_value,number,N,,before value,status=Active,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,after_value,number,N,,after value,version=V1.1,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,requested_by,text,N,,requested by,admin,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,approved_by,text,N,,approved by,,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,requested_at,datetime,N,,requested at,2026-06-05 15:00:00,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,approved_at,datetime,N,,approved at,,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,status,datetime,Y,,업무 상태값,Pending Review,
+70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,data_quality_flag,datetime,N,,data quality flag,중복,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,snapshot_time,datetime,Y,,KPI 기준 시각,2026-06-22 09:00:00,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,category,datetime,Y,,category,Portal Main,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,screen_id,text,Y,FK,screen id,SCR-000,참조무결성 확인
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,kpi_name,text,N,,kpi name,활성 작업지시,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,kpi_value,number,N,,kpi value,3,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,unit,text,N,,unit,건,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,target_value,number,N,,target value,0,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,delta_value,number,N,,delta value,0,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,delta_unit,number,N,,delta unit,건,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,status,datetime,Y,,업무 상태값,정상,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,severity,text,N,,severity,정상,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,source_table,text,N,,source table,생산_작업지시,
+80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,drilldown_key,text,N,,drilldown key,SCR-000:활성 작업지시,
+90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,event_id,text,Y,PK,event id,EVT-0000001,
+90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,event_type,text,Y,,event type,shift-summary,
+90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,topic,text,Y,,topic,shift.summary,
+90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,timestamp,datetime,N,,이벤트 발생 시각,2026-06-21 14:36:00,
+90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,site_id,text,N,FK,site id,HQ,참조무결성 확인
+90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,line_id,text,N,FK,생산 라인 ID,Line05,참조무결성 확인
+90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,machine_id,text,N,FK,설비 고유 ID,MCH-025,참조무결성 확인
+90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,work_order_id,text,N,FK,작업지시 고유 ID,WO-202606-0028,참조무결성 확인
+90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,payload_summary,text,N,,payload summary,shift close pending,
+90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,idempotency_key,text,N,,idempotency key,idem-0000001,
+90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,trace_id,text,N,FK,trace id,trace-898995,참조무결성 확인
+02_Menu_KPI_Definition,메뉴-화면-데이터셋 연결 정의,top_menu,text,Y,,top menu,제조설계,
+02_Menu_KPI_Definition,메뉴-화면-데이터셋 연결 정의,group_name,text,Y,,group name,제품설계,
+02_Menu_KPI_Definition,메뉴-화면-데이터셋 연결 정의,menu_name,text,Y,,menu name,제품 기준정보,
+02_Menu_KPI_Definition,메뉴-화면-데이터셋 연결 정의,screen_id,text,N,FK,screen id,SCR-001,참조무결성 확인
+02_Menu_KPI_Definition,메뉴-화면-데이터셋 연결 정의,priority,text,N,,priority,2차,
+02_Menu_KPI_Definition,메뉴-화면-데이터셋 연결 정의,upload_dataset,datetime,N,,upload dataset,기준_품목,
+99_Upload_Validation_Rules,업로드 스키마 검증 규칙,sheet_name,text,Y,,sheet name,10_Item_Master,
+99_Upload_Validation_Rules,업로드 스키마 검증 규칙,column_name,text,Y,,column name,item_id,
+99_Upload_Validation_Rules,업로드 스키마 검증 규칙,required,text,Y,,required,Y,
+99_Upload_Validation_Rules,업로드 스키마 검증 규칙,unique,text,N,,unique,Y,
+99_Upload_Validation_Rules,업로드 스키마 검증 규칙,reference,text,N,,reference,,
+99_Upload_Validation_Rules,업로드 스키마 검증 규칙,allowed_values,number,N,,allowed values,,
+99_Upload_Validation_Rules,업로드 스키마 검증 규칙,min_value,number,N,,min value,,
+99_Upload_Validation_Rules,업로드 스키마 검증 규칙,max_value,number,N,,max value,,
+99_Upload_Validation_Rules,업로드 스키마 검증 규칙,format,datetime,N,,format,,
+99_Upload_Validation_Rules,업로드 스키마 검증 규칙,error_message,text,N,,error message,10_Item_Master.item_id 값 확인 필요,

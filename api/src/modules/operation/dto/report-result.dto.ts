@@ -1,0 +1,33 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
+import { IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator'
+import { Type } from 'class-transformer'
+
+export class ReportResultDto {
+  @ApiProperty({ example: 100, description: '양품 수량' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  goodQty: number
+
+  @ApiPropertyOptional({ example: 2, default: 0, description: '불량 수량' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  defectQty?: number
+
+  @ApiPropertyOptional({ example: 'SCRATCH', description: '불량 코드' })
+  @IsOptional()
+  @IsString()
+  defectCode?: string
+
+  @ApiPropertyOptional({ description: '보고 작업자 ID' })
+  @IsOptional()
+  @IsString()
+  operatorId?: string
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  note?: string
+}

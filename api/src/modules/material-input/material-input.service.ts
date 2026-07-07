@@ -1,0 +1,160 @@
+import { Injectable, NotFoundException } from '@nestjs/common'
+import { PrismaService } from '../../prisma/prisma.service'
+import { CreateMaterialInputDto } from './dto/create-material-input.dto'
+import { UpdateMaterialInputDto } from './dto/update-material-input.dto'
+
+const MATERIAL_SELECT = {
+  id: true,
+  lotNo: true,
+  plannedQty: true,
+  actualQty: true,
+  inputAt: true,
+  operatorId: true,
+  workOrderId: true,
+  material: {
+    select: {
+      id: true,
+      itemCode: true,
+      name: true,
+      unit: true,
+    },
+  },
+  workOrder: {
+    select: {
+      id: true,
+      woNumber: true,
+      status: true,
+      item: { select: { itemCode: true, name: true } },
+    },
+  },
+} as const
+
+@Injectable()
+export class MaterialInputService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // ── 목록 조회 ─────────────────────────────────────────────────
+  async findAll(workOrderId?: string) {
+    const inputs = await this.prisma.materialInput.findMany({
+      where: workOrderId ? { workOrderId } : undefined,
+      select: MATERIAL_SELECT,
+      orderBy: [{ workOrderId: 'asc' }, { inputAt: 'asc' }],
+    })
+    return inputs.map(this._format)
+  }
+
+  // ── 단건 조회 ─────────────────────────────────────────────────
+  async findOne(id: string) {
+    const input = await this.prisma.materialInput.findUnique({
+      where: { id },
+      select: MATERIAL_SELECT,
+    })
+    if (!input) throw new NotFoundException(`MaterialInput ${id} not found`)
+    return this._format(input)
+  }
+
+  // ── WO별 Full-kitting 달성률 ──────────────────────────────────
+  async getKittingStatus(workOrderId: string) {
+    const inputs = await this.prisma.materialInput.findMany({
+      where: { workOrderId },
+      select: {
+        plannedQty: true,
+        actualQty: true,
+        material: { select: { itemCode: true, name: true, unit: true } },
+      },
+    })
+
+    if (inputs.length === 0) {
+      return { workOrderId, total: 0, kitted: 0, rate: 0, items: [] }
+    }
+
+    const items = inputs.map((i) => {
+      const planned = Number(i.plannedQty)
+      const actual  = Number(i.actualQty)
+      const isKitted = actual >= planned
+      return {
+        itemCode: i.material.itemCode,
+        itemName: i.material.name,
+        unit: i.material.unit,
+        plannedQty: planned,
+        actualQty: actual,
+        isKitted,
+        rate: planned > 0 ? Math.min(100, Math.round((actual / planned) * 100)) : 0,
+      }
+    })
+
+    const total  = items.length
+    const kitted = items.filter((i) => i.isKitted).length
+    const rate   = Math.round((kitted / total) * 100)
+
+    return { workOrderId, total, kitted, rate, items }
+  }
+
+  // ── 생성 ─────────────────────────────────────────────────────
+  async create(dto: CreateMaterialInputDto) {
+    // WO 존재 확인
+    const wo = await this.prisma.workOrder.findUnique({ where: { id: dto.workOrderId }, select: { id: true } })
+    if (!wo) throw new NotFoundException(`WorkOrder ${dto.workOrderId} not found`)
+
+    // 자재 존재 확인
+    const item = await this.prisma.item.findUnique({ where: { id: dto.materialId }, select: { id: true } })
+    if (!item) throw new NotFoundException(`Item ${dto.materialId} not found`)
+
+    const input = await this.prisma.materialInput.create({
+      data: {
+        workOrderId: dto.workOrderId,
+        materialId:  dto.materialId,
+        lotNo:       dto.lotNo,
+        plannedQty:  dto.plannedQty,
+        actualQty:   dto.actualQty ?? 0,
+        inputAt:     dto.actualQty && dto.actualQty > 0 ? new Date() : null,
+        operatorId:  dto.operatorId,
+      },
+      select: MATERIAL_SELECT,
+    })
+    return this._format(input)
+  }
+
+  // ── 수정 (실투입량 업데이트) ──────────────────────────────────
+  async update(id: string, dto: UpdateMaterialInputDto) {
+    await this.findOne(id) // 존재 확인
+    const input = await this.prisma.materialInput.update({
+      where: { id },
+      data: {
+        ...(dto.actualQty !== undefined && { actualQty: dto.actualQty }),
+        ...(dto.lotNo     !== undefined && { lotNo: dto.lotNo }),
+        ...(dto.operatorId !== undefined && { operatorId: dto.operatorId }),
+        // 실투입량 > 0이면 inputAt 자동 기록
+        ...(dto.actualQty !== undefined && dto.actualQty > 0 && { inputAt: new Date() }),
+      },
+      select: MATERIAL_SELECT,
+    })
+    return this._format(input)
+  }
+
+  // ── 삭제 ─────────────────────────────────────────────────────
+  async remove(id: string) {
+    await this.findOne(id)
+    await this.prisma.materialInput.delete({ where: { id } })
+    return { id }
+  }
+
+  // ── 내부 포맷터 ───────────────────────────────────────────────
+  private _format(input: any) {
+    const planned = Number(input.plannedQty)
+    const actual  = Number(input.actualQty)
+    return {
+      id:          input.id,
+      workOrderId: input.workOrderId,
+      lotNo:       input.lotNo,
+      plannedQty:  planned,
+      actualQty:   actual,
+      inputAt:     input.inputAt,
+      operatorId:  input.operatorId,
+      isKitted:    actual >= planned,
+      kittingRate: planned > 0 ? Math.min(100, Math.round((actual / planned) * 100)) : 0,
+      material:    input.material,
+      workOrder:   input.workOrder,
+    }
+  }
+}

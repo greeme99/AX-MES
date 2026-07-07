@@ -1,0 +1,307 @@
+import { Injectable, ConflictException, BadRequestException, Optional, Logger } from '@nestjs/common'
+import { PrismaService } from '@/prisma/prisma.service'
+import { MesNotFoundException } from '@/common/exceptions/not-found.exception'
+import { PagedResult } from '@/common/response/paged-result'
+import { PaginationDto } from '@/common/dto/pagination.dto'
+import { CreateMachineDto } from './dto/create-machine.dto'
+import { UpdateMachineDto } from './dto/update-machine.dto'
+import { ChangeMachineStatusDto } from './dto/change-status.dto'
+import { MachineStatusType, type Machine, type Prisma } from '@prisma/client'
+import { AlarmService } from '../alarm/alarm.service'
+import { KpiGateway }   from '../kpi/kpi.gateway'
+
+// ── 허용 상태 전이 맵 ───────────────────────────
+const ALLOWED_TRANSITIONS: Record<MachineStatusType, MachineStatusType[]> = {
+  [MachineStatusType.RUNNING]: [MachineStatusType.IDLE, MachineStatusType.DOWN, MachineStatusType.PM, MachineStatusType.SETUP],
+  [MachineStatusType.IDLE]:    [MachineStatusType.RUNNING, MachineStatusType.DOWN, MachineStatusType.PM, MachineStatusType.SETUP],
+  [MachineStatusType.SETUP]:   [MachineStatusType.RUNNING, MachineStatusType.IDLE, MachineStatusType.DOWN],
+  [MachineStatusType.PM]:      [MachineStatusType.IDLE, MachineStatusType.RUNNING],
+  [MachineStatusType.DOWN]:    [MachineStatusType.IDLE, MachineStatusType.PM],
+}
+
+@Injectable()
+export class MachineService {
+  private readonly logger = new Logger(MachineService.name)
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly alarmService?: AlarmService,
+    @Optional() private readonly kpiGateway?:   KpiGateway,
+  ) {}
+
+  async findAll(query: PaginationDto & { workCenterId?: string }): Promise<PagedResult<Machine>> {
+    const { page, limit, skip, search, workCenterId } = query
+
+    const where: Prisma.MachineWhereInput = {
+      ...(workCenterId && { workCenterId }),
+      ...(search && {
+        OR: [
+          { machineCode: { contains: search, mode: 'insensitive' } },
+          { name:        { contains: search, mode: 'insensitive' } },
+        ],
+      }),
+    }
+
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.machine.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { machineCode: 'asc' },
+        include: {
+          workCenter: { select: { id: true, code: true, name: true } },
+          statusHistory: {
+            orderBy: { startedAt: 'desc' },
+            take: 1,   // 최신 상태만
+          },
+        },
+      }),
+      this.prisma.machine.count({ where }),
+    ])
+
+    return new PagedResult(data, total, page, limit)
+  }
+
+  async findOne(id: string) {
+    const machine = await this.prisma.machine.findUnique({
+      where: { id },
+      include: {
+        workCenter: true,
+        statusHistory: {
+          orderBy: { startedAt: 'desc' },
+          take: 10,
+        },
+      },
+    })
+    if (!machine) throw new MesNotFoundException('Machine', id)
+    return machine
+  }
+
+  async create(dto: CreateMachineDto): Promise<Machine> {
+    const exists = await this.prisma.machine.findUnique({ where: { machineCode: dto.machineCode } })
+    if (exists) throw new ConflictException(`설비 코드 [${dto.machineCode}] 가 이미 존재합니다.`)
+
+    // WorkCenter 존재 확인
+    const wc = await this.prisma.workCenter.findUnique({ where: { id: dto.workCenterId } })
+    if (!wc) throw new MesNotFoundException('WorkCenter', dto.workCenterId)
+
+    return this.prisma.$transaction(async (tx) => {
+      const machine = await tx.machine.create({
+        data: {
+          ...dto,
+          installDate: dto.installDate ? new Date(dto.installDate) : undefined,
+        },
+      })
+      // 초기 상태: IDLE
+      await tx.machineStatusLog.create({
+        data: { machineId: machine.id, status: MachineStatusType.IDLE },
+      })
+      return machine
+    })
+  }
+
+  async update(id: string, dto: UpdateMachineDto): Promise<Machine> {
+    await this.findOne(id)
+    return this.prisma.machine.update({
+      where: { id },
+      data: {
+        ...dto,
+        installDate: dto.installDate ? new Date(dto.installDate) : undefined,
+      },
+    })
+  }
+
+  async remove(id: string): Promise<Machine> {
+    const machine = await this.findOne(id)
+
+    // 진행 중 Operation 확인
+    const activeOps = await this.prisma.operation.count({
+      where: { machineId: id, status: 'IN_PROGRESS' },
+    })
+    if (activeOps > 0) throw new ConflictException(`진행 중인 공정이 있어 비활성화할 수 없습니다.`)
+
+    return this.prisma.machine.update({ where: { id }, data: { isActive: false } })
+  }
+
+  // ── 상태 변경 (상태머신) ───────────────────────
+  async changeStatus(id: string, dto: ChangeMachineStatusDto) {
+    await this.findOne(id)
+
+    // 현재 상태 조회
+    const latest = await this.prisma.machineStatusLog.findFirst({
+      where: { machineId: id },
+      orderBy: { startedAt: 'desc' },
+    })
+
+    const currentStatus = latest?.status ?? MachineStatusType.IDLE
+
+    // 전이 허용 검사
+    const allowed = ALLOWED_TRANSITIONS[currentStatus]
+    if (!allowed.includes(dto.status)) {
+      throw new BadRequestException(
+        `[${currentStatus}] → [${dto.status}] 전이는 허용되지 않습니다. 허용: ${allowed.join(', ')}`,
+      )
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      // 이전 로그 종료 처리
+      if (latest && !latest.endedAt) {
+        await tx.machineStatusLog.update({
+          where: { id: latest.id },
+          data: { endedAt: new Date() },
+        })
+      }
+
+      // 새 상태 로그 생성
+      const newLog = await tx.machineStatusLog.create({
+        data: {
+          machineId:  id,
+          status:     dto.status,
+          reason:     dto.reason,
+          operatorId: dto.operatorId,
+        },
+      })
+
+      const result = {
+        machineId:      id,
+        previousStatus: currentStatus,
+        currentStatus:  dto.status,
+        logId:          newLog.id,
+        changedAt:      newLog.startedAt,
+      }
+
+      // DOWN 전이 → 즉시 알람
+      if (dto.status === MachineStatusType.DOWN && this.alarmService) {
+        const machine = await tx.machine.findUnique({ where: { id } })
+        const alarm = this.alarmService.create({
+          severity:   'CRITICAL',
+          category:   'MACHINE',
+          code:       'MACHINE_DOWN',
+          title:      '설비 다운',
+          message:    `설비 [${machine?.machineCode ?? id}] ${machine?.name ?? ''} DOWN 발생${dto.reason ? ` — ${dto.reason}` : ''}`,
+          sourceId:   id,
+          sourceRef:  machine?.machineCode,
+        })
+        this.kpiGateway?.emitAlarm(alarm)
+        this.kpiGateway?.emitAlarmCount(this.alarmService.getUnackCount())
+      }
+
+      return result
+    })
+  }
+
+  // ── 설비 OEE 계산 (금일) ───────────────────────
+  async getOee(id: string) {
+    await this.findOne(id)
+
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+
+    const logs = await this.prisma.machineStatusLog.findMany({
+      where: { machineId: id, startedAt: { gte: today } },
+      orderBy: { startedAt: 'asc' },
+    })
+
+    const now = new Date()
+    const totalMin = (now.getTime() - today.getTime()) / 60000
+
+    let runningMin = 0
+    for (const log of logs) {
+      if (log.status === MachineStatusType.RUNNING) {
+        const end = log.endedAt ?? now
+        runningMin += (end.getTime() - log.startedAt.getTime()) / 60000
+      }
+    }
+
+    const availability = totalMin > 0 ? (runningMin / totalMin) * 100 : 0
+
+    return {
+      machineId:    id,
+      date:         today.toISOString().split('T')[0],
+      totalMin:     Math.round(totalMin),
+      runningMin:   Math.round(runningMin),
+      availability: Math.round(availability * 10) / 10,
+      statusLogs:   logs,
+    }
+  }
+
+  // ── 설비 이벤트 수신 (Phase B — SCADA/PLC 스텁) ─────────────
+  // machineCode 미존재여도 수집 유실 방지를 위해 예외 대신 accepted:false 반환
+  async ingestEvent(dto: {
+    machineCode: string
+    eventType: 'STATUS' | 'ALARM' | 'SENSOR'
+    eventCode?: string
+    eventValue?: string
+    severity?: 'INFO' | 'WARN' | 'CRITICAL'
+    occurredAt?: string
+  }) {
+    const machine = await this.prisma.machine.findUnique({ where: { machineCode: dto.machineCode } })
+    if (!machine) {
+      this.logger.warn(`이벤트 unmatched: 설비 ${dto.machineCode} 미존재`)
+      return { accepted: false, reason: `설비 미존재: ${dto.machineCode}` }
+    }
+
+    const event = await this.prisma.machineEvent.create({
+      data: {
+        machineId:  machine.id,
+        eventType:  dto.eventType,
+        eventCode:  dto.eventCode,
+        eventValue: dto.eventValue,
+        severity:   dto.severity,
+        occurredAt: dto.occurredAt ? new Date(dto.occurredAt) : new Date(),
+        rawPayload: dto as object,
+      },
+    })
+
+    // STATUS 이벤트 → 상태머신 적용 (전이 불가 시 이벤트만 보존)
+    let statusApplied = false
+    if (dto.eventType === 'STATUS' && dto.eventCode) {
+      const map: Record<string, MachineStatusType> = {
+        RUN: MachineStatusType.RUNNING, RUNNING: MachineStatusType.RUNNING,
+        STOP: MachineStatusType.IDLE,   IDLE: MachineStatusType.IDLE,
+        DOWN: MachineStatusType.DOWN,   PM: MachineStatusType.PM,
+        SETUP: MachineStatusType.SETUP,
+      }
+      const status = map[dto.eventCode.toUpperCase()]
+      if (status) {
+        try {
+          await this.changeStatus(machine.id, { status, reason: `설비 이벤트 (${dto.eventCode})` })
+          statusApplied = true
+        } catch {
+          this.logger.warn(`이벤트 상태전이 불가 — 이벤트만 기록 (${dto.machineCode}: ${dto.eventCode})`)
+        }
+      }
+    }
+
+    // ALARM 이벤트 (WARN/CRITICAL) → 알람 생성
+    if (dto.eventType === 'ALARM' && dto.severity !== 'INFO' && this.alarmService) {
+      const alarm = this.alarmService.create({
+        severity:  dto.severity === 'CRITICAL' ? 'CRITICAL' : 'WARNING',
+        category:  'MACHINE',
+        code:      dto.eventCode ?? 'MACHINE_ALARM',
+        title:     '설비 알람',
+        message:   `설비 [${machine.machineCode}] ${machine.name} 알람: ${dto.eventCode ?? ''} ${dto.eventValue ?? ''}`.trim(),
+        sourceId:  machine.id,
+        sourceRef: machine.machineCode,
+      })
+      this.kpiGateway?.emitAlarm(alarm)
+      this.kpiGateway?.emitAlarmCount(this.alarmService.getUnackCount())
+    }
+
+    return { accepted: true, eventId: event.id, statusApplied }
+  }
+
+  // ── 설비 이벤트 이력 조회 ─────────────────────────────────
+  async findEvents(opts?: { machineId?: string; eventType?: string; limit?: number }) {
+    const events = await this.prisma.machineEvent.findMany({
+      where: {
+        machineId: opts?.machineId || undefined,
+        eventType: opts?.eventType || undefined,
+      },
+      include: { machine: { select: { machineCode: true, name: true } } },
+      orderBy: { occurredAt: 'desc' },
+      take: opts?.limit ?? 100,
+    })
+    return events
+  }
+}

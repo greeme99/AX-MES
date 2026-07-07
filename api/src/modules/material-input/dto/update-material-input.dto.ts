@@ -1,0 +1,22 @@
+import { IsOptional, IsNumber, IsString, Min } from 'class-validator'
+import { ApiPropertyOptional } from '@nestjs/swagger'
+import { Type } from 'class-transformer'
+
+export class UpdateMaterialInputDto {
+  @ApiPropertyOptional({ description: '실 투입량' })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  actualQty?: number
+
+  @ApiPropertyOptional({ description: '자재 LOT 번호' })
+  @IsString()
+  @IsOptional()
+  lotNo?: string
+
+  @ApiPropertyOptional({ description: '작업자 ID' })
+  @IsString()
+  @IsOptional()
+  operatorId?: string
+}

@@ -1,0 +1,26 @@
+﻿ncr_id,inspection_id,work_order_id,defect_code,defect_name,severity,hold_flag,disposition,rework_order_id,owner,status,due_date,closed_date
+NCR-00001,INSP-000001,WO-202606-0043,D003,전압 불량,Major,Y,Hold,RWK-00001,quality02,Rework Requested,2026-06-24,
+NCR-00002,INSP-000003,WO-202606-0003,D004,이물,Critical,Y,Hold,RWK-00002,quality02,Investigating,2026-06-27,
+NCR-00003,INSP-000004,WO-202606-0021,D003,전압 불량,Critical,N,Hold,RWK-00003,quality02,Closed,2026-06-25,2026-06-17
+NCR-00004,INSP-000005,WO-202606-0033,D003,전압 불량,Major,N,Rework,RWK-00004,production01,Open,2026-06-28,
+NCR-00005,INSP-000006,WO-202606-0014,D003,전압 불량,Critical,N,Rework,,quality01,Rework Requested,2026-06-25,
+NCR-00006,INSP-000011,WO-202606-0012,D001,납땜 불량,Minor,N,Hold,RWK-00006,quality02,Rework Requested,2026-06-28,
+NCR-00007,INSP-000014,WO-202606-0007,D005,외관 스크래치,Minor,N,Hold,RWK-00007,production01,Rework Requested,2026-06-25,
+NCR-00008,INSP-000019,WO-202606-0036,D001,납땜 불량,Critical,Y,Hold,,quality02,Investigating,2026-06-29,
+NCR-00009,INSP-000021,WO-202606-0053,D003,전압 불량,Major,N,Hold,RWK-00009,quality02,Closed,2026-06-26,2026-06-17
+NCR-00010,INSP-000022,WO-202606-0040,D005,외관 스크래치,Major,N,Scrap,,quality01,Investigating,2026-06-27,
+NCR-00011,INSP-000023,WO-202606-0047,D005,외관 스크래치,Minor,N,Rework,RWK-00011,quality01,Closed,2026-06-25,2026-06-19
+NCR-00012,INSP-000024,WO-202606-0055,D003,전압 불량,Minor,Y,Scrap,,quality02,Rework Requested,2026-06-24,
+NCR-00013,INSP-000025,WO-202606-0052,D001,납땜 불량,Major,Y,Hold,,quality01,Closed,2026-06-23,2026-06-18
+NCR-00014,INSP-000027,WO-202606-0021,D005,외관 스크래치,Major,Y,Hold,RWK-00014,production01,Rework Requested,2026-06-27,
+NCR-00015,INSP-000028,WO-202606-0049,D005,외관 스크래치,Critical,N,Rework,RWK-00015,quality02,Rework Requested,2026-06-24,
+NCR-00016,INSP-000033,WO-202606-0027,D003,전압 불량,Minor,N,Rework,,production01,Closed,2026-06-25,2026-06-21
+NCR-00017,INSP-000034,WO-202606-0058,D004,이물,Major,N,Use As Is,,quality02,Investigating,2026-06-27,
+NCR-00018,INSP-000035,WO-202606-0057,D002,치수 이탈,Minor,N,Hold,RWK-00018,quality01,Open,2026-06-29,
+NCR-00019,INSP-000036,WO-202606-0041,D004,이물,Minor,N,Scrap,RWK-00019,quality01,Open,2026-06-26,
+NCR-00020,INSP-000040,WO-202606-0023,D004,이물,Major,Y,Use As Is,RWK-00020,quality01,Investigating,2026-06-24,
+NCR-00021,INSP-000044,WO-202606-0057,D002,치수 이탈,Minor,Y,Scrap,RWK-00021,quality02,Open,2026-06-25,
+NCR-00022,INSP-000045,WO-202606-0004,D002,치수 이탈,Major,Y,Use As Is,RWK-00022,quality01,Investigating,2026-06-25,
+NCR-00023,INSP-000051,WO-202606-0010,D004,이물,Critical,N,Scrap,RWK-00023,quality01,Rework Requested,2026-06-26,
+NCR-00024,INSP-000054,WO-202606-0022,D001,납땜 불량,Critical,N,Hold,,quality02,Closed,2026-06-23,2026-06-20
+NCR-00025,INSP-000055,WO-202606-0007,D001,납땜 불량,Major,N,Use As Is,,production01,Investigating,2026-06-23,

@@ -1,0 +1,101 @@
+﻿event_id,event_type,topic,timestamp,site_id,line_id,machine_id,work_order_id,payload_summary,idempotency_key,trace_id
+EVT-0000001,shift-summary,shift.summary,2026-06-21 14:36:00,HQ,Line05,MCH-025,WO-202606-0028,shift close pending,idem-0000001,trace-898995
+EVT-0000002,quality-event,line.Line05.quality,2026-06-22 02:54:00,HQ,Line05,MCH-024,WO-202606-0055,wipQty+20,idem-0000002,trace-378796
+EVT-0000003,production-report,line.Line05.production,2026-06-21 21:24:00,HQ,Line05,MCH-023,WO-202606-0044,shift close pending,idem-0000003,trace-489072
+EVT-0000004,machine-status,machine.MCH-015.status,2026-06-22 05:47:00,HQ,Line03,MCH-015,WO-202606-0018,shift close pending,idem-0000004,trace-963935
+EVT-0000005,production-report,line.Line04.production,2026-06-22 05:18:00,HQ,Line04,MCH-020,WO-202606-0019,status=RUNNING,idem-0000005,trace-908606
+EVT-0000006,production-report,line.Line04.production,2026-06-21 13:18:00,HQ,Line04,MCH-021,WO-202606-0037,status=RUNNING,idem-0000006,trace-914705
+EVT-0000007,alarm-event,machine.MCH-014.alarm,2026-06-22 04:34:00,HQ,Line03,MCH-014,WO-202606-0029,status=RUNNING,idem-0000007,trace-652851
+EVT-0000008,production-report,line.Line04.production,2026-06-21 19:16:00,HQ,Line04,MCH-020,WO-202606-0014,alarm=AOI Warning,idem-0000008,trace-571351
+EVT-0000009,shift-summary,shift.summary,2026-06-21 13:25:00,HQ,Line03,MCH-014,WO-202606-0003,defectRate=0.82,idem-0000009,trace-450731
+EVT-0000010,wip-update,line.Line05.wip,2026-06-22 03:48:00,HQ,Line05,MCH-026,WO-202606-0007,oee=88.5,idem-0000010,trace-919516
+EVT-0000011,downtime-event,line.Line01.downtime,2026-06-21 10:39:00,HQ,Line01,MCH-002,WO-202606-0058,alarm=AOI Warning,idem-0000011,trace-774792
+EVT-0000012,quality-event,line.Line05.quality,2026-06-21 20:57:00,HQ,Line05,MCH-024,WO-202606-0051,status=RUNNING,idem-0000012,trace-526252
+EVT-0000013,quality-event,line.Line04.quality,2026-06-21 13:53:00,HQ,Line04,MCH-019,WO-202606-0055,alarm=AOI Warning,idem-0000013,trace-536870
+EVT-0000014,alarm-event,machine.MCH-010.alarm,2026-06-22 06:17:00,HQ,Line02,MCH-010,WO-202606-0015,goodQty+120,idem-0000014,trace-720631
+EVT-0000015,wip-update,line.Line02.wip,2026-06-21 11:23:00,HQ,Line02,MCH-012,WO-202606-0043,shift close pending,idem-0000015,trace-243271
+EVT-0000016,alarm-event,machine.MCH-026.alarm,2026-06-22 04:08:00,HQ,Line05,MCH-026,WO-202606-0035,goodQty+120,idem-0000016,trace-715282
+EVT-0000017,wip-update,line.Line04.wip,2026-06-21 19:51:00,HQ,Line04,MCH-022,WO-202606-0040,oee=88.5,idem-0000017,trace-382717
+EVT-0000018,machine-status,machine.MCH-009.status,2026-06-21 22:24:00,HQ,Line02,MCH-009,WO-202606-0045,shift close pending,idem-0000018,trace-493089
+EVT-0000019,downtime-event,line.Line01.downtime,2026-06-21 15:36:00,HQ,Line01,MCH-003,WO-202606-0026,oee=88.5,idem-0000019,trace-536583
+EVT-0000020,oee-update,line.Line04.oee,2026-06-22 05:01:00,HQ,Line04,MCH-019,WO-202606-0007,goodQty+120,idem-0000020,trace-688379
+EVT-0000021,downtime-event,line.Line02.downtime,2026-06-21 17:01:00,HQ,Line02,MCH-007,WO-202606-0059,status=RUNNING,idem-0000021,trace-639457
+EVT-0000022,oee-update,line.Line01.oee,2026-06-21 21:51:00,HQ,Line01,MCH-001,WO-202606-0001,goodQty+120,idem-0000022,trace-222528
+EVT-0000023,quality-event,line.Line05.quality,2026-06-21 10:50:00,HQ,Line05,MCH-023,WO-202606-0051,defectRate=0.82,idem-0000023,trace-159803
+EVT-0000024,shift-summary,shift.summary,2026-06-22 02:05:00,HQ,Line04,MCH-022,WO-202606-0005,alarm=AOI Warning,idem-0000024,trace-822459
+EVT-0000025,shift-summary,shift.summary,2026-06-21 09:34:00,HQ,Line05,MCH-025,WO-202606-0044,goodQty+120,idem-0000025,trace-183516
+EVT-0000026,production-report,line.Line03.production,2026-06-21 09:53:00,HQ,Line03,MCH-015,WO-202606-0026,shift close pending,idem-0000026,trace-978495
+EVT-0000027,machine-status,machine.MCH-013.status,2026-06-21 14:48:00,HQ,Line03,MCH-013,WO-202606-0013,alarm=AOI Warning,idem-0000027,trace-509151
+EVT-0000028,downtime-event,line.Line01.downtime,2026-06-21 22:10:00,HQ,Line01,MCH-004,WO-202606-0007,status=RUNNING,idem-0000028,trace-631164
+EVT-0000029,downtime-event,line.Line03.downtime,2026-06-21 20:46:00,HQ,Line03,MCH-018,WO-202606-0013,oee=88.5,idem-0000029,trace-966968
+EVT-0000030,quality-event,line.Line05.quality,2026-06-21 10:38:00,HQ,Line05,MCH-026,WO-202606-0059,wipQty+20,idem-0000030,trace-844026
+EVT-0000031,downtime-event,line.Line02.downtime,2026-06-21 23:50:00,HQ,Line02,MCH-007,WO-202606-0010,shift close pending,idem-0000031,trace-675609
+EVT-0000032,quality-event,line.Line02.quality,2026-06-21 11:08:00,HQ,Line02,MCH-010,WO-202606-0030,oee=88.5,idem-0000032,trace-651485
+EVT-0000033,wip-update,line.Line01.wip,2026-06-22 02:26:00,HQ,Line01,MCH-005,WO-202606-0036,status=RUNNING,idem-0000033,trace-757986
+EVT-0000034,shift-summary,shift.summary,2026-06-21 20:43:00,HQ,Line03,MCH-014,WO-202606-0056,shift close pending,idem-0000034,trace-317774
+EVT-0000035,shift-summary,shift.summary,2026-06-21 11:07:00,HQ,Line05,MCH-023,WO-202606-0026,wipQty+20,idem-0000035,trace-873393
+EVT-0000036,shift-summary,shift.summary,2026-06-21 22:43:00,HQ,Line05,MCH-023,WO-202606-0017,oee=88.5,idem-0000036,trace-362356
+EVT-0000037,production-report,line.Line04.production,2026-06-22 04:32:00,HQ,Line04,MCH-022,WO-202606-0033,oee=88.5,idem-0000037,trace-532016
+EVT-0000038,shift-summary,shift.summary,2026-06-22 02:14:00,HQ,Line05,MCH-023,WO-202606-0015,shift close pending,idem-0000038,trace-573791
+EVT-0000039,oee-update,line.Line03.oee,2026-06-21 13:27:00,HQ,Line03,MCH-017,WO-202606-0026,oee=88.5,idem-0000039,trace-500691
+EVT-0000040,quality-event,line.Line03.quality,2026-06-22 02:21:00,HQ,Line03,MCH-014,WO-202606-0039,oee=88.5,idem-0000040,trace-487787
+EVT-0000041,oee-update,line.Line04.oee,2026-06-21 23:09:00,HQ,Line04,MCH-022,WO-202606-0005,alarm=AOI Warning,idem-0000041,trace-618553
+EVT-0000042,machine-status,machine.MCH-016.status,2026-06-22 02:47:00,HQ,Line03,MCH-016,WO-202606-0003,status=RUNNING,idem-0000042,trace-697492
+EVT-0000043,production-report,line.Line05.production,2026-06-21 18:44:00,HQ,Line05,MCH-026,WO-202606-0006,alarm=AOI Warning,idem-0000043,trace-691652
+EVT-0000044,alarm-event,machine.MCH-017.alarm,2026-06-22 01:22:00,HQ,Line03,MCH-017,WO-202606-0016,shift close pending,idem-0000044,trace-573929
+EVT-0000045,oee-update,line.Line01.oee,2026-06-21 20:50:00,HQ,Line01,MCH-003,WO-202606-0019,wipQty+20,idem-0000045,trace-298128
+EVT-0000046,oee-update,line.Line01.oee,2026-06-21 19:40:00,HQ,Line01,MCH-002,WO-202606-0001,wipQty+20,idem-0000046,trace-850462
+EVT-0000047,alarm-event,machine.MCH-004.alarm,2026-06-22 02:05:00,HQ,Line01,MCH-004,WO-202606-0014,shift close pending,idem-0000047,trace-982483
+EVT-0000048,production-report,line.Line03.production,2026-06-22 03:58:00,HQ,Line03,MCH-017,WO-202606-0023,status=RUNNING,idem-0000048,trace-279140
+EVT-0000049,production-report,line.Line01.production,2026-06-22 08:40:00,HQ,Line01,MCH-006,WO-202606-0035,status=RUNNING,idem-0000049,trace-304435
+EVT-0000050,alarm-event,machine.MCH-020.alarm,2026-06-21 16:27:00,HQ,Line04,MCH-020,WO-202606-0044,goodQty+120,idem-0000050,trace-396474
+EVT-0000051,machine-status,machine.MCH-021.status,2026-06-21 19:28:00,HQ,Line04,MCH-021,WO-202606-0025,shift close pending,idem-0000051,trace-793232
+EVT-0000052,wip-update,line.Line05.wip,2026-06-21 23:13:00,HQ,Line05,MCH-026,WO-202606-0053,wipQty+20,idem-0000052,trace-539727
+EVT-0000053,oee-update,line.Line02.oee,2026-06-21 23:21:00,HQ,Line02,MCH-008,WO-202606-0021,defectRate=0.82,idem-0000053,trace-856107
+EVT-0000054,shift-summary,shift.summary,2026-06-21 17:47:00,HQ,Line05,MCH-024,WO-202606-0037,alarm=AOI Warning,idem-0000054,trace-400183
+EVT-0000055,downtime-event,line.Line04.downtime,2026-06-22 04:23:00,HQ,Line04,MCH-021,WO-202606-0054,goodQty+120,idem-0000055,trace-621894
+EVT-0000056,shift-summary,shift.summary,2026-06-22 01:29:00,HQ,Line04,MCH-020,WO-202606-0026,defectRate=0.82,idem-0000056,trace-844299
+EVT-0000057,shift-summary,shift.summary,2026-06-21 15:41:00,HQ,Line02,MCH-011,WO-202606-0020,alarm=AOI Warning,idem-0000057,trace-354481
+EVT-0000058,wip-update,line.Line04.wip,2026-06-21 21:21:00,HQ,Line04,MCH-021,WO-202606-0014,status=RUNNING,idem-0000058,trace-280815
+EVT-0000059,downtime-event,line.Line02.downtime,2026-06-22 04:15:00,HQ,Line02,MCH-010,WO-202606-0022,wipQty+20,idem-0000059,trace-610448
+EVT-0000060,production-report,line.Line04.production,2026-06-21 13:25:00,HQ,Line04,MCH-022,WO-202606-0042,defectRate=0.82,idem-0000060,trace-995649
+EVT-0000061,wip-update,line.Line03.wip,2026-06-21 17:11:00,HQ,Line03,MCH-014,WO-202606-0030,alarm=AOI Warning,idem-0000061,trace-820928
+EVT-0000062,shift-summary,shift.summary,2026-06-21 10:08:00,HQ,Line03,MCH-017,WO-202606-0032,oee=88.5,idem-0000062,trace-844321
+EVT-0000063,machine-status,machine.MCH-010.status,2026-06-21 13:00:00,HQ,Line02,MCH-010,WO-202606-0012,defectRate=0.82,idem-0000063,trace-680971
+EVT-0000064,wip-update,line.Line05.wip,2026-06-22 06:16:00,HQ,Line05,MCH-024,WO-202606-0018,wipQty+20,idem-0000064,trace-514274
+EVT-0000065,downtime-event,line.Line05.downtime,2026-06-22 03:12:00,HQ,Line05,MCH-025,WO-202606-0018,status=RUNNING,idem-0000065,trace-678182
+EVT-0000066,production-report,line.Line04.production,2026-06-21 17:31:00,HQ,Line04,MCH-022,WO-202606-0040,shift close pending,idem-0000066,trace-172686
+EVT-0000067,wip-update,line.Line05.wip,2026-06-21 19:25:00,HQ,Line05,MCH-026,WO-202606-0001,status=RUNNING,idem-0000067,trace-145468
+EVT-0000068,oee-update,line.Line01.oee,2026-06-22 07:25:00,HQ,Line01,MCH-005,WO-202606-0011,shift close pending,idem-0000068,trace-284090
+EVT-0000069,oee-update,line.Line02.oee,2026-06-21 11:46:00,HQ,Line02,MCH-007,WO-202606-0028,wipQty+20,idem-0000069,trace-705946
+EVT-0000070,alarm-event,machine.MCH-020.alarm,2026-06-21 22:04:00,HQ,Line04,MCH-020,WO-202606-0024,status=RUNNING,idem-0000070,trace-904916
+EVT-0000071,machine-status,machine.MCH-019.status,2026-06-21 11:46:00,HQ,Line04,MCH-019,WO-202606-0001,alarm=AOI Warning,idem-0000071,trace-231374
+EVT-0000072,wip-update,line.Line04.wip,2026-06-21 18:50:00,HQ,Line04,MCH-022,WO-202606-0011,goodQty+120,idem-0000072,trace-751716
+EVT-0000073,quality-event,line.Line04.quality,2026-06-22 08:54:00,HQ,Line04,MCH-019,WO-202606-0005,wipQty+20,idem-0000073,trace-568182
+EVT-0000074,wip-update,line.Line02.wip,2026-06-21 17:54:00,HQ,Line02,MCH-011,WO-202606-0011,goodQty+120,idem-0000074,trace-172977
+EVT-0000075,downtime-event,line.Line04.downtime,2026-06-22 03:15:00,HQ,Line04,MCH-020,WO-202606-0059,oee=88.5,idem-0000075,trace-959104
+EVT-0000076,oee-update,line.Line03.oee,2026-06-22 08:00:00,HQ,Line03,MCH-013,WO-202606-0058,oee=88.5,idem-0000076,trace-583209
+EVT-0000077,machine-status,machine.MCH-015.status,2026-06-21 10:00:00,HQ,Line03,MCH-015,WO-202606-0060,goodQty+120,idem-0000077,trace-576745
+EVT-0000078,shift-summary,shift.summary,2026-06-21 14:36:00,HQ,Line05,MCH-026,WO-202606-0026,alarm=AOI Warning,idem-0000078,trace-233301
+EVT-0000079,downtime-event,line.Line04.downtime,2026-06-21 16:14:00,HQ,Line04,MCH-021,WO-202606-0020,oee=88.5,idem-0000079,trace-847270
+EVT-0000080,production-report,line.Line02.production,2026-06-21 20:18:00,HQ,Line02,MCH-012,WO-202606-0014,alarm=AOI Warning,idem-0000080,trace-401791
+EVT-0000081,machine-status,machine.MCH-005.status,2026-06-21 21:51:00,HQ,Line01,MCH-005,WO-202606-0025,defectRate=0.82,idem-0000081,trace-231020
+EVT-0000082,oee-update,line.Line01.oee,2026-06-21 18:56:00,HQ,Line01,MCH-006,WO-202606-0028,status=RUNNING,idem-0000082,trace-114503
+EVT-0000083,alarm-event,machine.MCH-013.alarm,2026-06-21 12:35:00,HQ,Line03,MCH-013,WO-202606-0029,defectRate=0.82,idem-0000083,trace-782642
+EVT-0000084,production-report,line.Line04.production,2026-06-22 07:55:00,HQ,Line04,MCH-022,WO-202606-0025,goodQty+120,idem-0000084,trace-913313
+EVT-0000085,machine-status,machine.MCH-021.status,2026-06-22 04:16:00,HQ,Line04,MCH-021,WO-202606-0019,alarm=AOI Warning,idem-0000085,trace-857560
+EVT-0000086,machine-status,machine.MCH-002.status,2026-06-21 14:50:00,HQ,Line01,MCH-002,WO-202606-0018,alarm=AOI Warning,idem-0000086,trace-757180
+EVT-0000087,quality-event,line.Line04.quality,2026-06-21 10:20:00,HQ,Line04,MCH-019,WO-202606-0004,wipQty+20,idem-0000087,trace-589521
+EVT-0000088,oee-update,line.Line01.oee,2026-06-21 15:34:00,HQ,Line01,MCH-005,WO-202606-0006,wipQty+20,idem-0000088,trace-697845
+EVT-0000089,downtime-event,line.Line04.downtime,2026-06-21 12:09:00,HQ,Line04,MCH-019,WO-202606-0016,alarm=AOI Warning,idem-0000089,trace-339130
+EVT-0000090,downtime-event,line.Line04.downtime,2026-06-21 23:53:00,HQ,Line04,MCH-021,WO-202606-0004,goodQty+120,idem-0000090,trace-224531
+EVT-0000091,alarm-event,machine.MCH-003.alarm,2026-06-21 22:14:00,HQ,Line01,MCH-003,WO-202606-0055,goodQty+120,idem-0000091,trace-225251
+EVT-0000092,machine-status,machine.MCH-019.status,2026-06-21 22:52:00,HQ,Line04,MCH-019,WO-202606-0034,alarm=AOI Warning,idem-0000092,trace-252804
+EVT-0000093,alarm-event,machine.MCH-014.alarm,2026-06-22 00:38:00,HQ,Line03,MCH-014,WO-202606-0021,shift close pending,idem-0000093,trace-317569
+EVT-0000094,oee-update,line.Line05.oee,2026-06-21 11:48:00,HQ,Line05,MCH-023,WO-202606-0009,wipQty+20,idem-0000094,trace-968811
+EVT-0000095,downtime-event,line.Line01.downtime,2026-06-21 16:44:00,HQ,Line01,MCH-005,WO-202606-0031,oee=88.5,idem-0000095,trace-897805
+EVT-0000096,wip-update,line.Line05.wip,2026-06-21 13:44:00,HQ,Line05,MCH-024,WO-202606-0035,shift close pending,idem-0000096,trace-866020
+EVT-0000097,oee-update,line.Line05.oee,2026-06-22 07:38:00,HQ,Line05,MCH-025,WO-202606-0043,oee=88.5,idem-0000097,trace-971720
+EVT-0000098,machine-status,machine.MCH-011.status,2026-06-21 15:35:00,HQ,Line02,MCH-011,WO-202606-0046,oee=88.5,idem-0000098,trace-353412
+EVT-0000099,oee-update,line.Line03.oee,2026-06-22 06:05:00,HQ,Line03,MCH-018,WO-202606-0042,defectRate=0.82,idem-0000099,trace-701293
+EVT-0000100,machine-status,machine.MCH-026.status,2026-06-21 09:50:00,HQ,Line05,MCH-026,WO-202606-0034,goodQty+120,idem-0000100,trace-726979

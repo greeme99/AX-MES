@@ -1,0 +1,21 @@
+﻿item_id,item_name,item_type,model,category,uom,customer,standard_tact_sec,inspection_plan_id,active_flag,created_at,updated_at
+FG-AX100,스마트 모듈 A100,완제품,AX100,전자모듈,EA,LG,45,IP-FG-001,Y,2025-06-21,2026-06-02
+FG-AX200,스마트 모듈 A200,완제품,AX200,전자모듈,EA,Hyundai,32,IP-FG-002,Y,2025-06-20,2026-05-29
+FG-BX150,센서 보드 B150,완제품,BX150,SMT Assembly,EA,Sony,25,IP-FG-003,Y,2025-06-19,2026-06-09
+FG-CX500,전원 제어 모듈 C500,완제품,CX500,SMT Assembly,EA,B2C-OEM,28,IP-FG-004,Y,2025-06-18,2026-06-06
+FG-DX310,디스플레이 PCB D310,완제품,DX310,제어보드,EA,Global-A,26,IP-FG-005,Y,2025-06-17,2026-06-16
+FG-EX900,통신 모듈 E900,완제품,EX900,SMT Assembly,EA,Samsung,25,IP-FG-006,Y,2025-06-16,2026-06-08
+FG-FX220,소형 컨트롤러 F220,완제품,FX220,SMT Assembly,EA,LG,35,IP-FG-007,Y,2025-06-15,2026-06-13
+FG-GX700,프리미엄 제어보드 G700,완제품,GX700,제어보드,EA,Hyundai,25,IP-FG-008,Y,2025-06-14,2026-06-11
+RM-0001,Main PCB,자재,,PCB,EA,,,IP-RM-001,Y,2024-10-29,2026-06-11
+RM-0002,IC Chipset,자재,,기구부품,PCS,,,IP-RM-002,Y,2024-10-28,2026-05-10
+RM-0003,Connector,자재,,전자부품,PCS,,,IP-RM-003,Y,2024-10-27,2026-06-13
+RM-0004,Capacitor Kit,자재,,포장재,SET,,,IP-RM-004,Y,2024-10-26,2026-05-21
+RM-0005,Resistor Kit,자재,,전자부품,SET,,,IP-RM-005,Y,2024-10-25,2026-05-21
+RM-0006,Housing,자재,,전자부품,SET,,,IP-RM-006,Y,2024-10-24,2026-05-17
+RM-0007,Label,자재,,기구부품,SET,,,IP-RM-007,Y,2024-10-23,2026-06-04
+RM-0008,Screw Set,자재,,기구부품,EA,,,IP-RM-008,Y,2024-10-22,2026-06-02
+RM-0009,OLED Panel,자재,,PCB,PCS,,,IP-RM-009,Y,2024-10-21,2026-05-20
+RM-0010,Antenna,자재,,기구부품,SET,,,IP-RM-010,Y,2024-10-20,2026-06-10
+RM-0011,Battery Pack,자재,,전자부품,PCS,,,IP-RM-011,Y,2024-10-19,2026-06-02
+RM-0012,Thermal Pad,자재,,전자부품,PCS,,,IP-RM-012,Y,2024-10-18,2026-05-16

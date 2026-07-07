@@ -1,0 +1,56 @@
+{
+  "_meta": {
+    "description": "Skill usage telemetry — Hermes Cowork learning loop",
+    "last_updated": "2026-07-07",
+    "format_version": "1.0",
+    "states": [
+      "active",
+      "stale",
+      "archived"
+    ],
+    "stale_after_days": 30,
+    "archive_after_days": 90
+  },
+  "skills": {
+    "productivity:memory-management": {
+      "use_count": 0,
+      "view_count": 0,
+      "last_used_at": null,
+      "last_viewed_at": null,
+      "patch_count": 0,
+      "created_at": "2026-06-22",
+      "state": "active",
+      "pinned": true,
+      "created_by": "system",
+      "notes": "Core memory infrastructure — never archive"
+    },
+    "anthropic-skills:skill-creator": {
+      "use_count": 0,
+      "view_count": 0,
+      "last_used_at": null,
+      "last_viewed_at": null,
+      "patch_count": 0,
+      "created_at": "2026-06-22",
+      "state": "active",
+      "pinned": true,
+      "created_by": "system",
+      "notes": "Required for self-improvement loop — never archive"
+    },
+    "hermes-cowork:curator": {
+      "use_count": 0,
+      "view_count": 0,
+      "last_used_at": null,
+      "last_viewed_at": null,
+      "patch_count": 0,
+      "created_at": "2026-06-22",
+      "state": "active",
+      "pinned": true,
+      "created_by": "agent",
+      "notes": "Curator skill — core of the learning loop"
+    }
+  },
+  "turn_counter": 5,
+  "next_review_at_turn": 10,
+  "last_curator_run": null,
+  "archived_skills": []
+}

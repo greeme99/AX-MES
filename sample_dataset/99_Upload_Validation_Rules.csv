@@ -1,0 +1,134 @@
+﻿sheet_name,column_name,required,unique,reference,allowed_values,min_value,max_value,format,error_message
+10_Item_Master,item_id,Y,Y,,,,,,10_Item_Master.item_id 값 확인 필요
+10_Item_Master,item_name,Y,N,,,,,,10_Item_Master.item_name 값 확인 필요
+10_Item_Master,item_type,Y,N,,,,,,10_Item_Master.item_type 값 확인 필요
+10_Item_Master,model,N,N,,,,,,10_Item_Master.model 값 확인 필요
+10_Item_Master,category,N,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,10_Item_Master.category 값 확인 필요
+10_Item_Master,uom,Y,N,,,,,,10_Item_Master.uom 값 확인 필요
+10_Item_Master,customer,N,N,,,,,,10_Item_Master.customer 값 확인 필요
+10_Item_Master,standard_tact_sec,N,N,,,,,,10_Item_Master.standard_tact_sec 값 확인 필요
+10_Item_Master,inspection_plan_id,N,N,,,,,,10_Item_Master.inspection_plan_id 값 확인 필요
+10_Item_Master,active_flag,Y,N,,,,,,10_Item_Master.active_flag 값 확인 필요
+10_Item_Master,created_at,N,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,10_Item_Master.created_at 값 확인 필요
+10_Item_Master,updated_at,N,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,10_Item_Master.updated_at 값 확인 필요
+11_BOM_Master,bom_id,Y,Y,,,,,,11_BOM_Master.bom_id 값 확인 필요
+11_BOM_Master,parent_item_id,Y,N,10_Item_Master.item_id,,,,,11_BOM_Master.parent_item_id 값 확인 필요
+11_BOM_Master,component_item_id,Y,N,10_Item_Master.item_id,,,,,11_BOM_Master.component_item_id 값 확인 필요
+11_BOM_Master,component_name,Y,N,,,,,,11_BOM_Master.component_name 값 확인 필요
+11_BOM_Master,qty_per,Y,N,,,,,,11_BOM_Master.qty_per 값 확인 필요
+11_BOM_Master,uom,Y,N,,,,,,11_BOM_Master.uom 값 확인 필요
+11_BOM_Master,scrap_rate_pct,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,11_BOM_Master.scrap_rate_pct 값 확인 필요
+11_BOM_Master,version,Y,N,,,,,,11_BOM_Master.version 값 확인 필요
+11_BOM_Master,effective_from,Y,N,,,,,,11_BOM_Master.effective_from 값 확인 필요
+11_BOM_Master,effective_to,Y,N,,,,,,11_BOM_Master.effective_to 값 확인 필요
+11_BOM_Master,status,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,11_BOM_Master.status 값 확인 필요
+12_Routing_Master,routing_id,Y,N,,,,,,12_Routing_Master.routing_id 값 확인 필요
+12_Routing_Master,item_id,Y,N,10_Item_Master.item_id,,,,,12_Routing_Master.item_id 값 확인 필요
+12_Routing_Master,operation_seq,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,12_Routing_Master.operation_seq 값 확인 필요
+12_Routing_Master,operation_id,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,12_Routing_Master.operation_id 값 확인 필요
+12_Routing_Master,operation_name,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,12_Routing_Master.operation_name 값 확인 필요
+12_Routing_Master,work_center_id,Y,N,,,,,,12_Routing_Master.work_center_id 값 확인 필요
+12_Routing_Master,default_machine_group,Y,N,,,,,,12_Routing_Master.default_machine_group 값 확인 필요
+12_Routing_Master,std_cycle_time_sec,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,12_Routing_Master.std_cycle_time_sec 값 확인 필요
+12_Routing_Master,setup_time_min,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,12_Routing_Master.setup_time_min 값 확인 필요
+12_Routing_Master,inspection_required,Y,N,,,,,,12_Routing_Master.inspection_required 값 확인 필요
+12_Routing_Master,active_flag,Y,N,,,,,,12_Routing_Master.active_flag 값 확인 필요
+13_Machine_Master,machine_id,Y,Y,,,,,,13_Machine_Master.machine_id 값 확인 필요
+13_Machine_Master,machine_name,Y,N,,,,,,13_Machine_Master.machine_name 값 확인 필요
+13_Machine_Master,line_id,Y,N,,,,,,13_Machine_Master.line_id 값 확인 필요
+13_Machine_Master,work_center_id,Y,N,,,,,,13_Machine_Master.work_center_id 값 확인 필요
+13_Machine_Master,machine_type,Y,N,,,,,,13_Machine_Master.machine_type 값 확인 필요
+13_Machine_Master,status,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,13_Machine_Master.status 값 확인 필요
+13_Machine_Master,install_date,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,13_Machine_Master.install_date 값 확인 필요
+13_Machine_Master,pm_cycle_days,Y,N,,,,,,13_Machine_Master.pm_cycle_days 값 확인 필요
+13_Machine_Master,maker,Y,N,,,,,,13_Machine_Master.maker 값 확인 필요
+13_Machine_Master,criticality,Y,N,,,,,,13_Machine_Master.criticality 값 확인 필요
+13_Machine_Master,active_flag,Y,N,,,,,,13_Machine_Master.active_flag 값 확인 필요
+14_Operator_Master,operator_id,Y,Y,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,14_Operator_Master.operator_id 값 확인 필요
+14_Operator_Master,operator_name,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,14_Operator_Master.operator_name 값 확인 필요
+14_Operator_Master,team,Y,N,,,,,,14_Operator_Master.team 값 확인 필요
+14_Operator_Master,shift,Y,N,,,,,,14_Operator_Master.shift 값 확인 필요
+14_Operator_Master,line_id,Y,N,,,,,,14_Operator_Master.line_id 값 확인 필요
+14_Operator_Master,skill_grade,Y,N,,,,,,14_Operator_Master.skill_grade 값 확인 필요
+14_Operator_Master,skill_codes,Y,N,,,,,,14_Operator_Master.skill_codes 값 확인 필요
+14_Operator_Master,certification_valid_to,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,14_Operator_Master.certification_valid_to 값 확인 필요
+14_Operator_Master,status,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,14_Operator_Master.status 값 확인 필요
+14_Operator_Master,active_flag,Y,N,,,,,,14_Operator_Master.active_flag 값 확인 필요
+20_Production_Plan,plan_id,Y,Y,,,,,,20_Production_Plan.plan_id 값 확인 필요
+20_Production_Plan,plan_date,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,20_Production_Plan.plan_date 값 확인 필요
+20_Production_Plan,shift,Y,N,,,,,,20_Production_Plan.shift 값 확인 필요
+20_Production_Plan,item_id,Y,N,10_Item_Master.item_id,,,,,20_Production_Plan.item_id 값 확인 필요
+20_Production_Plan,customer,Y,N,,,,,,20_Production_Plan.customer 값 확인 필요
+20_Production_Plan,plan_qty,Y,N,,,,,,20_Production_Plan.plan_qty 값 확인 필요
+20_Production_Plan,due_date,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,20_Production_Plan.due_date 값 확인 필요
+20_Production_Plan,priority,Y,N,,,,,,20_Production_Plan.priority 값 확인 필요
+20_Production_Plan,source,Y,N,,,,,,20_Production_Plan.source 값 확인 필요
+20_Production_Plan,status,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,20_Production_Plan.status 값 확인 필요
+20_Production_Plan,created_by,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,20_Production_Plan.created_by 값 확인 필요
+20_Production_Plan,created_at,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,20_Production_Plan.created_at 값 확인 필요
+21_Work_Order,work_order_id,Y,Y,,,,,,21_Work_Order.work_order_id 값 확인 필요
+21_Work_Order,plan_id,Y,N,20_Production_Plan.plan_id,,,,,21_Work_Order.plan_id 값 확인 필요
+21_Work_Order,production_order_id,Y,N,,,,,,21_Work_Order.production_order_id 값 확인 필요
+21_Work_Order,item_id,Y,N,10_Item_Master.item_id,,,,,21_Work_Order.item_id 값 확인 필요
+21_Work_Order,lot_id,Y,N,,,,,,21_Work_Order.lot_id 값 확인 필요
+21_Work_Order,line_id,Y,N,,,,,,21_Work_Order.line_id 값 확인 필요
+21_Work_Order,work_center_id,Y,N,,,,,,21_Work_Order.work_center_id 값 확인 필요
+21_Work_Order,machine_id,Y,N,13_Machine_Master.machine_id,,,,,21_Work_Order.machine_id 값 확인 필요
+21_Work_Order,operation_seq,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,21_Work_Order.operation_seq 값 확인 필요
+21_Work_Order,planned_start,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,21_Work_Order.planned_start 값 확인 필요
+21_Work_Order,planned_end,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,21_Work_Order.planned_end 값 확인 필요
+21_Work_Order,target_qty,Y,N,,,,,,21_Work_Order.target_qty 값 확인 필요
+21_Work_Order,released_qty,Y,N,,,,,,21_Work_Order.released_qty 값 확인 필요
+21_Work_Order,actual_good_qty,Y,N,,,,,,21_Work_Order.actual_good_qty 값 확인 필요
+21_Work_Order,actual_defect_qty,Y,N,,,,,,21_Work_Order.actual_defect_qty 값 확인 필요
+21_Work_Order,wo_status,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,21_Work_Order.wo_status 값 확인 필요
+21_Work_Order,priority,Y,N,,,,,,21_Work_Order.priority 값 확인 필요
+21_Work_Order,dispatch_status,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,21_Work_Order.dispatch_status 값 확인 필요
+22_Production_Report,report_id,Y,Y,,,,,,22_Production_Report.report_id 값 확인 필요
+22_Production_Report,work_order_id,Y,N,21_Work_Order.work_order_id,,,,,22_Production_Report.work_order_id 값 확인 필요
+22_Production_Report,line_id,Y,N,,,,,,22_Production_Report.line_id 값 확인 필요
+22_Production_Report,machine_id,Y,N,13_Machine_Master.machine_id,,,,,22_Production_Report.machine_id 값 확인 필요
+22_Production_Report,operator_id,Y,N,14_Operator_Master.operator_id,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,22_Production_Report.operator_id 값 확인 필요
+22_Production_Report,operation_id,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,22_Production_Report.operation_id 값 확인 필요
+22_Production_Report,start_time,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,22_Production_Report.start_time 값 확인 필요
+22_Production_Report,end_time,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,22_Production_Report.end_time 값 확인 필요
+22_Production_Report,good_qty,Y,N,,,,,,22_Production_Report.good_qty 값 확인 필요
+22_Production_Report,defect_qty,Y,N,,,,,,22_Production_Report.defect_qty 값 확인 필요
+22_Production_Report,rework_qty,Y,N,,,,,,22_Production_Report.rework_qty 값 확인 필요
+22_Production_Report,scrap_qty,Y,N,,,,,,22_Production_Report.scrap_qty 값 확인 필요
+22_Production_Report,down_time_min,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,22_Production_Report.down_time_min 값 확인 필요
+22_Production_Report,actual_tact_sec,Y,N,,,,,,22_Production_Report.actual_tact_sec 값 확인 필요
+22_Production_Report,achievement_rate_pct,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,22_Production_Report.achievement_rate_pct 값 확인 필요
+22_Production_Report,input_lot,Y,N,,,,,,22_Production_Report.input_lot 값 확인 필요
+22_Production_Report,output_lot,Y,N,,,,,,22_Production_Report.output_lot 값 확인 필요
+22_Production_Report,status,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,22_Production_Report.status 값 확인 필요
+30_Inspection_Result,inspection_id,Y,Y,,,,,,30_Inspection_Result.inspection_id 값 확인 필요
+30_Inspection_Result,work_order_id,Y,N,21_Work_Order.work_order_id,,,,,30_Inspection_Result.work_order_id 값 확인 필요
+30_Inspection_Result,lot_id,Y,N,,,,,,30_Inspection_Result.lot_id 값 확인 필요
+30_Inspection_Result,item_id,Y,N,,,,,,30_Inspection_Result.item_id 값 확인 필요
+30_Inspection_Result,operation_id,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,30_Inspection_Result.operation_id 값 확인 필요
+30_Inspection_Result,inspection_type,Y,N,,,,,,30_Inspection_Result.inspection_type 값 확인 필요
+30_Inspection_Result,ctq_name,Y,N,,,,,,30_Inspection_Result.ctq_name 값 확인 필요
+30_Inspection_Result,sample_qty,Y,N,,,,,,30_Inspection_Result.sample_qty 값 확인 필요
+30_Inspection_Result,defect_qty,Y,N,,,,,,30_Inspection_Result.defect_qty 값 확인 필요
+30_Inspection_Result,measured_value,Y,N,,,,,,30_Inspection_Result.measured_value 값 확인 필요
+30_Inspection_Result,spec_lsl,Y,N,,,,,,30_Inspection_Result.spec_lsl 값 확인 필요
+30_Inspection_Result,spec_usl,Y,N,,,,,,30_Inspection_Result.spec_usl 값 확인 필요
+30_Inspection_Result,unit,Y,N,,,,,,30_Inspection_Result.unit 값 확인 필요
+30_Inspection_Result,result,Y,N,,,,,,30_Inspection_Result.result 값 확인 필요
+30_Inspection_Result,inspector_id,Y,N,,,,,,30_Inspection_Result.inspector_id 값 확인 필요
+30_Inspection_Result,inspection_time,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,30_Inspection_Result.inspection_time 값 확인 필요
+30_Inspection_Result,ncr_flag,Y,N,,,,,,30_Inspection_Result.ncr_flag 값 확인 필요
+40_Machine_Status_Log,event_id,Y,Y,,,,,,40_Machine_Status_Log.event_id 값 확인 필요
+40_Machine_Status_Log,timestamp,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,40_Machine_Status_Log.timestamp 값 확인 필요
+40_Machine_Status_Log,site_id,Y,N,,,,,,40_Machine_Status_Log.site_id 값 확인 필요
+40_Machine_Status_Log,line_id,Y,N,,,,,,40_Machine_Status_Log.line_id 값 확인 필요
+40_Machine_Status_Log,machine_id,Y,N,13_Machine_Master.machine_id,,,,,40_Machine_Status_Log.machine_id 값 확인 필요
+40_Machine_Status_Log,status,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,40_Machine_Status_Log.status 값 확인 필요
+40_Machine_Status_Log,reason_code,Y,N,,,,,,40_Machine_Status_Log.reason_code 값 확인 필요
+40_Machine_Status_Log,alarm_code,Y,N,,,,,,40_Machine_Status_Log.alarm_code 값 확인 필요
+40_Machine_Status_Log,runtime_sec,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,40_Machine_Status_Log.runtime_sec 값 확인 필요
+40_Machine_Status_Log,stop_time_min,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,40_Machine_Status_Log.stop_time_min 값 확인 필요
+40_Machine_Status_Log,energy_kwh,Y,N,,,,,,40_Machine_Status_Log.energy_kwh 값 확인 필요
+40_Machine_Status_Log,operator_id,Y,N,,,,,YYYY-MM-DD or YYYY-MM-DD HH:MM:SS,40_Machine_Status_Log.operator_id 값 확인 필요
+40_Machine_Status_Log,trace_id,Y,N,,,,,,40_Machine_Status_Log.trace_id 값 확인 필요

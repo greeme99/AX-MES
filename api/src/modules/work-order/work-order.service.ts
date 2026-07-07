@@ -1,0 +1,369 @@
+import {
+  Injectable, BadRequestException, ConflictException, Logger, Optional,
+} from '@nestjs/common'
+import { PrismaService } from '@/prisma/prisma.service'
+import { MesNotFoundException } from '@/common/exceptions/not-found.exception'
+import { PagedResult } from '@/common/response/paged-result'
+import { CreateWorkOrderDto } from './dto/create-work-order.dto'
+import { QueryWorkOrderDto } from './dto/query-work-order.dto'
+import { ChangeWoStatusDto } from './dto/change-wo-status.dto'
+import { canTransition, isTerminal } from './constants/wo-state-machine'
+import { WorkOrderStatus, OperationStatus, type Prisma } from '@prisma/client'
+import { KpiGateway } from '../kpi/kpi.gateway'
+import { AlarmService } from '../alarm/alarm.service'
+
+// ── WO 번호 자동 생성 ──────────────────────────
+function generateWoNumber(sequence: number): string {
+  const today = new Date()
+  const ymd = today.toISOString().slice(0, 10).replace(/-/g, '')
+  return `WO-${ymd}-${String(sequence).padStart(4, '0')}`
+}
+
+// ── LOT 번호 자동 생성 ─────────────────────────
+function generateLotNo(woNumber: string): string {
+  return `LOT-${woNumber.slice(3)}`
+}
+
+@Injectable()
+export class WorkOrderService {
+  private readonly logger = new Logger(WorkOrderService.name)
+
+  constructor(
+    private readonly prisma:      PrismaService,
+    private readonly kpiGateway:  KpiGateway,
+    @Optional() private readonly alarmService?: AlarmService,
+  ) {}
+
+  // ── 목록 조회 ────────────────────────────────
+  async findAll(query: QueryWorkOrderDto): Promise<PagedResult<any>> {
+    const { page, limit, skip, search, status, itemId, plannedStartFrom, plannedStartTo, lotNo } = query
+
+    const where: Prisma.WorkOrderWhereInput = {
+      ...(status && { status }),
+      ...(itemId && { itemId }),
+      ...(lotNo  && { lotNo: { contains: lotNo, mode: 'insensitive' } }),
+      ...(plannedStartFrom || plannedStartTo
+        ? {
+            plannedStart: {
+              ...(plannedStartFrom && { gte: new Date(plannedStartFrom) }),
+              ...(plannedStartTo   && { lte: new Date(plannedStartTo) }),
+            },
+          }
+        : {}),
+      ...(search && {
+        OR: [
+          { woNumber: { contains: search, mode: 'insensitive' } },
+          { lotNo:    { contains: search, mode: 'insensitive' } },
+          { item: { name: { contains: search, mode: 'insensitive' } } },
+        ],
+      }),
+    }
+
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.workOrder.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: [{ priority: 'asc' }, { plannedStart: 'asc' }],
+        include: {
+          item: { select: { id: true, itemCode: true, name: true, unit: true } },
+          _count: { select: { operations: true } },
+        },
+      }),
+      this.prisma.workOrder.count({ where }),
+    ])
+
+    return new PagedResult(data, total, page, limit)
+  }
+
+  // ── 단건 조회 ────────────────────────────────
+  async findOne(id: string) {
+    const wo = await this.prisma.workOrder.findUnique({
+      where: { id },
+      include: {
+        item:    { select: { id: true, itemCode: true, name: true, unit: true } },
+        routing: { include: { steps: { orderBy: { sequence: 'asc' } } } },
+        operations: {
+          orderBy: { sequence: 'asc' },
+          include: {
+            workCenter: { select: { id: true, code: true, name: true } },
+            machine:    { select: { id: true, machineCode: true, name: true } },
+            productionResults: { orderBy: { reportedAt: 'desc' }, take: 5 },
+          },
+        },
+        materialInputs: {
+          include: { material: { select: { id: true, itemCode: true, name: true, unit: true } } },
+        },
+      },
+    })
+    if (!wo) throw new MesNotFoundException('WorkOrder', id)
+    return wo
+  }
+
+  // ── 생성 ─────────────────────────────────────
+  async create(dto: CreateWorkOrderDto) {
+    // Item 존재 확인
+    const item = await this.prisma.item.findUnique({ where: { id: dto.itemId } })
+    if (!item) throw new MesNotFoundException('Item', dto.itemId)
+
+    // Routing 결정: 명시 or 최신 활성 라우팅
+    let routingId = dto.routingId
+    if (!routingId) {
+      const routing = await this.prisma.routing.findFirst({
+        where: { itemId: dto.itemId, isActive: true },
+        orderBy: { version: 'desc' },
+      })
+      if (routing) routingId = routing.id
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      // WO 번호 시퀀스 (오늘 생성된 WO 수 + 1)
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      const todayCount = await tx.workOrder.count({
+        where: { createdAt: { gte: today } },
+      })
+      const woNumber = generateWoNumber(todayCount + 1)
+      const lotNo    = dto.lotNo ?? generateLotNo(woNumber)
+
+      const wo = await tx.workOrder.create({
+        data: {
+          woNumber,
+          lotNo,
+          itemId:      dto.itemId,
+          routingId:   routingId ?? null,
+          plannedQty:  dto.plannedQty,
+          plannedStart: new Date(dto.plannedStart),
+          plannedEnd:   new Date(dto.plannedEnd),
+          priority:    dto.priority ?? 5,
+          note:        dto.note,
+          status:      WorkOrderStatus.PLANNED,
+        },
+        include: {
+          item:    { select: { itemCode: true, name: true } },
+          routing: { select: { version: true } },
+        },
+      })
+
+      this.logger.log(`WorkOrder created: ${wo.woNumber}`)
+      return wo
+    })
+  }
+
+  // ── 상태 변경 (상태머신 핵심) ─────────────────
+  async changeStatus(id: string, dto: ChangeWoStatusDto) {
+    const wo = await this.findOne(id)
+
+    if (isTerminal(wo.status as WorkOrderStatus)) {
+      throw new BadRequestException(`[${wo.status}] 는 터미널 상태로 전이할 수 없습니다.`)
+    }
+
+    if (!canTransition(wo.status as WorkOrderStatus, dto.status)) {
+      throw new BadRequestException(
+        `[${wo.status}] → [${dto.status}] 전이는 허용되지 않습니다.`,
+      )
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const now = new Date()
+
+      // ── 전이별 사이드이펙트 ─────────────────────
+      switch (dto.status) {
+
+        // PLANNED → RELEASED: Routing에서 Operation 자동 생성
+        case WorkOrderStatus.RELEASED:
+          await this._releaseWorkOrder(tx, wo)
+          break
+
+        // RELEASED → IN_PROGRESS: actualStart 기록
+        case WorkOrderStatus.IN_PROGRESS:
+          await tx.workOrder.update({
+            where: { id },
+            data: { actualStart: now },
+          })
+          break
+
+        // IN_PROGRESS → COMPLETED: 모든 Operation 완료 여부 확인 + actualEnd
+        case WorkOrderStatus.COMPLETED:
+          await this._validateCompletion(tx, id)
+          await tx.workOrder.update({
+            where: { id },
+            data: { actualEnd: now },
+          })
+          break
+
+        // IN_PROGRESS → ON_HOLD: 즉시 알람
+        case WorkOrderStatus.ON_HOLD:
+          if (this.alarmService) {
+            const alarm = this.alarmService.create({
+              severity:  'WARNING',
+              category:  'WORK_ORDER',
+              code:      'WO_ON_HOLD',
+              title:     '작업지시 보류',
+              message:   `WO [${wo.woNumber}] 보류 처리${dto.reason ? ` — ${dto.reason}` : ''}`,
+              sourceId:  wo.id,
+              sourceRef: wo.woNumber,
+            })
+            this.kpiGateway.emitAlarm(alarm)
+            this.kpiGateway.emitAlarmCount(this.alarmService.getUnackCount())
+          }
+          break
+
+        default:
+          break
+      }
+
+      // 상태 업데이트
+      const updated = await tx.workOrder.update({
+        where: { id },
+        data: { status: dto.status },
+        include: { item: { select: { itemCode: true, name: true } } },
+      })
+
+      this.logger.log(`WorkOrder ${wo.woNumber}: ${wo.status} → ${dto.status}${dto.reason ? ` (${dto.reason})` : ''}`)
+
+      // KPI 실시간 갱신 (fire-and-forget)
+      this.kpiGateway.emitWoStatusChanged({
+        woNumber: wo.woNumber, prevStatus: wo.status, newStatus: dto.status,
+      })
+      void this.kpiGateway.emitKpiUpdate(`WO ${wo.woNumber} → ${dto.status}`)
+
+      return updated
+    })
+  }
+
+  // ── RELEASE: Operation 자동 생성 ──────────────
+  private async _releaseWorkOrder(
+    tx: Prisma.TransactionClient,
+    wo: Awaited<ReturnType<WorkOrderService['findOne']>>,
+  ) {
+    if (!wo.routing || !wo.routing.steps.length) {
+      this.logger.warn(`WorkOrder ${wo.woNumber}: routing 없음 – Operation 미생성`)
+      return
+    }
+
+    const existingOps = await tx.operation.count({ where: { workOrderId: wo.id } })
+    if (existingOps > 0) {
+      throw new ConflictException('이미 릴리즈된 작업지시입니다.')
+    }
+
+    // RoutingStep → Operation 생성
+    const opData = wo.routing.steps.map((step) => ({
+      workOrderId:   wo.id,
+      routingStepId: step.id,
+      workCenterId:  step.workCenterId,
+      sequence:      step.sequence,
+      plannedQty:    wo.plannedQty,
+      status:        OperationStatus.WAITING,
+    }))
+
+    await tx.operation.createMany({ data: opData })
+    this.logger.log(`WorkOrder ${wo.woNumber}: ${opData.length}개 Operation 생성`)
+  }
+
+  // ── COMPLETE: 미완료 Operation 검사 ───────────
+  private async _validateCompletion(tx: Prisma.TransactionClient, woId: string) {
+    const pending = await tx.operation.count({
+      where: {
+        workOrderId: woId,
+        status: { notIn: [OperationStatus.COMPLETED, OperationStatus.SKIPPED] },
+      },
+    })
+    if (pending > 0) {
+      throw new BadRequestException(
+        `미완료 공정이 ${pending}개 있습니다. 모든 공정을 완료하거나 Skip 처리 후 완료할 수 있습니다.`,
+      )
+    }
+  }
+
+  // ── 진척률 요약 ──────────────────────────────
+  async getSummary(id: string) {
+    const wo = await this.findOne(id)
+
+    const ops = wo.operations
+    const total     = ops.length
+    const completed = ops.filter(o => o.status === 'COMPLETED').length
+    const skipped   = ops.filter(o => o.status === 'SKIPPED').length
+    const inProg    = ops.filter(o => o.status === 'IN_PROGRESS').length
+
+    const totalGood   = ops.reduce((s, o) => s + Number(o.actualQty), 0)
+    const totalDefect = ops.reduce((s, o) => s + Number(o.defectQty), 0)
+    const defectRate  = totalGood + totalDefect > 0
+      ? (totalDefect / (totalGood + totalDefect)) * 100
+      : 0
+
+    return {
+      woNumber:    wo.woNumber,
+      status:      wo.status,
+      lotNo:       wo.lotNo,
+      item:        wo.item,
+      plannedQty:  wo.plannedQty,
+      completedQty: wo.completedQty,
+      defectQty:   wo.defectQty,
+      progress: {
+        total, completed, skipped, inProgress: inProg,
+        progressPct: total > 0 ? Math.round((completed + skipped) / total * 100) : 0,
+      },
+      quality: {
+        totalGood, totalDefect,
+        defectRate: Math.round(defectRate * 100) / 100,
+      },
+      timeline: {
+        plannedStart: wo.plannedStart,
+        plannedEnd:   wo.plannedEnd,
+        actualStart:  wo.actualStart,
+        actualEnd:    wo.actualEnd,
+      },
+    }
+  }
+
+  // ── LOT Traceability ──────────────────────────
+  async getLotTrace(lotNo: string) {
+    const wo = await this.prisma.workOrder.findFirst({
+      where: { lotNo },
+      include: {
+        item: true,
+        routing: { select: { version: true } },
+        operations: {
+          orderBy: { sequence: 'asc' },
+          include: {
+            routingStep: {
+              select: { operationName: true, workCenter: { select: { name: true } } },
+            },
+            machine:  { select: { machineCode: true, name: true } },
+            laborLogs: {
+              select: { operator: { select: { name: true, employeeNo: true } }, startedAt: true, endedAt: true },
+              take: 1,
+              orderBy: { startedAt: 'desc' },
+            },
+            productionResults: { select: { goodQty: true, defectQty: true, reportedAt: true } },
+            inspections: {
+              select: { inspectionType: true, result: true, passQty: true, failQty: true, inspectedAt: true, note: true },
+            },
+          },
+        },
+      },
+    })
+    if (!wo) throw new MesNotFoundException('WorkOrder(lotNo)', lotNo)
+    return wo
+  }
+
+  async searchLots(query: string) {
+    const wos = await this.prisma.workOrder.findMany({
+      where: {
+        OR: [
+          { lotNo:    { contains: query, mode: 'insensitive' } },
+          { woNumber: { contains: query, mode: 'insensitive' } },
+        ],
+      },
+      select: {
+        id: true, woNumber: true, lotNo: true, status: true,
+        item: { select: { name: true, itemCode: true } },
+        plannedStart: true, plannedEnd: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    })
+    return wos
+  }
+}

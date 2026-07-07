@@ -1,0 +1,51 @@
+import {
+  Controller, Get, Post, Patch, Delete,
+  Param, Body, Query,
+} from '@nestjs/common'
+import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger'
+import { MaterialInputService } from './material-input.service'
+import { CreateMaterialInputDto } from './dto/create-material-input.dto'
+import { UpdateMaterialInputDto } from './dto/update-material-input.dto'
+
+@ApiTags('material-inputs')
+@Controller('material-inputs')
+export class MaterialInputController {
+  constructor(private readonly svc: MaterialInputService) {}
+
+  @Get()
+  @ApiOperation({ summary: '자재투입 목록 (workOrderId 필터)' })
+  @ApiQuery({ name: 'workOrderId', required: false })
+  findAll(@Query('workOrderId') workOrderId?: string) {
+    return this.svc.findAll(workOrderId)
+  }
+
+  @Get('kitting-status/:workOrderId')
+  @ApiOperation({ summary: 'WO별 Full-kitting 달성률' })
+  getKittingStatus(@Param('workOrderId') workOrderId: string) {
+    return this.svc.getKittingStatus(workOrderId)
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: '자재투입 단건 조회' })
+  findOne(@Param('id') id: string) {
+    return this.svc.findOne(id)
+  }
+
+  @Post()
+  @ApiOperation({ summary: '자재투입 등록' })
+  create(@Body() dto: CreateMaterialInputDto) {
+    return this.svc.create(dto)
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: '실투입량 업데이트' })
+  update(@Param('id') id: string, @Body() dto: UpdateMaterialInputDto) {
+    return this.svc.update(id, dto)
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: '자재투입 삭제' })
+  remove(@Param('id') id: string) {
+    return this.svc.remove(id)
+  }
+}

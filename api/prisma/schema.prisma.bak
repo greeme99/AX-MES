@@ -1,0 +1,667 @@
+// ═══════════════════════════════════════════════════════════════
+// MES Portal – Prisma Schema  v1.0
+// 대상: 전자부품/소형전자제품 제조 중견기업 신규사업부문
+// 설계 원칙: 기준정보 중심, 상태머신 강제, Traceability 준비
+// ═══════════════════════════════════════════════════════════════
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────
+
+enum ItemType {
+  PRODUCT        // 완제품
+  SEMI_PRODUCT   // 반제품
+  RAW_MATERIAL   // 원자재
+  COMPONENT      // 부품
+  CONSUMABLE     // 소모품
+}
+
+enum WorkOrderStatus {
+  PLANNED        // 계획
+  RELEASED       // 릴리즈 (현장 전달)
+  IN_PROGRESS    // 진행 중
+  ON_HOLD        // 보류
+  COMPLETED      // 완료
+  CLOSED         // 마감
+  CANCELLED      // 취소
+}
+
+enum OperationStatus {
+  WAITING        // 대기
+  IN_PROGRESS    // 진행 중
+  COMPLETED      // 완료
+  SKIPPED        // 스킵
+}
+
+enum MachineStatusType {
+  RUNNING        // 가동
+  IDLE           // 대기
+  DOWN           // 고장 (BM)
+  PM             // 예방보전
+  SETUP          // 준비/셋업
+}
+
+enum QualityResult {
+  PASS           // 합격
+  FAIL           // 불합격
+  CONDITIONAL    // 조건부 합격
+}
+
+enum InspectionType {
+  INCOMING       // 수입검사
+  IN_PROCESS     // 공정검사
+  FINAL          // 최종검사
+  OUTGOING       // 출하검사
+}
+
+// ─────────────────────────────────────────────
+// 1. 기준정보 (MRM)
+// ─────────────────────────────────────────────
+
+/// 품목 마스터 (Item)
+model Item {
+  id            String    @id @default(cuid())
+  itemCode      String    @unique          // 품목코드 (ERP 코드와 매핑)
+  name          String                     // 품목명
+  nameEn        String?                    // 영문명
+  itemType      ItemType                   // 품목 유형
+  unit          String    @default("EA")   // 단위 (EA, KG, M 등)
+  revision      String    @default("A")    // 개정 버전
+  drawingNo     String?                    // 도면번호
+  description   String?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  bomHeaders    Bom[]                @relation("ParentItem")   // 이 품목의 BOM
+  bomLines      BomLine[]            @relation("ComponentItem") // 이 품목이 사용되는 BOM 라인
+  routings      Routing[]
+  workOrders    WorkOrder[]
+  materialInputs MaterialInput[]
+  shipments     Shipment[]
+  logisticsMoves LogisticsMove[]
+
+  @@index([itemCode])
+  @@index([itemType])
+}
+
+/// BOM 헤더
+model Bom {
+  id              String    @id @default(cuid())
+  parentItem      Item      @relation("ParentItem", fields: [parentItemId], references: [id])
+  parentItemId    String
+  version         String    @default("1")
+  effectiveFrom   DateTime  @default(now())
+  effectiveTo     DateTime?
+  isActive        Boolean   @default(true)
+  note            String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  lines           BomLine[]
+
+  @@unique([parentItemId, version])
+  @@index([parentItemId])
+}
+
+/// BOM 라인 (자재 구성)
+model BomLine {
+  id              String    @id @default(cuid())
+  bom             Bom       @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  bomId           String
+  sequence        Int                        // 정렬순서
+  componentItem   Item      @relation("ComponentItem", fields: [componentItemId], references: [id])
+  componentItemId String
+  quantity        Decimal   @db.Decimal(15, 6)  // 소요량
+  scrapRate       Decimal   @default(0) @db.Decimal(5, 4)  // 스크랩율
+  note            String?
+
+  @@unique([bomId, sequence])
+  @@index([bomId])
+  @@index([componentItemId])
+}
+
+/// 작업장 (WorkCenter / Line)
+model WorkCenter {
+  id            String    @id @default(cuid())
+  code          String    @unique
+  name          String
+  description   String?
+  capacity      Int       @default(1)   // 동시 작업 가능 수
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  machines      Machine[]
+  routingSteps  RoutingStep[]
+  operations    Operation[]
+
+  @@index([code])
+}
+
+/// 설비 (Machine)
+model Machine {
+  id              String    @id @default(cuid())
+  machineCode     String    @unique
+  name            String
+  workCenter      WorkCenter @relation(fields: [workCenterId], references: [id])
+  workCenterId    String
+  model           String?
+  manufacturer    String?
+  installDate     DateTime?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  statusHistory        MachineStatusLog[]
+  operations           Operation[]
+  maintenanceRequests  MaintenanceRequest[]
+
+  @@index([workCenterId])
+}
+
+/// 설비 상태 이력
+model MachineStatusLog {
+  id          String            @id @default(cuid())
+  machine     Machine           @relation(fields: [machineId], references: [id])
+  machineId   String
+  status      MachineStatusType
+  startedAt   DateTime          @default(now())
+  endedAt     DateTime?
+  reason      String?            // DOWN 원인, PM 작업명 등
+  operatorId  String?
+
+  @@index([machineId])
+  @@index([startedAt])
+}
+
+/// 작업자 (Operator)
+model Operator {
+  id            String    @id @default(cuid())
+  employeeNo    String    @unique
+  name          String
+  department    String?
+  skills        String[]  // 보유 스킬 코드 목록
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  laborLogs     LaborLog[]
+
+  @@index([employeeNo])
+}
+
+// ─────────────────────────────────────────────
+// 2. 라우팅 (Routing)
+// ─────────────────────────────────────────────
+
+/// 라우팅 헤더
+model Routing {
+  id            String    @id @default(cuid())
+  item          Item      @relation(fields: [itemId], references: [id])
+  itemId        String
+  version       String    @default("1")
+  isActive      Boolean   @default(true)
+  note          String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  steps         RoutingStep[]
+  workOrders    WorkOrder[]
+
+  @@unique([itemId, version])
+  @@index([itemId])
+}
+
+/// 라우팅 단계 (공정)
+model RoutingStep {
+  id                String      @id @default(cuid())
+  routing           Routing     @relation(fields: [routingId], references: [id], onDelete: Cascade)
+  routingId         String
+  sequence          Int          // 공정 순서
+  operationCode     String       // 공정 코드 (예: SMT, ASSY, TEST)
+  operationName     String       // 공정명
+  workCenter        WorkCenter   @relation(fields: [workCenterId], references: [id])
+  workCenterId      String
+  standardTimeMin   Decimal      @default(0) @db.Decimal(10, 2)  // 표준공수(분)
+  setupTimeMin      Decimal      @default(0) @db.Decimal(10, 2)  // 준비시간(분)
+  isInspection      Boolean      @default(false)                 // 검사 공정 여부
+  note              String?
+
+  operations        Operation[]
+
+  @@unique([routingId, sequence])
+  @@index([routingId])
+}
+
+// ─────────────────────────────────────────────
+// 3. 생산 실행 (Production Execution)
+// ─────────────────────────────────────────────
+
+/// 작업지시 (WorkOrder)
+model WorkOrder {
+  id              String           @id @default(cuid())
+  woNumber        String           @unique   // WO-YYYYMMDD-XXXX
+  item            Item             @relation(fields: [itemId], references: [id])
+  itemId          String
+  routing         Routing?         @relation(fields: [routingId], references: [id])
+  routingId       String?
+  status          WorkOrderStatus  @default(PLANNED)
+  plannedQty      Decimal          @db.Decimal(15, 3)
+  completedQty    Decimal          @default(0) @db.Decimal(15, 3)
+  defectQty       Decimal          @default(0) @db.Decimal(15, 3)
+  plannedStart    DateTime
+  plannedEnd      DateTime
+  actualStart     DateTime?
+  actualEnd       DateTime?
+  lotNo           String?          // LOT 번호 (Traceability)
+  priority        Int              @default(5)  // 1(최고) ~ 9(최저)
+  note            String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  operations        Operation[]
+  materialInputs    MaterialInput[]
+  nonConformances   NonConformanceReport[]  @relation("NcrWorkOrder")
+  reworkOf          NonConformanceReport[]  @relation("NcrReworkWo")
+
+  @@index([status])
+  @@index([plannedStart])
+  @@index([lotNo])
+  @@index([woNumber])
+}
+
+/// 공정지시 (Operation) – WorkOrder × RoutingStep
+model Operation {
+  id              String          @id @default(cuid())
+  workOrder       WorkOrder       @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  workOrderId     String
+  routingStep     RoutingStep?    @relation(fields: [routingStepId], references: [id])
+  routingStepId   String?
+  workCenter      WorkCenter      @relation(fields: [workCenterId], references: [id])
+  workCenterId    String
+  machine         Machine?        @relation(fields: [machineId], references: [id])
+  machineId       String?
+  sequence        Int
+  status          OperationStatus @default(WAITING)
+  plannedQty      Decimal         @db.Decimal(15, 3)
+  actualQty       Decimal         @default(0) @db.Decimal(15, 3)
+  defectQty       Decimal         @default(0) @db.Decimal(15, 3)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  note            String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  productionResults  ProductionResult[]
+  inspections        Inspection[]
+  laborLogs          LaborLog[]
+  nonConformances    NonConformanceReport[]
+
+  @@index([workOrderId])
+  @@index([status])
+}
+
+/// 생산 실적 (ProductionResult)
+model ProductionResult {
+  id              String      @id @default(cuid())
+  operation       Operation   @relation(fields: [operationId], references: [id])
+  operationId     String
+  reportedAt      DateTime    @default(now())
+  goodQty         Decimal     @db.Decimal(15, 3)   // 양품 수량
+  defectQty       Decimal     @default(0) @db.Decimal(15, 3)
+  defectCode      String?     // 불량 코드
+  operatorId      String?
+  note            String?
+
+  @@index([operationId])
+  @@index([reportedAt])
+}
+
+/// 자재 투입 (MaterialInput)
+model MaterialInput {
+  id              String      @id @default(cuid())
+  workOrder       WorkOrder   @relation(fields: [workOrderId], references: [id])
+  workOrderId     String
+  material        Item        @relation(fields: [materialId], references: [id])
+  materialId      String
+  lotNo           String?     // 자재 LOT (Traceability 핵심)
+  plannedQty      Decimal     @db.Decimal(15, 6)
+  actualQty       Decimal     @default(0) @db.Decimal(15, 6)
+  inputAt         DateTime?
+  operatorId      String?
+
+  @@index([workOrderId])
+  @@index([lotNo])
+}
+
+// ─────────────────────────────────────────────
+// 4. 품질 (Quality)
+// ─────────────────────────────────────────────
+
+/// 검사 기록 (Inspection)
+model Inspection {
+  id              String          @id @default(cuid())
+  operation       Operation       @relation(fields: [operationId], references: [id])
+  operationId     String
+  inspectionType  InspectionType
+  inspectedAt     DateTime        @default(now())
+  inspectedQty    Decimal         @db.Decimal(15, 3)
+  passQty         Decimal         @db.Decimal(15, 3)
+  failQty         Decimal         @default(0) @db.Decimal(15, 3)
+  result          QualityResult
+  inspectorId     String?
+  note            String?
+
+  @@index([operationId])
+  @@index([inspectionType])
+}
+
+// ─────────────────────────────────────────────
+// 5. 노무 (Labor)
+// ─────────────────────────────────────────────
+
+/// 작업자 투입 이력 (LaborLog)
+model LaborLog {
+  id              String      @id @default(cuid())
+  operation       Operation   @relation(fields: [operationId], references: [id])
+  operationId     String
+  operator        Operator    @relation(fields: [operatorId], references: [id])
+  operatorId      String
+  startedAt       DateTime
+  endedAt         DateTime?
+  note            String?
+
+  @@index([operationId])
+  @@index([operatorId])
+}
+
+// ─────────────────────────────────────────────
+// Step 2-D: NCR / Hold 프로세스
+// ─────────────────────────────────────────────
+
+enum NcrDisposition {
+  REWORK          // 재작업
+  SCRAP           // 폐기
+  USE_AS_IS       // 특채 사용
+  RETURN_VENDOR   // 반품
+}
+
+enum NcrStatus {
+  OPEN                // 개설
+  REWORK_IN_PROGRESS  // 재작업 진행 중
+  CLOSED              // 종결
+  SCRAPPED            // 폐기 처리됨
+}
+
+/// 부적합 보고서 (NCR – Non-Conformance Report)
+model NonConformanceReport {
+  id            String          @id @default(cuid())
+  ncrNumber     String          @unique   // NCR-YYYYMMDD-XXXX
+
+  workOrder     WorkOrder       @relation("NcrWorkOrder", fields: [workOrderId], references: [id])
+  workOrderId   String
+
+  operation     Operation?      @relation(fields: [operationId], references: [id])
+  operationId   String?
+
+  defectType    String          // MATERIAL | PROCESS | MACHINE | OPERATOR | OTHER
+  defectQty     Decimal         @db.Decimal(15, 3)
+  description   String
+
+  disposition   NcrDisposition  @default(REWORK)
+  status        NcrStatus       @default(OPEN)
+
+  // 재작업 WO 참조 (disposition = REWORK 시 생성 가능)
+  reworkWo      WorkOrder?      @relation("NcrReworkWo", fields: [reworkWoId], references: [id])
+  reworkWoId    String?
+
+  reportedBy    String?
+  closedAt      DateTime?
+  closedNote    String?
+
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([workOrderId])
+  @@index([status])
+}
+
+// ─────────────────────────────────────────────
+// Step 3-A: 유지보수 관리 (PM – Preventive/Corrective Maintenance)
+// ─────────────────────────────────────────────
+
+enum MaintenanceType {
+  PREVENTIVE    // 예방 보전 (정기 PM)
+  CORRECTIVE    // 사후 보전 (고장 수리)
+  PREDICTIVE    // 예지 보전 (AI 기반, Step 4)
+  INSPECTION    // 정기 점검
+}
+
+enum MaintenancePriority {
+  CRITICAL  // 즉시 조치 필요
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum MaintenanceStatus {
+  REQUESTED     // 요청됨
+  IN_PROGRESS   // 작업 중
+  ON_HOLD       // 부품 대기 등
+  COMPLETED     // 완료
+  CANCELLED     // 취소
+}
+
+/// 설비 유지보수 요청 / PM 작업지시
+model MaintenanceRequest {
+  id            String              @id @default(cuid())
+  pmNumber      String              @unique   // PM-YYYYMMDD-XXXX
+
+  machine       Machine             @relation(fields: [machineId], references: [id])
+  machineId     String
+
+  maintenanceType  MaintenanceType     @default(CORRECTIVE)
+  priority         MaintenancePriority @default(MEDIUM)
+  status           MaintenanceStatus   @default(REQUESTED)
+
+  title         String              // 작업 제목
+  description   String?             // 작업 내용 상세
+  symptom       String?             // 이상 증상 (CORRECTIVE 시)
+
+  scheduledAt   DateTime?           // 예정 일시
+  startedAt     DateTime?           // 실제 시작
+  completedAt   DateTime?           // 완료 일시
+
+  assignedTo    String?             // 담당 정비원
+  reportedBy    String?             // 요청자
+
+  workContent   String?             // 실제 작업 내용
+  partsUsed     String?             // 사용 부품
+  downtime      Int?                // 총 다운타임 (분)
+  cost          Decimal?            @db.Decimal(12, 2)
+
+  autoGenerated Boolean             @default(false)
+  sourceAlarmId String?
+
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([machineId])
+  @@index([status])
+  @@index([scheduledAt])
+}
+
+// ─────────────────────────────────────────────
+// Step 3-C: RBAC — 사용자 / 역할 / 권한
+// ─────────────────────────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  LOCKED
+}
+
+/// 시스템 역할 (RBAC)
+model Role {
+  id          String   @id @default(cuid())
+  code        String   @unique   // ADMIN, MANAGER, OPERATOR, VIEWER, QUALITY, MAINTENANCE
+  name        String             // 역할 표시명
+  description String?
+  permissions String[]           // 권한 코드 목록 (예: ["wo:read","wo:write","pm:read"])
+  isSystem    Boolean  @default(false)  // 시스템 기본 역할 (삭제 불가)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users       User[]
+}
+
+/// 시스템 사용자
+model User {
+  id           String     @id @default(cuid())
+  username     String     @unique
+  email        String     @unique
+  passwordHash String               // bcrypt hash
+  name         String               // 표시 이름
+  department   String?
+  status       UserStatus @default(ACTIVE)
+  lastLoginAt  DateTime?
+
+  role         Role       @relation(fields: [roleId], references: [id])
+  roleId       String
+
+  // Operator 연결 (현장 작업자인 경우)
+  operatorId   String?    @unique
+
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([roleId])
+  @@index([status])
+}
+
+// ── 문서 관리 ─────────────────────────────────────────────────
+enum DocumentType {
+  SOP               // 작업 표준 절차서
+  WORK_INSTRUCTION  // 작업지시서/도면
+  QUALITY_PLAN      // 품질 관리 계획
+  SAFETY            // 안전 지침
+  MAINTENANCE_MANUAL // 설비 유지보수 매뉴얼
+  FORM              // 서식/양식
+  OTHER             // 기타
+}
+
+enum DocumentStatus {
+  DRAFT    // 초안
+  REVIEW   // 검토 중
+  APPROVED // 승인됨 (현행)
+  OBSOLETE // 폐기
+}
+
+model Document {
+  id           String         @id @default(cuid())
+  docNumber    String         @unique   // DOC-2024-001 형식
+  title        String
+  type         DocumentType
+  status       DocumentStatus @default(DRAFT)
+  version      String         @default("1.0")
+  revision     Int            @default(0)  // 개정 횟수
+  description  String?
+
+  // 첨부파일
+  fileName     String?
+  fileSize     Int?           // bytes
+  fileMimeType String?
+  fileUrl      String?        // 저장 경로 또는 외부 URL
+
+  // 연결 대상 (optional — 어느 공정/설비/품목에 해당하는지)
+  workCenterId String?
+  itemId       String?
+  machineId    String?
+
+  // 작성/승인
+  authorId     String?
+  approvedById String?
+  approvedAt   DateTime?
+  effectiveAt  DateTime?
+  expiresAt    DateTime?
+
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([type])
+  @@index([status])
+  @@index([workCenterId])
+  @@index([itemId])
+}
+
+// ─────────────────────────────────────────────
+// 출하 (Shipment)
+// ─────────────────────────────────────────────
+enum ShipmentStatus {
+  PLANNED
+  IN_PROGRESS
+  PARTIAL
+  COMPLETED
+  CANCELLED
+}
+
+model Shipment {
+  id           String         @id @default(cuid())
+  shipmentId   String         @unique       // SHP-000001
+  shipDate     DateTime
+  customer     String
+  orderId      String?
+  item         Item           @relation(fields: [itemId], references: [id])
+  itemId       String
+  lotId        String?
+  plannedQty   Decimal        @db.Decimal(15, 3)
+  shippedQty   Decimal        @default(0)  @db.Decimal(15, 3)
+  progressRate Decimal?       @db.Decimal(5, 2)
+  carrier      String?
+  palletId     String?
+  status       ShipmentStatus @default(PLANNED)
+  delayReason  String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([shipDate])
+  @@index([itemId])
+  @@index([status])
+}
+
+// ─────────────────────────────────────────────
+// 이동지시 (LogisticsMove)
+// ─────────────────────────────────────────────
+model LogisticsMove {
+  id             String   @id @default(cuid())
+  moveId         String   @unique         // MOVE-000001
+  moveDate       DateTime
+  sourceLocation String
+  targetLocation String
+  item           Item     @relation(fields: [itemId], references: [id])
+  itemId         String
+  lotId          String?
+  qty            Decimal  @db.Decimal(15, 3)
+  uom            String   @default("EA")
+  moveType       String
+  deviceId       String?
+  automationFlag Boolean  @default(false)
+  status         String
+  requestedBy    String?
+  completedTime  DateTime?
+  createdAt      DateTime @default(now())
+
+  @@index([moveDate])
+  @@index([itemId])
+}

@@ -1,0 +1,36 @@
+﻿spare_part_id,part_name,machine_group,stock_qty,safety_stock,allocated_qty,available_qty,lead_time_days,vendor,shortage_flag
+SP-0001,Cylinder-01,AOI,41,10,3,38,5,Vendor-B,N
+SP-0002,Filter-02,Reflow,14,5,0,14,5,Vendor-A,N
+SP-0003,Motor-03,ICT,3,20,0,3,3,Vendor-B,Y
+SP-0004,Feeder-04,Reflow,9,15,9,0,21,Vendor-C,Y
+SP-0005,Feeder-05,Conveyor,9,20,3,6,7,Local Supplier,Y
+SP-0006,Nozzle-06,AOI,6,10,1,5,3,Local Supplier,Y
+SP-0007,Motor-07,Mounter,54,25,10,44,3,Vendor-A,N
+SP-0008,Camera-08,Reflow,60,25,6,54,21,Vendor-A,N
+SP-0009,Relay-09,AOI,6,25,5,1,30,Vendor-A,Y
+SP-0010,Relay-10,Reflow,18,10,0,18,14,Vendor-A,N
+SP-0011,Camera-11,Mounter,42,10,9,33,14,Vendor-C,N
+SP-0012,Belt-12,ICT,46,15,1,45,5,Local Supplier,N
+SP-0013,Relay-13,Conveyor,52,15,7,45,14,Vendor-A,N
+SP-0014,Relay-14,Mounter,55,25,1,54,5,Local Supplier,N
+SP-0015,Motor-15,Conveyor,41,25,6,35,14,Vendor-A,N
+SP-0016,Belt-16,AOI,17,10,0,17,7,Vendor-C,N
+SP-0017,Heater-17,ICT,53,15,10,43,21,Vendor-B,N
+SP-0018,Filter-18,Conveyor,10,15,1,9,30,Vendor-C,Y
+SP-0019,Motor-19,Mounter,46,10,6,40,5,Vendor-C,N
+SP-0020,Cylinder-20,ICT,16,20,6,10,3,Vendor-A,Y
+SP-0021,Feeder-21,AOI,31,5,5,26,30,Vendor-B,N
+SP-0022,Relay-22,Reflow,45,15,6,39,14,Vendor-B,N
+SP-0023,Motor-23,Conveyor,32,10,2,30,7,Vendor-B,N
+SP-0024,Filter-24,AOI,45,10,7,38,7,Vendor-A,N
+SP-0025,Filter-25,Conveyor,27,5,4,23,14,Vendor-C,N
+SP-0026,Relay-26,Reflow,15,5,5,10,21,Vendor-A,N
+SP-0027,Filter-27,Reflow,43,10,6,37,14,Local Supplier,N
+SP-0028,Heater-28,Reflow,24,10,8,16,7,Vendor-C,N
+SP-0029,Feeder-29,Conveyor,15,10,10,5,7,Vendor-B,Y
+SP-0030,Camera-30,Reflow,38,5,10,28,3,Vendor-A,N
+SP-0031,Relay-31,Reflow,44,10,6,38,3,Vendor-B,N
+SP-0032,Feeder-32,Mounter,36,5,6,30,14,Vendor-A,N
+SP-0033,Heater-33,ICT,28,25,0,28,3,Vendor-B,N
+SP-0034,Sensor-34,AOI,4,20,3,1,14,Vendor-B,Y
+SP-0035,Filter-35,Reflow,26,25,6,20,5,Vendor-C,Y

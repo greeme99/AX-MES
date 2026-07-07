@@ -1,0 +1,373 @@
+// ─────────────────────────────────────────────────────────────
+// OperationScreen – 공정실적 입력
+// ─────────────────────────────────────────────────────────────
+'use client'
+
+import { useState, useRef } from 'react'
+import { useWorkOrders } from '@/hooks/useWorkOrders'
+import { useOperations } from '@/hooks/useOperations'
+import StatusBadge from '@/components/ui/StatusBadge'
+import Modal, { Btn } from '@/components/ui/Modal'
+import { type WorkOrder, type Operation, type OpStatus } from '@/lib/api-client'
+import { Search, RefreshCw, ClipboardCheck, AlertCircle, ChevronDown } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+// ── 상태 전이 ─────────────────────────────────────────────────
+const OP_NEXT: Record<OpStatus, OpStatus[]> = {
+  WAITING:     ['IN_PROGRESS'],
+  IN_PROGRESS: ['COMPLETED'],
+  COMPLETED:   [],
+  SKIPPED:     [],
+  ON_HOLD:     ['IN_PROGRESS'],
+}
+const OP_LABEL: Record<OpStatus, string> = {
+  WAITING:     '대기',
+  IN_PROGRESS: '진행중',
+  COMPLETED:   '완료',
+  SKIPPED:     '스킵',
+  ON_HOLD:     '보류',
+}
+
+// ── 실적 보고 폼 ─────────────────────────────────────────────
+function ResultForm({
+  op, onSubmit, onClose,
+}: {
+  op: Operation
+  onSubmit: (goodQty: number, defectQty: number, reason: string) => Promise<void>
+  onClose: () => void
+}) {
+  const [goodQty,    setGoodQty]    = useState(String(Number(op.plannedQty)))
+  const [defectQty,  setDefectQty]  = useState('0')
+  const [reason,     setReason]     = useState('')
+  const [busy,       setBusy]       = useState(false)
+  const [err,        setErr]        = useState('')
+
+  async function handleSubmit() {
+    const g = Number(goodQty)
+    const d = Number(defectQty)
+    if (isNaN(g) || g < 0) { setErr('양품 수량을 올바르게 입력하세요.'); return }
+    if (isNaN(d) || d < 0) { setErr('불량 수량을 올바르게 입력하세요.'); return }
+    setBusy(true); setErr('')
+    try {
+      await onSubmit(g, d, reason)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '보고 실패')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="bg-gray-50 rounded p-3 text-[12px] space-y-1">
+        <div><span className="text-gray-400">공정:</span> <span className="font-medium">{op.routingStep?.stepName ?? `공정 ${op.sequence}`}</span></div>
+        <div><span className="text-gray-400">계획수량:</span> {Number(op.plannedQty)} EA</div>
+      </div>
+
+      <div>
+        <label className="block text-[11px] font-semibold text-gray-600 mb-1">양품 수량 *</label>
+        <input
+          type="number" min="0"
+          value={goodQty}
+          onChange={e => setGoodQty(e.target.value)}
+          className="w-full border border-gray-300 rounded px-3 py-2 text-[13px] focus:outline-none focus:border-blue-400"
+        />
+      </div>
+
+      <div>
+        <label className="block text-[11px] font-semibold text-gray-600 mb-1">불량 수량</label>
+        <input
+          type="number" min="0"
+          value={defectQty}
+          onChange={e => setDefectQty(e.target.value)}
+          className="w-full border border-gray-300 rounded px-3 py-2 text-[13px] focus:outline-none focus:border-blue-400"
+        />
+      </div>
+
+      <div>
+        <label className="block text-[11px] font-semibold text-gray-600 mb-1">불량 원인 (선택)</label>
+        <select
+          value={reason}
+          onChange={e => setReason(e.target.value)}
+          className="w-full border border-gray-300 rounded px-3 py-2 text-[12px] focus:outline-none focus:border-blue-400 bg-white"
+        >
+          <option value="">선택안함</option>
+          <option value="SOLDER">솔더 불량</option>
+          <option value="COMPONENT">부품 불량</option>
+          <option value="PROCESS">공정 불량</option>
+          <option value="VISUAL">외관 불량</option>
+          <option value="FUNC_TEST">기능 불량</option>
+          <option value="OTHER">기타</option>
+        </select>
+      </div>
+
+      {err && (
+        <div className="flex items-center gap-1.5 text-[12px] text-red-600">
+          <AlertCircle className="w-3.5 h-3.5" /> {err}
+        </div>
+      )}
+
+      <div className="flex justify-end gap-2 pt-1">
+        <Btn variant="secondary" onClick={onClose}>취소</Btn>
+        <Btn onClick={handleSubmit} disabled={busy}>
+          {busy ? '보고 중…' : <><ClipboardCheck className="w-3.5 h-3.5" /> 실적 보고</>}
+        </Btn>
+      </div>
+    </div>
+  )
+}
+
+// ── 공정 카드 ─────────────────────────────────────────────────
+function OpCard({
+  op, onStatusChange, onReport,
+}: {
+  op: Operation
+  onStatusChange: (id: string, status: OpStatus) => Promise<void>
+  onReport:       (op: Operation) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const nexts = OP_NEXT[op.status] ?? []
+
+  async function handleStatus(s: OpStatus) {
+    setBusy(true)
+    try { await onStatusChange(op.id, s) }
+    finally { setBusy(false) }
+  }
+
+  const totalGood   = op.results?.reduce((s, r) => s + Number(r.goodQty), 0)   ?? 0
+  const totalDefect = op.results?.reduce((s, r) => s + Number(r.defectQty), 0) ?? 0
+
+  return (
+    <div className={cn(
+      'border rounded-lg p-3 bg-white transition-all',
+      op.status === 'IN_PROGRESS' ? 'border-blue-300 shadow-sm' :
+      op.status === 'COMPLETED'   ? 'border-green-200 bg-green-50/30' :
+      op.status === 'SKIPPED'     ? 'border-gray-100 opacity-50' :
+      'border-gray-200'
+    )}>
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <div className="flex items-center gap-2">
+          <div className={cn(
+            'w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0',
+            op.status === 'COMPLETED'   ? 'bg-green-500 text-white' :
+            op.status === 'IN_PROGRESS' ? 'bg-blue-500 text-white' :
+            'bg-gray-200 text-gray-600'
+          )}>
+            {op.sequence}
+          </div>
+          <div>
+            <div className="text-[12px] font-semibold text-gray-800">
+              {op.routingStep?.stepName ?? `공정 ${op.sequence}`}
+            </div>
+            {op.routingStep?.workCenter && (
+              <div className="text-[10px] text-gray-400">{op.routingStep.workCenter.name}</div>
+            )}
+          </div>
+        </div>
+        <StatusBadge status={op.status} size="xs" dot />
+      </div>
+
+      {/* 실적 수치 */}
+      <div className="grid grid-cols-3 gap-2 mb-2 text-center">
+        {[
+          { label: '계획', value: Number(op.plannedQty), cls: 'text-gray-700' },
+          { label: '양품', value: totalGood,             cls: 'text-green-700' },
+          { label: '불량', value: totalDefect,           cls: totalDefect > 0 ? 'text-red-600' : 'text-gray-400' },
+        ].map(it => (
+          <div key={it.label} className="bg-gray-50 rounded p-1.5">
+            <div className="text-[9px] text-gray-400">{it.label}</div>
+            <div className={cn('text-[13px] font-bold', it.cls)}>{it.value}</div>
+          </div>
+        ))}
+      </div>
+
+      {op.machine && (
+        <div className="text-[10px] text-gray-400 mb-2">
+          설비: {op.machine.name} ({op.machine.machineCode})
+        </div>
+      )}
+
+      {/* 액션 */}
+      {(nexts.length > 0 || op.status === 'IN_PROGRESS') && (
+        <div className="flex gap-1.5 flex-wrap">
+          {nexts.map(s => (
+            <Btn key={s} size="xs" onClick={() => handleStatus(s)} disabled={busy}>
+              {OP_LABEL[s]}
+            </Btn>
+          ))}
+          {op.status === 'IN_PROGRESS' && (
+            <Btn size="xs" variant="secondary" onClick={() => onReport(op)}>
+              <ClipboardCheck className="w-3 h-3" /> 실적입력
+            </Btn>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── WO 선택 드롭다운 ──────────────────────────────────────────
+function WoSelector({
+  selected, onSelect,
+}: {
+  selected: WorkOrder | null
+  onSelect: (wo: WorkOrder) => void
+}) {
+  const [open,   setOpen]   = useState(false)
+  const [search, setSearch] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const { data, loading, setFilter } = useWorkOrders({
+    status: 'IN_PROGRESS', limit: 30,
+  })
+
+  function handleSearch(v: string) {
+    setSearch(v)
+    // WO 번호 or 품목명 검색 — 현재 API 필터 없으므로 클라이언트 필터
+  }
+
+  const filtered = data.filter(wo =>
+    !search ||
+    wo.woNumber.toLowerCase().includes(search.toLowerCase()) ||
+    wo.item.name.toLowerCase().includes(search.toLowerCase())
+  )
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => { setOpen(o => !o); setTimeout(() => inputRef.current?.focus(), 50) }}
+        className="flex items-center gap-2 border border-gray-300 rounded px-3 py-1.5 text-[12px] bg-white hover:border-blue-400 min-w-[200px]"
+      >
+        {selected ? (
+          <span className="font-medium text-gray-800">{selected.woNumber}</span>
+        ) : (
+          <span className="text-gray-400">작업지시 선택…</span>
+        )}
+        <ChevronDown className="w-3.5 h-3.5 ml-auto text-gray-400" />
+      </button>
+
+      {open && (
+        <div className="absolute top-full left-0 mt-1 w-80 bg-white border border-gray-200 rounded shadow-lg z-20">
+          <div className="p-2 border-b border-gray-100">
+            <div className="flex items-center gap-1.5 border border-gray-200 rounded px-2 py-1">
+              <Search className="w-3 h-3 text-gray-400" />
+              <input
+                ref={inputRef}
+                value={search}
+                onChange={e => handleSearch(e.target.value)}
+                placeholder="WO번호 또는 품목명…"
+                className="flex-1 text-[12px] outline-none"
+              />
+            </div>
+          </div>
+          <div className="max-h-60 overflow-y-auto py-1">
+            {loading ? (
+              <div className="px-3 py-4 text-[12px] text-gray-400 text-center">불러오는 중…</div>
+            ) : filtered.length === 0 ? (
+              <div className="px-3 py-4 text-[12px] text-gray-400 text-center">진행 중인 작업지시 없음</div>
+            ) : (
+              filtered.map(wo => (
+                <button
+                  key={wo.id}
+                  onClick={() => { onSelect(wo); setOpen(false); setSearch('') }}
+                  className="w-full text-left px-3 py-2 hover:bg-blue-50 text-[12px]"
+                >
+                  <div className="font-medium text-gray-800">{wo.woNumber}</div>
+                  <div className="text-[10px] text-gray-400">{wo.item.name} · {Number(wo.completedQty)}/{Number(wo.plannedQty)} {wo.item.unit}</div>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── 메인 컴포넌트 ─────────────────────────────────────────────
+export default function OperationScreen() {
+  const [selectedWo,    setSelectedWo]    = useState<WorkOrder | null>(null)
+  const [reportTarget,  setReportTarget]  = useState<Operation | null>(null)
+
+  const { data: ops, loading, error, refresh, changeStatus, reportResult } =
+    useOperations(selectedWo?.id ?? null)
+
+  async function handleReport(goodQty: number, defectQty: number, reason: string) {
+    if (!reportTarget) return
+    await reportResult(reportTarget.id, { goodQty, defectQty, defectReason: reason || undefined })
+    setReportTarget(null)
+  }
+
+  return (
+    <div className="flex flex-col h-full min-h-0">
+
+      {/* 툴바 */}
+      <div className="flex items-center gap-3 px-4 py-2.5 border-b border-gray-200 bg-white shrink-0">
+        <h2 className="text-[13px] font-bold text-gray-800">공정실적 입력</h2>
+        <WoSelector selected={selectedWo} onSelect={setSelectedWo} />
+        {selectedWo && (
+          <>
+            <StatusBadge status={selectedWo.status} size="xs" dot />
+            <span className="text-[12px] text-gray-500">{selectedWo.item.name}</span>
+          </>
+        )}
+        <div className="flex-1" />
+        {selectedWo && (
+          <button onClick={refresh} className="p-1.5 rounded hover:bg-gray-100 text-gray-500">
+            <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+          </button>
+        )}
+      </div>
+
+      {/* 콘텐츠 */}
+      <div className="flex-1 overflow-y-auto p-4">
+        {!selectedWo ? (
+          <div className="flex flex-col items-center justify-center h-full text-gray-400">
+            <ClipboardCheck className="w-12 h-12 mb-3 opacity-30" />
+            <p className="text-[13px]">작업지시를 선택하면 공정 목록이 표시됩니다.</p>
+          </div>
+        ) : error ? (
+          <div className="flex items-center gap-2 text-[12px] text-red-600 bg-red-50 border border-red-200 rounded p-3">
+            <AlertCircle className="w-4 h-4 shrink-0" /> {error}
+          </div>
+        ) : loading ? (
+          <div className="flex items-center justify-center h-32 text-gray-400 text-[12px] gap-2">
+            <span className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+            공정 목록 불러오는 중…
+          </div>
+        ) : ops.length === 0 ? (
+          <div className="text-center text-gray-400 text-[12px] mt-16">
+            공정이 없습니다. (RELEASED 상태에서 자동 생성됩니다)
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            {ops.map(op => (
+              <OpCard
+                key={op.id}
+                op={op}
+                onStatusChange={changeStatus}
+                onReport={setReportTarget}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 실적 보고 모달 */}
+      <Modal
+        open={!!reportTarget}
+        onClose={() => setReportTarget(null)}
+        title="생산 실적 보고"
+        size="sm"
+      >
+        {reportTarget && (
+          <ResultForm
+            op={reportTarget}
+            onSubmit={handleReport}
+            onClose={() => setReportTarget(null)}
+          />
+        )}
+      </Modal>
+    </div>
+  )
+}

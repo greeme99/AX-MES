@@ -1,0 +1,1412 @@
+// ─────────────────────────────────────────────────────────────
+// MES Portal – API 클라이언트
+// 모든 API 호출은 이 모듈을 통해 일원화한다.
+// ─────────────────────────────────────────────────────────────
+
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+const API_PREFIX = `${BASE_URL}/api`
+
+// ── 인증 토큰 (클라이언트 전역) ──────────────────────────────
+let _authToken: string | null = null
+
+/** useAuth 또는 SessionProvider에서 accessToken 주입 */
+export function setAuthToken(token: string | null) {
+  _authToken = token
+}
+
+export function getAuthToken(): string | null {
+  return _authToken
+}
+
+// ── 공통 응답 래퍼 (NestJS ApiResponse 규격) ──────────────────
+export interface ApiResponse<T = unknown> {
+  data:       T
+  statusCode: number
+  message:    string
+  timestamp:  string
+}
+
+export interface PaginatedResponse<T = unknown> {
+  data:  T[]
+  total: number
+  page:  number
+  limit: number
+}
+
+// ── API 에러 ─────────────────────────────────────────────────
+export class ApiError extends Error {
+  constructor(
+    public readonly status:  number,
+    public readonly message: string,
+    public readonly detail?: unknown,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+// ── fetch 래퍼 ───────────────────────────────────────────────
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const url = `${API_PREFIX}${path}`
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init?.headers as Record<string, string>),
+  }
+  if (_authToken) headers['Authorization'] = `Bearer ${_authToken}`
+
+  const res = await fetch(url, { ...init, headers })
+
+  if (!res.ok) {
+    let detail: unknown
+    try { detail = await res.json() } catch { /* empty */ }
+    throw new ApiError(res.status, `API Error ${res.status}: ${path}`, detail)
+  }
+
+  // 204 No Content
+  if (res.status === 204) return undefined as T
+
+  const json = await res.json()
+  // NestJS ApiResponse 래퍼 { statusCode, message, data } 형식만 벗기기
+  // PagedResult { data:[], total, page, limit } 는 그대로 반환
+  if (json !== null && typeof json === 'object' && 'statusCode' in json && 'data' in json) {
+    return json.data
+  }
+  return json
+}
+
+// ── HTTP 메서드 헬퍼 ─────────────────────────────────────────
+export const api = {
+  get<T>(path: string, params?: Record<string, string | number | boolean | undefined>) {
+    const url = params
+      ? `${path}?${new URLSearchParams(
+          Object.fromEntries(
+            Object.entries(params)
+              .filter(([, v]) => v !== undefined)
+              .map(([k, v]) => [k, String(v)])
+          )
+        ).toString()}`
+      : path
+    return request<T>(url, { method: 'GET' })
+  },
+
+  post<T>(path: string, body?: unknown) {
+    return request<T>(path, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  },
+
+  patch<T>(path: string, body?: unknown) {
+    return request<T>(path, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    })
+  },
+
+  delete<T>(path: string) {
+    return request<T>(path, { method: 'DELETE' })
+  },
+}
+
+// ─────────────────────────────────────────────────────────────
+// 도메인별 API 함수
+// ─────────────────────────────────────────────────────────────
+
+// ── WorkOrder ─────────────────────────────────────────────────
+export type WoStatus =
+  | 'PLANNED' | 'RELEASED' | 'IN_PROGRESS'
+  | 'ON_HOLD' | 'COMPLETED' | 'CLOSED' | 'CANCELLED'
+
+export interface WorkOrder {
+  id:           string
+  woNumber:     string
+  status:       WoStatus
+  plannedQty:   number
+  completedQty: number
+  defectQty:    number
+  plannedStart: string
+  plannedEnd:   string
+  actualStart?: string
+  actualEnd?:   string
+  lotNo?:       string
+  priority:     number
+  note?:        string
+  createdAt:    string
+  updatedAt:    string
+  item: {
+    id:       string
+    itemCode: string
+    name:     string
+    unit:     string
+    itemType: string
+  }
+  routing?: { id: string; name: string } | null
+  _count?: { operations: number }
+}
+
+export interface CreateWorkOrderDto {
+  itemId:       string
+  routingId?:   string
+  plannedQty:   number
+  plannedStart: string
+  plannedEnd:   string
+  priority?:    number
+  lotNo?:       string
+  note?:        string
+}
+
+export const workOrderApi = {
+  list(params?: {
+    status?: WoStatus
+    plannedStartFrom?: string
+    plannedStartTo?: string
+    page?: number
+    limit?: number
+  }) {
+    return api.get<PaginatedResponse<WorkOrder>>('/work-orders', params)
+  },
+
+  get(id: string) {
+    return api.get<WorkOrder>(`/work-orders/${id}`)
+  },
+
+  create(dto: CreateWorkOrderDto) {
+    return api.post<WorkOrder>('/work-orders', dto)
+  },
+
+  changeStatus(id: string, status: WoStatus, reason?: string) {
+    return api.patch<WorkOrder>(`/work-orders/${id}/status`, { status, reason })
+  },
+}
+
+// ── Operation ─────────────────────────────────────────────────
+export type OpStatus =
+  | 'WAITING' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED' | 'ON_HOLD'
+
+export interface Operation {
+  id:           string
+  sequence:     number
+  status:       OpStatus
+  plannedQty:   number
+  completedQty: number
+  defectQty:    number
+  startedAt?:   string
+  completedAt?: string
+  workOrderId:  string
+  workOrder?:   { woNumber: string; status: WoStatus }
+  routingStep?: { stepName: string; workCenter?: { name: string } }
+  machine?:     { id: string; machineCode: string; name: string } | null
+  operator?:    { id: string; name: string } | null
+  results?:     ProductionResult[]
+}
+
+export interface ProductionResult {
+  id:           string
+  goodQty:      number
+  defectQty:    number
+  reportedAt:   string
+  operatorId?:  string
+  defectReason?: string
+}
+
+export interface ReportResultDto {
+  goodQty:       number
+  defectQty:     number
+  defectReason?: string
+  operatorId?:   string
+}
+
+export const operationApi = {
+  listByWorkOrder(workOrderId: string) {
+    return api.get<Operation[]>(`/operations/by-work-order/${workOrderId}`)
+  },
+
+  get(id: string) {
+    return api.get<Operation>(`/operations/${id}`)
+  },
+
+  changeStatus(id: string, status: OpStatus, opts?: {
+    machineId?:  string
+    operatorId?: string
+    reason?:     string
+  }) {
+    return api.patch<Operation>(`/operations/${id}/status`, { status, ...opts })
+  },
+
+  reportResult(id: string, dto: ReportResultDto) {
+    return api.post<ProductionResult>(`/operations/${id}/results`, dto)
+  },
+}
+
+// ── Machine ───────────────────────────────────────────────────
+export type MachineStatus = 'RUNNING' | 'IDLE' | 'DOWN' | 'PM' | 'SETUP'
+
+export interface Machine {
+  id:           string
+  machineCode:  string
+  name:         string
+  model?:       string
+  manufacturer?: string
+  installDate?: string
+  isActive:     boolean
+  workCenter:   { id: string; name: string; code: string }
+  currentStatus?: {
+    status:    MachineStatus
+    startedAt: string
+    reason?:   string
+  } | null
+}
+
+export const machineApi = {
+  list(params?: { workCenterId?: string; page?: number; limit?: number }) {
+    return api.get<PaginatedResponse<Machine>>('/machines', params)
+  },
+
+  get(id: string) {
+    return api.get<Machine>(`/machines/${id}`)
+  },
+
+  changeStatus(id: string, status: MachineStatus, reason?: string) {
+    return api.patch<Machine>(`/machines/${id}/status`, { status, reason })
+  },
+}
+
+// ── Item ──────────────────────────────────────────────────────
+export type ItemType = 'PRODUCT' | 'SEMI' | 'MATERIAL' | 'CONSUMABLE' | 'TOOL'
+
+export interface Item {
+  id:          string
+  itemCode:    string
+  name:        string
+  nameEn?:     string
+  itemType:    ItemType
+  unit:        string
+  revision:    string
+  drawingNo?:  string
+  description?: string
+  isActive:    boolean
+  createdAt:   string
+  updatedAt:   string
+}
+
+export interface CreateItemDto {
+  itemCode:    string
+  name:        string
+  nameEn?:     string
+  itemType:    ItemType
+  unit?:       string
+  revision?:   string
+  drawingNo?:  string
+  description?: string
+}
+
+export const itemApi = {
+  list(params?: {
+    itemType?: ItemType
+    search?: string
+    isActive?: boolean
+    page?: number
+    limit?: number
+  }) {
+    return api.get<PaginatedResponse<Item>>('/items', params)
+  },
+
+  get(id: string) {
+    return api.get<Item>(`/items/${id}`)
+  },
+
+  create(dto: CreateItemDto) {
+    return api.post<Item>('/items', dto)
+  },
+
+  update(id: string, dto: Partial<CreateItemDto>) {
+    return api.patch<Item>(`/items/${id}`, dto)
+  },
+
+  remove(id: string) {
+    return api.delete<void>(`/items/${id}`)
+  },
+}
+
+// ── Inspection (품질검사) ──────────────────────────────────────
+export type QualityResult   = 'PASS' | 'FAIL' | 'CONDITIONAL'
+export type InspectionType  = 'INCOMING' | 'IN_PROCESS' | 'FINAL' | 'OUTGOING'
+
+export interface Inspection {
+  id:             string
+  operationId:    string
+  inspectionType: InspectionType
+  inspectedAt:    string
+  inspectedQty:   number
+  passQty:        number
+  failQty:        number
+  result:         QualityResult
+  inspectorId?:   string
+  note?:          string
+  operation?: {
+    id:          string
+    sequence:    number
+    workOrder:   { woNumber: string; item: { name: string } }
+    routingStep?: { operationName: string; workCenter?: { name: string } } | null
+  }
+}
+
+export interface CreateInspectionDto {
+  operationId:    string
+  inspectionType: InspectionType
+  inspectedQty:   number
+  passQty:        number
+  failQty?:       number
+  result:         QualityResult
+  inspectorId?:   string
+  note?:          string
+}
+
+export interface InspectionSummary {
+  inspections: Inspection[]
+  summary: { total: number; passed: number; failed: number; passRate: number | null }
+}
+
+export const inspectionApi = {
+  list(params?: {
+    workOrderId?:    string
+    operationId?:    string
+    inspectionType?: InspectionType
+    result?:         QualityResult
+    page?:           number
+    limit?:          number
+  }) {
+    return api.get<PaginatedResponse<Inspection>>('/inspections', params)
+  },
+
+  listByOperation(operationId: string) {
+    return api.get<Inspection[]>(`/inspections/by-operation/${operationId}`)
+  },
+
+  summaryByWorkOrder(workOrderId: string) {
+    return api.get<InspectionSummary>(`/inspections/summary/work-order/${workOrderId}`)
+  },
+
+  create(dto: CreateInspectionDto) {
+    return api.post<Inspection>('/inspections', dto)
+  },
+}
+
+// ── WorkCenter ────────────────────────────────────────────────
+export interface WorkCenter {
+  id:          string
+  code:        string
+  name:        string
+  description?: string
+  capacity:    number
+  isActive:    boolean
+  createdAt:   string
+  updatedAt:   string
+  machines?:   { id: string; machineCode: string; name: string; isActive: boolean }[]
+  _count?:     { operations: number }
+}
+
+export interface CreateWorkCenterDto {
+  code:        string
+  name:        string
+  description?: string
+  capacity?:   number
+}
+
+export const workCenterApi = {
+  list(params?: { search?: string; page?: number; limit?: number }) {
+    return api.get<PaginatedResponse<WorkCenter>>('/work-centers', params)
+  },
+  get(id: string) {
+    return api.get<WorkCenter>(`/work-centers/${id}`)
+  },
+  create(dto: CreateWorkCenterDto) {
+    return api.post<WorkCenter>('/work-centers', dto)
+  },
+  update(id: string, dto: Partial<CreateWorkCenterDto>) {
+    return api.patch<WorkCenter>(`/work-centers/${id}`, dto)
+  },
+  remove(id: string) {
+    return api.delete<void>(`/work-centers/${id}`)
+  },
+}
+
+// ── NCR (부적합 보고서) ───────────────────────────────────────
+export type NcrStatus      = 'OPEN' | 'REWORK_IN_PROGRESS' | 'CLOSED' | 'SCRAPPED'
+export type NcrDisposition = 'REWORK' | 'SCRAP' | 'USE_AS_IS' | 'RETURN_VENDOR'
+export type DefectType     = 'MATERIAL' | 'PROCESS' | 'MACHINE' | 'OPERATOR' | 'OTHER'
+
+export interface Ncr {
+  id:             string
+  ncrNumber:      string
+  workOrderId:    string
+  operationId?:   string
+  defectType:     DefectType
+  defectQty:      number
+  description:    string
+  disposition:    NcrDisposition
+  status:         NcrStatus
+  reworkWoId?:    string
+  reportedBy?:    string
+  closedAt?:      string
+  closedNote?:    string
+  createdAt:      string
+  updatedAt:      string
+  workOrder?: {
+    woNumber: string
+    lotNo?:   string
+    item:     { name: string; itemCode: string }
+  }
+  operation?: {
+    sequence:    number
+    routingStep?: { operationName: string } | null
+  } | null
+  reworkWo?: { id: string; woNumber: string; status: WoStatus } | null
+}
+
+export interface CreateNcrDto {
+  workOrderId:  string
+  operationId?: string
+  defectType:   DefectType
+  defectQty:    number
+  description:  string
+  disposition?: NcrDisposition
+  reportedBy?:  string
+}
+
+export interface NcrSummary {
+  total: number; open: number; reworking: number; closed: number; totalDefectQty: number
+}
+
+export const ncrApi = {
+  list(params?: {
+    workOrderId?: string
+    status?:      NcrStatus
+    page?:        number
+    limit?:       number
+  }) {
+    return api.get<PaginatedResponse<Ncr>>('/ncr', params)
+  },
+  get(id: string) {
+    return api.get<Ncr>(`/ncr/${id}`)
+  },
+  summaryByWorkOrder(workOrderId: string) {
+    return api.get<NcrSummary>(`/ncr/summary/work-order/${workOrderId}`)
+  },
+  create(dto: CreateNcrDto) {
+    return api.post<Ncr>('/ncr', dto)
+  },
+  linkReworkWo(id: string, reworkWoId: string) {
+    return api.patch<Ncr>(`/ncr/${id}/rework-wo`, { reworkWoId })
+  },
+  close(id: string, dto: { disposition?: NcrDisposition; closedNote?: string }) {
+    return api.patch<Ncr>(`/ncr/${id}/close`, dto)
+  },
+}
+
+// ── Alarm (알람 & 예외) ───────────────────────────────────────
+export type AlarmSeverity = 'CRITICAL' | 'WARNING' | 'INFO'
+export type AlarmCategory = 'MACHINE' | 'WORK_ORDER' | 'QUALITY' | 'KPI'
+
+export interface Alarm {
+  id:               string
+  severity:         AlarmSeverity
+  category:         AlarmCategory
+  code:             string
+  title:            string
+  message:          string
+  sourceId?:        string
+  sourceRef?:       string
+  createdAt:        string
+  acknowledgedAt?:  string
+  acknowledgedBy?:  string
+}
+
+export interface AlarmListResponse {
+  data:        Alarm[]
+  total:       number
+  unackCount:  number
+}
+
+export const alarmApi = {
+  list(params?: {
+    severity?:   AlarmSeverity
+    category?:   AlarmCategory
+    unackOnly?:  boolean
+    page?:       number
+    limit?:      number
+  }) {
+    return api.get<AlarmListResponse>('/alarms', {
+      ...params,
+      unackOnly: params?.unackOnly ? 'true' : undefined,
+    } as Record<string, string | number | boolean | undefined>)
+  },
+
+  getCount() {
+    return api.get<{ unackCount: number }>('/alarms/count')
+  },
+
+  acknowledge(id: string) {
+    return api.patch<Alarm>(`/alarms/${id}/acknowledge`)
+  },
+
+  acknowledgeAll() {
+    return api.patch<{ acknowledged: number }>('/alarms/acknowledge-all')
+  },
+}
+
+// ── LOT Traceability ──────────────────────────────────────────
+export interface LotSearchResult {
+  id:           string
+  woNumber:     string
+  lotNo:        string
+  status:       WoStatus
+  item:         { name: string; itemCode: string }
+  plannedStart: string
+  plannedEnd:   string
+}
+
+export interface LotTraceOperation {
+  id:           string
+  sequence:     number
+  status:       OpStatus
+  plannedQty:   number
+  completedQty: number
+  defectQty:    number
+  actualQty:    number
+  startedAt?:   string
+  completedAt?: string
+  routingStep?: { operationName: string; workCenter?: { name: string } } | null
+  machine?:     { machineCode: string; name: string } | null
+  laborLogs:    { operator: { name: string; employeeNo: string } | null; startedAt: string; endedAt?: string }[]
+  productionResults: { goodQty: number; defectQty: number; reportedAt: string }[]
+  inspections:  {
+    inspectionType: InspectionType
+    result:         QualityResult
+    passQty:        number
+    failQty:        number
+    inspectedAt:    string
+    note?:          string
+  }[]
+}
+
+export interface LotTrace {
+  id:           string
+  woNumber:     string
+  lotNo:        string
+  status:       WoStatus
+  plannedQty:   number
+  completedQty: number
+  defectQty:    number
+  plannedStart: string
+  plannedEnd:   string
+  actualStart?: string
+  actualEnd?:   string
+  item:         { id: string; itemCode: string; name: string; unit: string }
+  routing?:     { version: number } | null
+  operations:   LotTraceOperation[]
+}
+
+export const lotApi = {
+  search(q: string) {
+    return api.get<LotSearchResult[]>('/work-orders/lot/search', { q })
+  },
+  trace(lotNo: string) {
+    return api.get<LotTrace>(`/work-orders/lot/trace/${encodeURIComponent(lotNo)}`)
+  },
+}
+
+// ── Operator ──────────────────────────────────────────────────
+export interface Operator {
+  id:         string
+  employeeNo: string
+  name:       string
+  department?: string
+  skills:     string[]
+  isActive:   boolean
+  createdAt:  string
+  updatedAt:  string
+}
+
+export interface CreateOperatorDto {
+  employeeNo:  string
+  name:        string
+  department?: string
+  skills?:     string[]
+}
+
+export const operatorApi = {
+  list(params?: { search?: string; department?: string; page?: number; limit?: number }) {
+    return api.get<PaginatedResponse<Operator>>('/operators', params)
+  },
+  get(id: string) {
+    return api.get<Operator>(`/operators/${id}`)
+  },
+  create(dto: CreateOperatorDto) {
+    return api.post<Operator>('/operators', dto)
+  },
+  update(id: string, dto: Partial<CreateOperatorDto>) {
+    return api.patch<Operator>(`/operators/${id}`, dto)
+  },
+  remove(id: string) {
+    return api.delete<void>(`/operators/${id}`)
+  },
+}
+
+// ── MaterialInput (자재투입) ───────────────────────────────────
+
+export interface MaterialInput {
+  id:          string
+  workOrderId: string
+  lotNo?:      string
+  plannedQty:  number
+  actualQty:   number
+  inputAt?:    string
+  operatorId?: string
+  isKitted:    boolean
+  kittingRate: number
+  material: {
+    id:       string
+    itemCode: string
+    name:     string
+    unit:     string
+  }
+  workOrder: {
+    id:       string
+    woNumber: string
+    status:   WoStatus
+    item:     { itemCode: string; name: string }
+  }
+}
+
+export interface KittingStatusItem {
+  itemCode:   string
+  itemName:   string  // backend formats to itemName in kitting response
+  unit:       string
+  plannedQty: number
+  actualQty:  number
+  isKitted:   boolean
+  rate:       number
+}
+
+export interface KittingStatus {
+  workOrderId: string
+  total:       number
+  kitted:      number
+  rate:        number
+  items:       KittingStatusItem[]
+}
+
+export interface CreateMaterialInputDto {
+  workOrderId: string
+  materialId:  string
+  lotNo?:      string
+  plannedQty:  number
+  actualQty?:  number
+  operatorId?: string
+}
+
+export interface UpdateMaterialInputDto {
+  actualQty?:  number
+  lotNo?:      string
+  operatorId?: string
+}
+
+export const materialInputApi = {
+  list(workOrderId?: string) {
+    return api.get<MaterialInput[]>('/material-inputs', workOrderId ? { workOrderId } : undefined)
+  },
+  get(id: string) {
+    return api.get<MaterialInput>(`/material-inputs/${id}`)
+  },
+  kittingStatus(workOrderId: string) {
+    return api.get<KittingStatus>(`/material-inputs/kitting-status/${workOrderId}`)
+  },
+  create(dto: CreateMaterialInputDto) {
+    return api.post<MaterialInput>('/material-inputs', dto)
+  },
+  update(id: string, dto: UpdateMaterialInputDto) {
+    return api.patch<MaterialInput>(`/material-inputs/${id}`, dto)
+  },
+  remove(id: string) {
+    return api.delete<void>(`/material-inputs/${id}`)
+  },
+}
+
+// ── Maintenance (유지보수 PM) ──────────────────────────────────
+
+export type MaintenanceType     = 'PREVENTIVE' | 'CORRECTIVE' | 'PREDICTIVE' | 'INSPECTION'
+export type MaintenancePriority = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
+export type MaintenanceStatus   = 'REQUESTED' | 'IN_PROGRESS' | 'ON_HOLD' | 'COMPLETED' | 'CANCELLED'
+
+export interface MaintenanceRequest {
+  id:              string
+  pmNumber:        string
+  machineId:       string
+  maintenanceType: MaintenanceType
+  priority:        MaintenancePriority
+  status:          MaintenanceStatus
+  title:           string
+  description?:    string
+  symptom?:        string
+  scheduledAt?:    string
+  startedAt?:      string
+  completedAt?:    string
+  assignedTo?:     string
+  reportedBy?:     string
+  workContent?:    string
+  partsUsed?:      string
+  downtime?:       number
+  cost?:           number
+  autoGenerated:   boolean
+  sourceAlarmId?:  string
+  createdAt:       string
+  updatedAt:       string
+  machine: {
+    id:          string
+    machineCode: string
+    name:        string
+    workCenter:  { name: string }
+  }
+}
+
+export interface MaintenanceSummary {
+  total:           number
+  open:            number
+  inProgress:      number
+  completed:       number
+  cancelled:       number
+  avgDowntimeMin:  number
+}
+
+export interface CreateMaintenanceDto {
+  machineId:       string
+  maintenanceType?: MaintenanceType
+  priority?:       MaintenancePriority
+  title:           string
+  description?:    string
+  symptom?:        string
+  scheduledAt?:    string
+  assignedTo?:     string
+  reportedBy?:     string
+}
+
+export interface UpdateMaintenanceDto {
+  status?:       MaintenanceStatus
+  assignedTo?:   string
+  scheduledAt?:  string
+  startedAt?:    string
+  completedAt?:  string
+  workContent?:  string
+  partsUsed?:    string
+  downtime?:     number
+  cost?:         number
+}
+
+export const maintenanceApi = {
+  list(params?: { machineId?: string; status?: string; type?: string; limit?: number }) {
+    return api.get<MaintenanceRequest[]>('/maintenance', params)
+  },
+  summary() {
+    return api.get<MaintenanceSummary>('/maintenance/summary')
+  },
+  get(id: string) {
+    return api.get<MaintenanceRequest>(`/maintenance/${id}`)
+  },
+  create(dto: CreateMaintenanceDto) {
+    return api.post<MaintenanceRequest>('/maintenance', dto)
+  },
+  update(id: string, dto: UpdateMaintenanceDto) {
+    return api.patch<MaintenanceRequest>(`/maintenance/${id}`, dto)
+  },
+}
+
+// ── Auth / RBAC ───────────────────────────────────────────────
+export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'LOCKED'
+
+export interface Role {
+  id:          string
+  code:        string
+  name:        string
+  description?: string
+  permissions: string[]
+  isSystem:    boolean
+  _count?:     { users: number }
+}
+
+export interface MesUser {
+  id:          string
+  username:    string
+  email:       string
+  name:        string
+  department?: string
+  status:      UserStatus
+  lastLoginAt?: string
+  operatorId?: string
+  createdAt:   string
+  updatedAt:   string
+  role: {
+    id:          string
+    code:        string
+    name:        string
+    permissions: string[]
+  }
+}
+
+export interface LoginResponse {
+  user:    MesUser
+  token:   string
+  message: string
+}
+
+export interface CreateUserDto {
+  username:    string
+  email:       string
+  password:    string
+  name:        string
+  roleId:      string
+  department?: string
+  operatorId?: string
+}
+
+export const authApi = {
+  login(username: string, password: string) {
+    return api.post<LoginResponse>('/auth/login', { username, password })
+  },
+  getProfile(userId: string) {
+    return api.get<MesUser>(`/auth/profile/${userId}`)
+  },
+  listUsers(params?: { roleId?: string; status?: UserStatus }) {
+    return api.get<MesUser[]>('/users', params)
+  },
+  createUser(dto: CreateUserDto) {
+    return api.post<MesUser>('/users', dto)
+  },
+  updateUserStatus(id: string, status: UserStatus) {
+    return api.patch<MesUser>(`/users/${id}/status`, { status })
+  },
+  listRoles() {
+    return api.get<Role[]>('/roles')
+  },
+}
+
+// ── Document 문서 관리 ───────────────────────────────────────
+export type DocumentType =
+  | 'SOP' | 'WORK_INSTRUCTION' | 'QUALITY_PLAN'
+  | 'SAFETY' | 'MAINTENANCE_MANUAL' | 'FORM' | 'OTHER'
+
+export type DocumentStatus = 'DRAFT' | 'REVIEW' | 'APPROVED' | 'OBSOLETE'
+
+export interface Document {
+  id:           string
+  docNumber:    string
+  title:        string
+  type:         DocumentType
+  status:       DocumentStatus
+  version:      string
+  revision:     number
+  description?: string
+  fileName?:    string
+  fileSize?:    number
+  fileMimeType?:string
+  fileUrl?:     string
+  workCenterId?:string
+  itemId?:      string
+  machineId?:   string
+  authorId?:    string
+  approvedById?:string
+  approvedAt?:  string
+  effectiveAt?: string
+  expiresAt?:   string
+  createdAt:    string
+  updatedAt:    string
+}
+
+export interface DocumentSummary {
+  total:    number
+  draft:    number
+  review:   number
+  approved: number
+  obsolete: number
+}
+
+export interface CreateDocumentDto {
+  title:        string
+  type:         DocumentType
+  status?:      DocumentStatus
+  version?:     string
+  description?: string
+  workCenterId?:string
+  itemId?:      string
+  machineId?:   string
+  authorId?:    string
+  effectiveAt?: string
+  expiresAt?:   string
+}
+
+export const documentApi = {
+  summary() {
+    return api.get<DocumentSummary>('/documents/summary')
+  },
+  list(params?: {
+    type?: string; status?: string
+    workCenterId?: string; itemId?: string
+    q?: string; page?: number; limit?: number
+  }) {
+    return api.get<Document[]>('/documents', params as any)
+  },
+  get(id: string) {
+    return api.get<Document>(`/documents/${id}`)
+  },
+  create(dto: CreateDocumentDto) {
+    return api.post<Document>('/documents', dto)
+  },
+  update(id: string, dto: Partial<CreateDocumentDto>) {
+    return api.patch<Document>(`/documents/${id}`, dto)
+  },
+  approve(id: string, approvedById: string) {
+    return api.patch<Document>(`/documents/${id}/approve`, { approvedById })
+  },
+  obsolete(id: string) {
+    return api.patch<Document>(`/documents/${id}/obsolete`, {})
+  },
+  /** 파일 업로드 — FormData 직접 사용 */
+  uploadFile(id: string, file: File): Promise<Document> {
+    const form = new FormData()
+    form.append('file', file)
+    const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+    return fetch(`${BASE}/api/documents/${id}/upload`, {
+      method: 'POST',
+      headers: _authToken ? { Authorization: `Bearer ${_authToken}` } : {},
+      body: form,
+    }).then(r => r.json()).then(j => ('data' in j ? j.data : j))
+  },
+}
+
+// ── KPI (Tact Time · 생산분석) ──────────────────────────────
+export interface TactTimeRow {
+  stepId:          string
+  routingId:       string
+  itemCode:        string
+  itemName:        string
+  sequence:        number
+  operationCode:   string
+  operationName:   string
+  workCenterName:  string
+  standardTimeMin: number
+  actualAvgMin:    number | null
+  sampleCount:     number
+  achieveRatio:    number | null
+  status:          'normal' | 'warning' | 'danger' | 'no_data'
+}
+
+export interface ProductionAnalysisRow {
+  itemCode:    string
+  itemName:    string
+  goodQty:     number
+  defectQty:   number
+  totalQty:    number
+  defectRate:  number
+  reportCount: number
+}
+
+export const kpiAnalysisApi = {
+  getTactTime() {
+    return api.get<TactTimeRow[]>('/kpi/tact-time')
+  },
+  getProductionAnalysis(days = 30) {
+    return api.get<ProductionAnalysisRow[]>('/kpi/production-analysis', { days })
+  },
+}
+
+// ── Shipment 출하·물류 ──────────────────────────────────────
+export type ShipmentStatus = 'PLANNED' | 'IN_PROGRESS' | 'PARTIAL' | 'COMPLETED' | 'CANCELLED'
+
+export interface Shipment {
+  id:          string
+  shipmentId:  string
+  shipDate:    string
+  customer:    string
+  orderId?:    string
+  itemId:      string
+  item:        { itemCode: string; name: string; unit: string }
+  lotId?:      string
+  plannedQty:  number
+  shippedQty:  number
+  progressRate?: number
+  carrier?:    string
+  palletId?:   string
+  status:      ShipmentStatus
+  delayReason?: string
+  createdAt:   string
+  updatedAt:   string
+}
+
+export interface ShipmentSummary {
+  total:           number
+  planned:         number
+  inProgress:      number
+  partial:         number
+  completed:       number
+  cancelled:       number
+  todayShipped:    number
+  planAchieveRate: number
+}
+
+export interface ShipmentByItem {
+  itemCode:    string
+  itemName:    string
+  plannedQty:  number
+  shippedQty:  number
+  achieveRate: number
+  count:       number
+  byCustomer:  Record<string, number>
+}
+
+export interface LogisticsMove {
+  id:             string
+  moveId:         string
+  moveDate:       string
+  sourceLocation: string
+  targetLocation: string
+  itemId:         string
+  item:           { itemCode: string; name: string; unit: string }
+  lotId?:         string
+  qty:            number
+  uom:            string
+  moveType:       string
+  deviceId?:      string
+  automationFlag: boolean
+  status:         string
+  requestedBy?:   string
+  completedTime?: string
+  createdAt:      string
+}
+
+export interface MoveSummary {
+  total:          number
+  completed:      number
+  automation:     number
+  completionRate: number
+  autoRate:       number
+}
+
+export const shipmentApi = {
+  list(params?: {
+    status?: ShipmentStatus; customer?: string
+    dateFrom?: string; dateTo?: string
+    page?: number; limit?: number
+  }) {
+    return api.get<PaginatedResponse<Shipment>>('/shipments', params as any)
+  },
+  summary() {
+    return api.get<ShipmentSummary>('/shipments/summary')
+  },
+  byItem() {
+    return api.get<ShipmentByItem[]>('/shipments/by-item')
+  },
+  listMoves(params?: {
+    status?: string; moveType?: string
+    dateFrom?: string; dateTo?: string
+    page?: number; limit?: number
+  }) {
+    return api.get<PaginatedResponse<LogisticsMove>>('/shipments/moves', params as any)
+  },
+  moveSummary() {
+    return api.get<MoveSummary>('/shipments/moves/summary')
+  },
+}
+
+// ── BOM (제조설계) ──────────────────────────────────────────────
+export interface BomItemRef {
+  itemCode: string
+  name:     string
+  itemType: string
+  unit:     string
+}
+
+export interface BomLine {
+  id:              string
+  bomId:           string
+  sequence:        number
+  componentItemId: string
+  componentItem:   BomItemRef
+  quantity:        number
+  scrapRate:       number
+  note?:           string
+}
+
+export interface Bom {
+  id:           string
+  parentItemId: string
+  parentItem:   BomItemRef
+  version:      string
+  effectiveFrom: string
+  effectiveTo?:  string
+  isActive:      boolean
+  note?:         string
+  createdAt:     string
+  updatedAt:     string
+  lines?:        BomLine[]
+  _count?:       { lines: number }
+}
+
+export interface BomSummary {
+  total:      number
+  active:     number
+  inactive:   number
+  totalLines: number
+}
+
+export const bomApi = {
+  summary() {
+    return api.get<BomSummary>('/boms/summary')
+  },
+  list(params?: { q?: string; itemType?: string; activeOnly?: boolean; page?: number; limit?: number }) {
+    return api.get<PaginatedResponse<Bom>>('/boms', params as any)
+  },
+  get(id: string) {
+    return api.get<Bom>(`/boms/${id}`)
+  },
+  getByItem(itemId: string) {
+    return api.get<Bom>(`/boms/by-item/${itemId}`)
+  },
+  create(dto: { parentItemId: string; version?: string; note?: string; lines?: BomLine[] }) {
+    return api.post<Bom>('/boms', dto)
+  },
+  updateLines(id: string, lines: Partial<BomLine>[]) {
+    return api.patch<Bom>(`/boms/${id}/lines`, { lines })
+  },
+  deactivate(id: string) {
+    return api.patch<Bom>(`/boms/${id}/deactivate`)
+  },
+}
+
+// ── Routing (제조설계) ──────────────────────────────────────────
+export interface RoutingStep {
+  id:              string
+  routingId:       string
+  sequence:        number
+  operationCode:   string
+  operationName:   string
+  workCenterId:    string
+  workCenter:      { code: string; name: string }
+  standardTimeMin: number
+  setupTimeMin:    number
+  isInspection:    boolean
+  note?:           string
+}
+
+export interface Routing {
+  id:        string
+  itemId:    string
+  item:      BomItemRef
+  version:   string
+  isActive:  boolean
+  note?:     string
+  createdAt: string
+  updatedAt: string
+  steps?:    RoutingStep[]
+  _count?:   { steps: number }
+}
+
+export interface RoutingSummary {
+  total:            number
+  active:           number
+  inactive:         number
+  totalSteps:       number
+  avgSteps:         number
+  inspectionSteps:  number
+}
+
+export const routingApi = {
+  summary() {
+    return api.get<RoutingSummary>('/routings/summary')
+  },
+  list(params?: { q?: string; itemType?: string; activeOnly?: boolean; page?: number; limit?: number }) {
+    return api.get<PaginatedResponse<Routing>>('/routings', params as any)
+  },
+  get(id: string) {
+    return api.get<Routing>(`/routings/${id}`)
+  },
+  getByItem(itemId: string) {
+    return api.get<Routing>(`/routings/by-item/${itemId}`)
+  },
+  create(dto: { itemId: string; version?: string; note?: string; steps?: Partial<RoutingStep>[] }) {
+    return api.post<Routing>('/routings', dto)
+  },
+  updateSteps(id: string, steps: Partial<RoutingStep>[]) {
+    return api.patch<Routing>(`/routings/${id}/steps`, { steps })
+  },
+  deactivate(id: string) {
+    return api.patch<Routing>(`/routings/${id}/deactivate`)
+  },
+}
+
+// ── 재고/WIP (Phase A — 명세서 v2 BE-05) ────────────────────────
+export type MovementType = 'RECEIPT' | 'ISSUE' | 'TRANSFER' | 'ADJUST'
+
+export interface InventoryStock {
+  id:           string
+  itemId:       string
+  itemCode:     string
+  itemName:     string
+  itemType:     string
+  locationCode: string
+  lotNo?:       string | null
+  qtyOnHand:    number
+  qtyAllocated: number
+  qtyAvailable: number
+  safetyStock?: number | null
+  isShortage:   boolean
+  unitCode:     string
+  updatedAt:    string
+}
+
+export interface WipRow {
+  id:          string
+  processCode: string
+  qtyWip:      number
+  lineCode?:   string | null
+  updatedAt:   string
+  workOrderId: string
+  woNumber:    string
+  woStatus:    string
+  itemCode:    string
+  itemName:    string
+}
+
+export interface StockMovementRow {
+  id:           string
+  movementType: MovementType
+  qty:          number
+  referenceNo?: string | null
+  note?:        string | null
+  createdBy?:   string | null
+  createdAt:    string
+  stockId:      string
+  locationCode: string
+  lotNo?:       string | null
+  itemCode:     string
+  itemName:     string
+}
+
+export interface InventorySummary {
+  totalStockItems: number
+  shortageCount:   number
+  totalQtyOnHand:  number
+  totalWipQty:     number
+  wipCount:        number
+  todayMovements:  number
+}
+
+export interface CreateMovementDto {
+  itemId:              string
+  locationCode:        string
+  lotNo?:              string
+  movementType:        MovementType
+  qty:                 number
+  targetLocationCode?: string
+  referenceNo?:        string
+  note?:               string
+  createdBy?:          string
+}
+
+export const inventoryApi = {
+  stocks(params?: { q?: string; locationCode?: string; shortageOnly?: boolean }) {
+    return api.get<InventoryStock[]>('/inventory/stocks', params as any)
+  },
+  wip(workOrderId?: string) {
+    return api.get<WipRow[]>('/inventory/wip', workOrderId ? { workOrderId } : undefined)
+  },
+  movements(params?: { stockId?: string; itemId?: string; limit?: number }) {
+    return api.get<StockMovementRow[]>('/inventory/movements', params as any)
+  },
+  summary() {
+    return api.get<InventorySummary>('/inventory/summary')
+  },
+  createMovement(dto: CreateMovementDto) {
+    return api.post<InventoryStock>('/inventory/movements', dto)
+  },
+}
+
+// ── 생산오더 / ERP 연계 (Phase B) ────────────────────────────────
+export type ProductionOrderStatus =
+  'RECEIVED' | 'PLANNED' | 'RELEASED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+
+export interface PoWorkOrder {
+  id:           string
+  woNumber:     string
+  status:       string
+  plannedQty:   number
+  completedQty: number
+}
+
+export interface ProductionOrder {
+  id:           string
+  erpOrderNo:   string
+  itemId:       string
+  itemCode:     string
+  itemName:     string
+  unit:         string
+  planQty:      number
+  completedQty: number
+  progressRate: number
+  dueDate:      string
+  isOverdue:    boolean
+  priorityCode: string
+  status:       ProductionOrderStatus
+  lineCode?:    string | null
+  customer?:    string | null
+  sourceSystem?: string | null
+  syncedAt:     string
+  workOrders:   PoWorkOrder[]
+}
+
+export interface PoSummary {
+  total:    number
+  overdue:  number
+  byStatus: { status: ProductionOrderStatus; count: number }[]
+}
+
+export interface ErpSyncResult {
+  requestId: string
+  received:  number
+  created:   number
+  updated:   number
+  skipped:   { erpOrderNo?: string; itemCode?: string; reason: string }[]
+}
+
+export const productionOrderApi = {
+  list(params?: { status?: string; q?: string; dueFrom?: string; dueTo?: string; page?: number; limit?: number }) {
+    return api.get<PaginatedResponse<ProductionOrder>>('/production-orders', params as any)
+  },
+  get(id: string) {
+    return api.get<ProductionOrder>(`/production-orders/${id}`)
+  },
+  summary() {
+    return api.get<PoSummary>('/production-orders/summary')
+  },
+  changeStatus(id: string, status: ProductionOrderStatus, reason?: string) {
+    return api.patch<ProductionOrder>(`/production-orders/${id}/status`, { status, reason })
+  },
+  createWorkOrder(id: string, dto?: { qty?: number; plannedStart?: string; plannedEnd?: string; priority?: number }) {
+    return api.post<ProductionOrder>(`/production-orders/${id}/work-orders`, dto ?? {})
+  },
+}
+
+export const integrationApi = {
+  syncErpOrders(dto: {
+    requestId: string
+    orders: {
+      erpOrderNo: string; productCode: string; planQty: number; dueDate: string
+      priorityCode?: string; lineCode?: string; customer?: string
+    }[]
+  }) {
+    return api.post<ErpSyncResult>('/integration/erp/orders/sync', dto)
+  },
+}

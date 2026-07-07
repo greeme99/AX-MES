@@ -1,0 +1,22 @@
+﻿순서,데이터셋,역할,주요 참조,행수,CSV 파일명
+1,10_Item_Master,품목/제품/자재 기준정보,"item_id, inspection_plan_id",20,10_Item_Master.csv
+2,11_BOM_Master,완제품-자재 소요량 기준정보,"bom_id, parent_item_id, component_item_id",40,11_BOM_Master.csv
+3,12_Routing_Master,제품별 공정 라우팅/표준시간,"routing_id, item_id, operation_id, work_center_id",48,12_Routing_Master.csv
+4,13_Machine_Master,라인/설비 기준정보,"machine_id, line_id, work_center_id",26,13_Machine_Master.csv
+5,14_Operator_Master,작업자/스킬 기준정보,"operator_id, line_id",25,14_Operator_Master.csv
+6,20_Production_Plan,생산계획 업로드 데이터,"plan_id, item_id",40,20_Production_Plan.csv
+7,21_Work_Order,작업지시/디스패치 데이터,"work_order_id, plan_id, production_order_id, item_id",60,21_Work_Order.csv
+8,22_Production_Report,생산실적/공정실적 데이터,"report_id, work_order_id, line_id, machine_id",120,22_Production_Report.csv
+9,23_Material_Issue_WIP,자재투입/재공 WIP 데이터,"issue_id, work_order_id, component_item_id",100,23_Material_Issue_WIP.csv
+10,30_Inspection_Result,공정/출하 검사결과 데이터,"inspection_id, work_order_id, lot_id, item_id",100,30_Inspection_Result.csv
+11,31_NCR_Rework,부적합/NCR/재작업 데이터,"ncr_id, inspection_id, work_order_id, rework_order_id",25,31_NCR_Rework.csv
+12,40_Machine_Status_Log,설비 상태/다운타임/알람 이벤트,"event_id, site_id, line_id, machine_id",180,40_Machine_Status_Log.csv
+13,41_PM_BM_Maintenance,PM/BM 정비이력 데이터,"maintenance_id, machine_id, line_id, spare_part_id",30,41_PM_BM_Maintenance.csv
+14,42_Spare_Parts,Spare Parts 재고 데이터,spare_part_id,35,42_Spare_Parts.csv
+15,50_Logistics_Move,이동지시/입출고/물류이동 데이터,"move_id, item_id, lot_id, device_id",80,50_Logistics_Move.csv
+16,51_Shipment_Result,출하계획 대비 출하실적 데이터,"shipment_id, order_id, item_id, lot_id",60,51_Shipment_Result.csv
+17,52_Inventory_WIP,재고/재공 스냅샷 데이터,"item_id, lot_id",90,52_Inventory_WIP.csv
+18,60_Quality_Analytics,품질분석/이상감지 샘플 데이터,"analysis_id, line_id, item_id",50,60_Quality_Analytics.csv
+19,70_MRM_Master_Change,MRM 기준정보 변경/검증 데이터,"change_id, object_id",30,70_MRM_Master_Change.csv
+20,80_Dashboard_KPI_Snapshot,화면 KPI 카드용 스냅샷 데이터,screen_id,34,80_Dashboard_KPI_Snapshot.csv
+21,90_Realtime_Event_Stream,WebSocket/SSE 이벤트 스트림 샘플,"event_id, site_id, line_id, machine_id",100,90_Realtime_Event_Stream.csv
