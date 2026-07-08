@@ -5,8 +5,12 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
 
 // NEXTAUTH_URL이 없으면 Vercel 자동 URL 또는 fallback 사용
+// VERCEL_URL은 배포별 URL (ax-mes-xxx.vercel.app) 이므로
+// 고정 production URL을 우선 사용
 if (!process.env.NEXTAUTH_URL) {
-  if (process.env.VERCEL_URL) {
+  if (process.env.VERCEL_ENV === 'production') {
+    process.env.NEXTAUTH_URL = 'https://ax-mes.vercel.app'
+  } else if (process.env.VERCEL_URL) {
     process.env.NEXTAUTH_URL = `https://${process.env.VERCEL_URL}`
   } else {
     process.env.NEXTAUTH_URL = 'http://localhost:3000'
