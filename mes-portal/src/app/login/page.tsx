@@ -153,8 +153,18 @@ function LoginForm({ callbackUrl, apiReachable }: { callbackUrl: string; apiReac
 
 // ── useSearchParams는 Suspense 내부에서만 사용 ────────────────
 function LoginPageInner() {
-  const params      = useSearchParams()
-  const callbackUrl = params.get('callbackUrl') ?? '/'
+  const params = useSearchParams()
+  // 절대 URL(https://...)을 상대 경로로 변환하여 router.push 실패 방지
+  const rawCallback = params.get('callbackUrl') ?? '/'
+  const callbackUrl = (() => {
+    try {
+      const url = new URL(rawCallback)
+      return url.pathname + url.search + url.hash || '/'
+    } catch {
+      return rawCallback.startsWith('/') ? rawCallback : '/'
+    }
+  })()
+
 
   const [tab, setTab]                   = useState<Tab>('login')
   const [needsSetup, setNeedsSetup]     = useState<boolean | null>(null)
