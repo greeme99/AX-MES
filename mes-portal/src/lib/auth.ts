@@ -4,6 +4,15 @@ import CredentialsProvider from 'next-auth/providers/credentials'
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
 
+// NEXTAUTH_URL이 없으면 Vercel 자동 URL 또는 fallback 사용
+if (!process.env.NEXTAUTH_URL) {
+  if (process.env.VERCEL_URL) {
+    process.env.NEXTAUTH_URL = `https://${process.env.VERCEL_URL}`
+  } else {
+    process.env.NEXTAUTH_URL = 'http://localhost:3000'
+  }
+}
+
 // ── 데모 계정 (백엔드 없이 동작) ─────────────────────────────
 const DEMO_ACCOUNTS: Record<string, { id: string; name: string; email: string; role: string }> = {
   admin:    { id: 'demo-admin',    name: '관리자 (Demo)',  email: 'admin@ax-mes.demo',    role: 'ADMIN' },
@@ -113,5 +122,7 @@ export const authOptions: NextAuthOptions = {
     error:  '/login',
   },
 
-  secret: process.env.NEXTAUTH_SECRET ?? 'AX-MES-DEMO-SECRET-KEY-2026',
+  secret: process.env.NEXTAUTH_SECRET ?? 'AX-MES-DEMO-SECRET-KEY-2026-FIXED',
+
+  // debug: process.env.NODE_ENV === 'development',
 }
