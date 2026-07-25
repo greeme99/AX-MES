@@ -13,10 +13,30 @@ import { KpiGateway } from '../kpi/kpi.gateway'
 import { AlarmService } from '../alarm/alarm.service'
 
 // ── WO 번호 자동 생성 ──────────────────────────
-function generateWoNumber(sequence: number): string {
-  const today = new Date()
-  const ymd = today.toISOString().slice(0, 10).replace(/-/g, '')
+// 결함 이력. 접두사는 UTC 날짜(toISOString)를, 시퀀스는 로컬 자정 기준 건수를 썼다.
+// KST처럼 로컬이 UTC보다 앞선 시간대에서는 로컬 자정(=전일 15:00Z) 이후 건수가 0으로 리셋되는데
+// 접두사는 아직 전일 UTC 날짜라 이미 존재하는 WO-<전일>-0001과 충돌해 P2002(500)가 났다.
+// 조치. 접두사와 시퀀스가 같은 달력(로컬 영업일)을 쓰게 하고, 건수 대신 실제 최대 번호에서 증분한다.
+// 건수 기반은 행 삭제·시간대 왜곡·동시성에 모두 취약하므로 채번 근거를 번호 자체로 바꾼다.
+
+/** 로컬 영업일 YYYYMMDD. 채번 네임스페이스의 단일 기준이다. */
+function woDatePrefix(now: Date = new Date()): string {
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}${m}${d}`
+}
+
+function buildWoNumber(ymd: string, sequence: number): string {
   return `WO-${ymd}-${String(sequence).padStart(4, '0')}`
+}
+
+/** 같은 접두사의 최대 번호에서 다음 시퀀스를 구한다. 없으면 1. */
+function nextWoSequence(maxWoNumber: string | null | undefined): number {
+  if (!maxWoNumber) return 1
+  const tail = maxWoNumber.slice(maxWoNumber.lastIndexOf('-') + 1)
+  const parsed = Number.parseInt(tail, 10)
+  return Number.isFinite(parsed) ? parsed + 1 : 1
 }
 
 // ── LOT 번호 자동 생성 ─────────────────────────
@@ -116,38 +136,51 @@ export class WorkOrderService {
       if (routing) routingId = routing.id
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      // WO 번호 시퀀스 (오늘 생성된 WO 수 + 1)
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      const todayCount = await tx.workOrder.count({
-        where: { createdAt: { gte: today } },
-      })
-      const woNumber = generateWoNumber(todayCount + 1)
-      const lotNo    = dto.lotNo ?? generateLotNo(woNumber)
+    // 동시 생성 시 같은 시퀀스를 잡을 수 있다. 유니크 위반이면 재조회해 다음 번호로 재시도한다.
+    const MAX_ATTEMPTS = 5
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.prisma.$transaction(async (tx) => {
+          // 채번. 접두사와 시퀀스가 동일한 로컬 영업일 네임스페이스를 공유한다.
+          const ymd = woDatePrefix()
+          const latest = await tx.workOrder.findFirst({
+            where: { woNumber: { startsWith: `WO-${ymd}-` } },
+            orderBy: { woNumber: 'desc' },
+            select: { woNumber: true },
+          })
+          const woNumber = buildWoNumber(ymd, nextWoSequence(latest?.woNumber))
+          const lotNo    = dto.lotNo ?? generateLotNo(woNumber)
 
-      const wo = await tx.workOrder.create({
-        data: {
-          woNumber,
-          lotNo,
-          itemId:      dto.itemId,
-          routingId:   routingId ?? null,
-          plannedQty:  dto.plannedQty,
-          plannedStart: new Date(dto.plannedStart),
-          plannedEnd:   new Date(dto.plannedEnd),
-          priority:    dto.priority ?? 5,
-          note:        dto.note,
-          status:      WorkOrderStatus.PLANNED,
-        },
-        include: {
-          item:    { select: { itemCode: true, name: true } },
-          routing: { select: { version: true } },
-        },
-      })
+          const wo = await tx.workOrder.create({
+            data: {
+              woNumber,
+              lotNo,
+              itemId:      dto.itemId,
+              routingId:   routingId ?? null,
+              plannedQty:  dto.plannedQty,
+              plannedStart: new Date(dto.plannedStart),
+              plannedEnd:   new Date(dto.plannedEnd),
+              priority:    dto.priority ?? 5,
+              note:        dto.note,
+              status:      WorkOrderStatus.PLANNED,
+            },
+            include: {
+              item:    { select: { itemCode: true, name: true } },
+              routing: { select: { version: true } },
+            },
+          })
 
-      this.logger.log(`WorkOrder created: ${wo.woNumber}`)
-      return wo
-    })
+          this.logger.log(`WorkOrder created: ${wo.woNumber}`)
+          return wo
+        })
+      } catch (err) {
+        // P2002 = unique 위반. 채번 경합으로 보고 제한 횟수까지만 재시도한다.
+        const isUniqueViolation =
+          typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002'
+        if (!isUniqueViolation || attempt >= MAX_ATTEMPTS) throw err
+        this.logger.warn(`WO 채번 경합 — 재시도 ${attempt}/${MAX_ATTEMPTS}`)
+      }
+    }
   }
 
   // ── 상태 변경 (상태머신 핵심) ─────────────────
