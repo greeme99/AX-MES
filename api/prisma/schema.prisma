@@ -549,6 +549,9 @@ model User {
   // Operator 연결 (현장 작업자인 경우)
   operatorId   String?    @unique
 
+  // Keycloak SSO 연계 (WP2-b — 프로파일 캐시 강등 1단계)
+  keycloakSub  String?    @unique
+
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
@@ -840,4 +843,31 @@ model AuditLog {
   @@index([targetType])
   @@index([actorId])
   @@index([createdAt])
+}
+
+/// 전사 Event 발행용 Transactional Outbox (06 ADR-005·020, Wave 2 W2-1).
+/// ERP·WMS와 동일 패턴이다. 업무 트랜잭션과 원자적으로 기록하고 릴레이가 at-least-once로 발행한다.
+model MesOutbox {
+  id          String    @id @default(uuid())
+  type        String    // 예. com.ax.mes.production-result.recorded.v1
+  source      String    @default("/domains/mes")
+  time        DateTime  @default(now())
+  payload     Json
+  createdAt   DateTime  @default(now())
+  publishedAt DateTime?
+  archivedAt  DateTime?
+  attempts    Int       @default(0)
+
+  @@index([publishedAt])
+  @@index([archivedAt, createdAt])
+}
+
+/// 수신 Event 멱등 처리용 Inbox (06 ADR-005, Wave 3 W3-1).
+/// CloudEvent id를 PK로 삼아 at-least-once 재전송을 한 번만 반영한다.
+model MesInboxEvent {
+  eventId    String   @id
+  type       String
+  receivedAt DateTime @default(now())
+
+  @@index([type])
 }
