@@ -110,17 +110,22 @@ export class AuthService {
 
   // ── 로그인 ────────────────────────────────────────────────
   async login(dto: LoginDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { username: dto.username },
+    const user = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          { username: dto.username },
+          { email: dto.username },
+        ],
+      },
       select: { ...USER_SELECT, passwordHash: true },
     })
 
-    if (!user) throw new UnauthorizedException('아이디 또는 비밀번호가 올바르지 않습니다.')
+    if (!user) throw new UnauthorizedException('이메일 또는 아이디와 비밀번호가 올바르지 않습니다.')
     if (user.status === 'INACTIVE') throw new UnauthorizedException('비활성화된 계정입니다.')
     if (user.status === 'LOCKED')   throw new UnauthorizedException('잠긴 계정입니다. 관리자에게 문의하세요.')
 
     if (!verifyPassword(dto.password, user.passwordHash)) {
-      throw new UnauthorizedException('아이디 또는 비밀번호가 올바르지 않습니다.')
+      throw new UnauthorizedException('이메일 또는 아이디와 비밀번호가 올바르지 않습니다.')
     }
 
     await this.prisma.user.update({

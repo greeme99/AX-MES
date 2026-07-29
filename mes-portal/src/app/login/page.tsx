@@ -3,7 +3,7 @@
 import { useState, useEffect, FormEvent, Suspense } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Factory, Lock, User, AlertCircle, CheckCircle, Settings, WifiOff } from 'lucide-react'
+import { Factory, Lock, User, AlertCircle, CheckCircle, Settings, WifiOff, Eye, EyeOff } from 'lucide-react'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? ''
 const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !API_URL
@@ -16,18 +16,31 @@ function Input({
   label: string; type?: string; value: string; onChange: (v: string) => void
   placeholder?: string; icon?: React.ComponentType<{ className?: string }>; autoFocus?: boolean
 }) {
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const isPassword = type === 'password'
+
   return (
     <div>
       <label className="block text-xs font-medium text-slate-400 mb-1.5">{label}</label>
       <div className="relative">
         {Icon && <Icon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />}
         <input
-          type={type} value={value} onChange={e => onChange(e.target.value)}
-          className={`w-full bg-white/5 border border-white/10 rounded-lg ${Icon ? 'pl-9' : 'pl-3'} pr-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500`}
+          type={isPassword && passwordVisible ? 'text' : type} value={value} onChange={e => onChange(e.target.value)}
+          className={`w-full bg-white/5 border border-white/10 rounded-lg ${Icon ? 'pl-9' : 'pl-3'} ${isPassword ? 'pr-12' : 'pr-4'} py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500`}
           placeholder={placeholder}
           autoComplete={type === 'password' ? 'new-password' : 'off'}
           autoFocus={autoFocus}
         />
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setPasswordVisible(visible => !visible)}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+            aria-label={passwordVisible ? '비밀번호 숨기기' : '비밀번호 표시'}
+          >
+            {passwordVisible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          </button>
+        )}
       </div>
     </div>
   )
@@ -108,7 +121,7 @@ function LoginForm({ callbackUrl, apiReachable }: { callbackUrl: string; apiReac
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!username || !password) { setError('아이디와 비밀번호를 입력해주세요.'); return }
+    if (!username || !password) { setError('이메일 또는 아이디와 비밀번호를 입력해주세요.'); return }
     setLoading(true); setError(null)
     const result = await signIn('credentials', { username, password, redirect: false, callbackUrl })
     if (result?.error) {
@@ -140,7 +153,7 @@ function LoginForm({ callbackUrl, apiReachable }: { callbackUrl: string; apiReac
           <AlertCircle className="w-4 h-4 shrink-0" />{error}
         </div>
       )}
-      <Input label="아이디"   value={username} onChange={setUsername} placeholder="username" icon={User} autoFocus />
+      <Input label="이메일 또는 아이디" value={username} onChange={setUsername} placeholder="email@example.com" icon={User} autoFocus />
       <Input label="비밀번호" type="password"  value={password}  onChange={setPassword} placeholder="••••••" icon={Lock} />
       <button type="submit" disabled={loading}
         className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white font-medium py-2.5 rounded-lg text-sm transition-colors"

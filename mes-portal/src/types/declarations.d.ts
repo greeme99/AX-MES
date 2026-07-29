@@ -88,6 +88,7 @@ declare module 'lucide-react' {
   export const Upload: LucideIcon
   export const Archive: LucideIcon
   export const Eye: LucideIcon
+  export const EyeOff: LucideIcon
   // Step 3-F: 모바일 UI 아이콘
   export const Menu: LucideIcon
   // Step 4-A: AI 품질예측 아이콘

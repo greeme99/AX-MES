@@ -30,7 +30,7 @@ export const authOptions: NextAuthOptions = {
     CredentialsProvider({
       name: 'MES Login',
       credentials: {
-        username: { label: '아이디', type: 'text' },
+        username: { label: '이메일 또는 아이디', type: 'text' },
         password: { label: '비밀번호', type: 'password' },
       },
       async authorize(credentials) {
