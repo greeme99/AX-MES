@@ -9,8 +9,6 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "@ax/auth": "file:../../AX-Platform/platform/packages/auth",
-    "@ax/design-system": "file:../../AX-Platform/platform/packages/design-system",
     "clsx": "^2.1.1",
     "lucide-react": "^0.383.0",
     "next": "14.2.29",

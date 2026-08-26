@@ -1,7 +1,7 @@
 import type { NextAuthOptions } from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import KeycloakProvider from 'next-auth/providers/keycloak'
-import { toLegacyRoleCode, mapRolesToPermissions, MES_ROLE_PERMISSIONS, type AxRole } from '@ax/auth'
+import { toLegacyRoleCode, mapRolesToPermissions, MES_ROLE_PERMISSIONS, type AxRole } from '@/lib/ax-auth'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
