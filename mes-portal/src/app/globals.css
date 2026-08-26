@@ -5,15 +5,16 @@
 @tailwind utilities;
 
 :root {
+  /* @ax/design-system tokens.ts와 동기화 (PoC WP1 — 드리프트 정정 2026-07-17) */
   --navy-900: #111A3A;
   --navy-800: #18244A;
-  --navy-700: #1E2E5A;
-  --navy-600: #253469;
+  --navy-700: #1E2D5A;
+  --navy-600: #263570;
   --blue-600: #1976D2;
   --blue-500: #2196F3;
-  --status-normal:  #4CAF50;
-  --status-warning: #FF9800;
-  --status-danger:  #F44336;
+  --status-normal:  #22C55E;
+  --status-warning: #F59E0B;
+  --status-danger:  #EF4444;
 }
 
 @layer base {

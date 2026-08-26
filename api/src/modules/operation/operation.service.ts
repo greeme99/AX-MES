@@ -6,6 +6,10 @@ import { MesNotFoundException } from '@/common/exceptions/not-found.exception'
 import { ChangeOpStatusDto } from './dto/change-op-status.dto'
 import { ReportResultDto } from './dto/report-result.dto'
 import { OperationStatus, WorkOrderStatus } from '@prisma/client'
+import { OutboxService } from '../../common/outbox/outbox.service'
+
+// 중앙 Event 카탈로그 등록 명칭 (@ax/event-schema MES_EVENT_TYPES와 동일해야 한다).
+const MES_PRODUCTION_RESULT_RECORDED = 'com.ax.mes.production-result.recorded.v1'
 import { KpiGateway } from '../kpi/kpi.gateway'
 
 @Injectable()
@@ -15,6 +19,7 @@ export class OperationService {
   constructor(
     private readonly prisma:     PrismaService,
     private readonly kpiGateway: KpiGateway,
+    private readonly outbox:     OutboxService,
   ) {}
 
   // ── WorkOrder 기준 공정 목록 ─────────────────
@@ -44,7 +49,7 @@ export class OperationService {
     const op = await this.prisma.operation.findUnique({
       where: { id },
       include: {
-        workOrder:   { select: { id: true, woNumber: true, status: true, lotNo: true } },
+        workOrder:   { select: { id: true, itemId: true, woNumber: true, status: true, lotNo: true } },
         workCenter:  { select: { id: true, code: true, name: true } },
         machine:     { select: { id: true, machineCode: true, name: true } },
         routingStep: true,
@@ -182,6 +187,22 @@ export class OperationService {
           actualQty: { increment: dto.goodQty },
           defectQty: { increment: dto.defectQty ?? 0 },
         },
+      })
+
+      // 생산실적 Event를 동일 트랜잭션에 적재한다. MES가 생산실적 SoR이다(06 ADR-010).
+      // PP/MRP가 workOrderId·itemId로 계획에 귀속해 달성률을 롤업한다.
+      await this.outbox.enqueue(tx, MES_PRODUCTION_RESULT_RECORDED, {
+        id:          result.id,
+        workOrderId: op.workOrder.id,
+        operationId: id,
+        itemId:      op.workOrder.itemId,
+        workCenterCode: op.workCenter.code,
+        machineCode: op.machine?.machineCode ?? undefined,
+        goodQty:     result.goodQty.toString(),
+        defectQty:   result.defectQty.toString(),
+        defectCode:  result.defectCode ?? undefined,
+        operatorId:  result.operatorId ?? undefined,
+        reportedAt:  result.reportedAt.toISOString(),
       })
 
       this.logger.log(`Operation [${id}]: 실적 보고 양품=${dto.goodQty} 불량=${dto.defectQty ?? 0}`)

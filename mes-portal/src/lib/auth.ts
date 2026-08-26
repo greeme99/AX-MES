@@ -1,8 +1,37 @@
 import type { NextAuthOptions } from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
+import KeycloakProvider from 'next-auth/providers/keycloak'
+import { toLegacyRoleCode, mapRolesToPermissions, MES_ROLE_PERMISSIONS, type AxRole } from '@ax/auth'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
+
+// ── Keycloak SSO (WP2-b 3단계 — 08_IAM 설계서) ────────────────
+const KEYCLOAK_ISSUER = process.env.KEYCLOAK_ISSUER ?? 'http://localhost:8081/realms/ax-enterprise'
+
+/** JWT payload 파싱 (표시·매핑용 — 서명 검증은 next-auth의 id_token 검증과 백엔드 JWKS Guard가 수행) */
+function decodeJwtPayload(token: string): Record<string, unknown> {
+  try {
+    return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())
+  } catch {
+    return {}
+  }
+}
+
+/** Keycloak refresh_token으로 access_token 갱신 (만료 15분 대응) */
+async function refreshKeycloakToken(refreshToken: string) {
+  const res = await fetch(`${KEYCLOAK_ISSUER}/protocol/openid-connect/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: 'ax-mes-web',
+      refresh_token: refreshToken,
+    }),
+  })
+  if (!res.ok) throw new Error('refresh failed')
+  return res.json() as Promise<{ access_token: string; refresh_token: string; expires_in: number }>
+}
 
 // NEXTAUTH_URL이 없으면 Vercel 자동 URL 또는 fallback 사용
 // VERCEL_URL은 배포별 URL (ax-mes-xxx.vercel.app) 이므로
@@ -89,12 +118,40 @@ export const authOptions: NextAuthOptions = {
         }
       },
     }),
+
+    // ── Keycloak SSO (public client + PKCE — realm: ax-enterprise) ──
+    KeycloakProvider({
+      clientId: 'ax-mes-web',
+      clientSecret: '', // public client — token_endpoint_auth_method: none
+      issuer: KEYCLOAK_ISSUER,
+      client: { token_endpoint_auth_method: 'none' },
+      checks: ['pkce', 'state'],
+    }),
   ],
 
   session: { strategy: 'jwt', maxAge: 8 * 60 * 60 },
 
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, account }) {
+      // ── Keycloak SSO 첫 로그인 — 클레임을 기존 AuthUser 형태로 변환 (useAuth 무수정 원칙) ──
+      if (account?.provider === 'keycloak' && account.access_token) {
+        const claims = decodeJwtPayload(account.access_token)
+        const roles = (Array.isArray(claims.roles) ? claims.roles : []).filter(
+          (r): r is AxRole => typeof r === 'string' && r.includes(':'),
+        )
+        token.userId      = String(claims.sub ?? '')
+        token.username    = String(claims.preferred_username ?? '')
+        token.roleCode    = toLegacyRoleCode(roles)
+        token.roleName    = token.roleCode
+        token.permissions = mapRolesToPermissions({ roles }, MES_ROLE_PERMISSIONS)
+        token.department  = undefined
+        token.accessToken = account.access_token
+        token.refreshToken = account.refresh_token
+        token.expiresAt   = (account.expires_at ?? 0) * 1000
+        token.authSource  = 'keycloak'
+        return token
+      }
+
       if (user) {
         token.userId      = (user as any).id
         token.username    = (user as any).username
@@ -103,6 +160,25 @@ export const authOptions: NextAuthOptions = {
         token.permissions = (user as any).permissions
         token.department  = (user as any).department
         token.accessToken = (user as any).accessToken
+        token.authSource  = 'legacy'
+      }
+
+      // ── Keycloak 토큰 만료 60초 전 자동 갱신 (Access 15분 — 08 문서 §2) ──
+      if (
+        token.authSource === 'keycloak' &&
+        typeof token.expiresAt === 'number' &&
+        Date.now() > token.expiresAt - 60_000 &&
+        typeof token.refreshToken === 'string'
+      ) {
+        try {
+          const refreshed = await refreshKeycloakToken(token.refreshToken)
+          token.accessToken  = refreshed.access_token
+          token.refreshToken = refreshed.refresh_token
+          token.expiresAt    = Date.now() + refreshed.expires_in * 1000
+        } catch {
+          // 갱신 실패 — 세션 무효화 신호 (프론트는 재로그인 유도)
+          token.accessToken = undefined
+        }
       }
       return token
     },

@@ -160,6 +160,23 @@ function LoginForm({ callbackUrl, apiReachable }: { callbackUrl: string; apiReac
       >
         {loading ? '로그인 중...' : '로그인'}
       </button>
+
+      {/* SSO 로그인 (WP2-b — Keycloak OIDC, 데모 모드 제외) */}
+      {!IS_DEMO && (
+        <>
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-white/10" />
+            <span className="text-[11px] text-slate-500">또는</span>
+            <div className="flex-1 h-px bg-white/10" />
+          </div>
+          <button type="button" disabled={loading}
+            onClick={() => signIn('keycloak', { callbackUrl })}
+            className="w-full bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 font-medium py-2.5 rounded-lg text-sm transition-colors"
+          >
+            SSO 로그인 (사내 통합계정)
+          </button>
+        </>
+      )}
     </form>
   )
 }

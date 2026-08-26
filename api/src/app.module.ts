@@ -1,7 +1,11 @@
 import { Module } from '@nestjs/common'
+import { APP_GUARD } from '@nestjs/core'
 import { ConfigModule } from '@nestjs/config'
+import { AxJwtGuard } from './modules/auth/guards/ax-jwt.guard'
 import { TerminusModule } from '@nestjs/terminus'
 import { PrismaModule } from './prisma/prisma.module'
+import { OutboxModule } from './common/outbox/outbox.module'
+import { PlmIntegrationModule } from './modules/plm-integration/plm-integration.module'
 import { HealthController } from './health/health.controller'
 // ── 기준정보 모듈 (Step 2 – 2순위) ──────────────
 import { ItemModule } from './modules/item/item.module'
@@ -37,6 +41,8 @@ import { IntegrationModule }     from './modules/integration/integration.module'
 
     // ── DB ─────────────────────────────────────
     PrismaModule,
+    OutboxModule,
+    PlmIntegrationModule,
 
     // ── Health check ────────────────────────────
     TerminusModule,
@@ -98,5 +104,9 @@ import { IntegrationModule }     from './modules/integration/integration.module'
     KpiModule,
   ],
   controllers: [HealthController],
+  providers: [
+    // 플랫폼 표준 인증 Guard 글로벌 적용 (WP2-b — AUTH_MODE로 legacy/dual/oidc 전환)
+    { provide: APP_GUARD, useClass: AxJwtGuard },
+  ],
 })
 export class AppModule {}

@@ -18,4 +18,4 @@ Cowork 메모리 시스템 파일 위치:
 §
 Curator 주기: 매 10턴마다 자동 리뷰. 30일 미사용 스킬 → stale. 90일 → archive 제안.
 §
-AX-MES 프로젝트 (Projects/AX-MES): 구 폴더(Documents/5. AX-Demo/AX-MES-Portal) 이관 완료·삭제 검증됨 (2026-07-07, 소스 전량 신규가 최신). 유일 작업 폴더 = Projects/AX-MES. 하네스 서브에이전트 3종(agents/planner|executor|evaluator CLAUDE.md) + Hermes 루프(CLAUDE.md 하단 addon + hermes-cowork/ 스냅샷) 적용 완료 (2026-07-07). 구현 상태: Step 1~3 + 4-A 완료. /Users/greeme/Claude 루트는 보호 경로로 마운트 불가 → 하위 폴더 단위 연결.
+AX-MES 프로젝트 (workspace/AX-MES): 구 폴더(Documents/5. AX-Demo/AX-MES-Portal) 이관 완료·삭제 검증됨 (2026-07-07, 소스 전량 신규가 최신). 유일 작업 폴더 = workspace/AX-MES. 하네스 서브에이전트 3종(agents/planner|executor|evaluator CLAUDE.md) + Hermes 루프(CLAUDE.md 하단 addon + hermes-cowork/ 스냅샷) 적용 완료 (2026-07-07). 구현 상태: Step 1~3 + 4-A 완료. /Users/greeme/Claude 루트는 보호 경로로 마운트 불가 → 하위 폴더 단위 연결.
