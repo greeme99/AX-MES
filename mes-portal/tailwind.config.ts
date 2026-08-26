@@ -1,9 +1,16 @@
 // 전사 Design System preset을 소비하는 Tailwind 설정 (PoC WP1 — 09 문서). 토큰 정의는 @ax/design-system이 SSOT.
 import type { Config } from 'tailwindcss'
-import { axPreset } from '@ax/design-system'
+
+let axPreset: any = {}
+try {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  axPreset = require('@ax/design-system').axPreset
+} catch {
+  axPreset = {}
+}
 
 const config: Config = {
-  presets: [axPreset as unknown as Config],
+  presets: [axPreset as Config],
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
@@ -18,3 +25,4 @@ const config: Config = {
 }
 
 export default config
+
