@@ -45,3 +45,13 @@ logs/
 *.temp
 .vercel
 .env*
+
+# Python 캐시 (플랫폼/버전 종속 — 커밋 금지)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Windows 금지 문자 주의
+# 파일명에 : \ / * ? " < > | 를 쓰면 Windows 에서 체크아웃이 실패한다.
+# (2026-08-31: 'MES 화면(UI:UX)정의서.pdf' 때문에 Windows clone 전체가 실패했다)
