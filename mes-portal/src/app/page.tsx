@@ -3,9 +3,14 @@
 import { useRouter } from 'next/navigation'
 import { KPI_DATA, PORTAL_KPI_SUMMARY } from '@/data/kpi-sample-data'
 import { MENU_DATA } from '@/data/menu-data'
-import KpiCard from '@/components/KpiCard'
+import {
+  DashboardKpiGrid,
+  DashboardMenuGrid,
+  DashboardSection,
+  type DashboardMenuTone,
+  type DashboardTrend,
+} from '@/components/ax-dashboard'
 import { useKpiSocket, type KpiValue } from '@/hooks/useKpiSocket'
-import type { MenuCategory } from '@/types/mes'
 import { cn } from '@/lib/utils'
 import {
   Factory, CheckSquare, Wrench, Truck, BarChart2, Database,
@@ -23,31 +28,19 @@ const CATEGORY_ICONS: Record<string, React.ElementType> = {
   'WorkPlace': Layout,
 }
 
-const CATEGORY_COLORS: Record<string, string> = {
-  '제조설계': 'bg-purple-50  border-purple-200 text-purple-700 hover:border-purple-400',
-  '생산':     'bg-blue-50    border-blue-200   text-blue-700   hover:border-blue-400',
-  '제조품질': 'bg-green-50   border-green-200  text-green-700  hover:border-green-400',
-  '설비':     'bg-amber-50   border-amber-200  text-amber-700  hover:border-amber-400',
-  '물류':     'bg-cyan-50    border-cyan-200   text-cyan-700   hover:border-cyan-400',
-  '품질분석': 'bg-rose-50    border-rose-200   text-rose-700   hover:border-rose-400',
-  'MRM':      'bg-gray-50    border-gray-200   text-gray-700   hover:border-gray-400',
-  'WorkPlace': 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:border-indigo-400',
+// 카테고리별 톤. 실제 색상 클래스는 공용 대시보드 컴포넌트가 소유한다.
+const CATEGORY_TONES: Record<string, DashboardMenuTone> = {
+  '제조설계': 'purple',
+  '생산':     'blue',
+  '제조품질': 'green',
+  '설비':     'amber',
+  '물류':     'cyan',
+  '품질분석': 'rose',
+  'MRM':      'gray',
+  'WorkPlace': 'indigo',
 }
 
-// API KPI → KpiCard 포맷으로 매핑
-function toCardKpi(kpi: KpiValue) {
-  return {
-    id:         kpi.id,
-    category:   kpi.category as MenuCategory,
-    title:      kpi.title,
-    value:      String(kpi.value),
-    unit:       kpi.unit ?? '',
-    trend:      kpi.trend ?? 'flat',
-    trendValue: kpi.trendValue ?? '',
-    status:     kpi.status,
-    updatedAt:  kpi.updatedAt,
-  }
-}
+
 
 export default function PortalMain() {
   const router = useRouter()
@@ -169,48 +162,38 @@ export default function PortalMain() {
       </section>
 
       {/* ── 전체 KPI 카드 (상위 12개) ── */}
-      <section>
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="text-[13px] font-bold text-gray-800">주요 KPI</h2>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-          {(liveKpis.length > 0 ? liveKpis.slice(0, 12) : KPI_DATA.slice(0, 12)).map(k => (
-            <KpiCard
-              key={k.id}
-              kpi={toCardKpi(k as KpiValue)}
-              onClick={() => router.push(`/menu/${encodeURIComponent(k.category)}`)}
-            />
-          ))}
-        </div>
-      </section>
+      {/* 전사 대시보드 룩앤필 SSOT는 src/components/ax-dashboard.tsx다. 여기서 직접 카드를 그리지 않는다. */}
+      <DashboardSection title="주요 KPI">
+        <DashboardKpiGrid
+          items={(liveKpis.length > 0 ? liveKpis.slice(0, 12) : KPI_DATA.slice(0, 12)).map(k => ({
+            id: k.id,
+            title: k.title,
+            value: String(k.value),
+            unit: k.unit ?? '',
+            status: k.status,
+            trend: (k.trend ?? 'flat') as DashboardTrend,
+            trendLabel: k.trendValue ?? '',
+            onClick: () => router.push(`/menu/${encodeURIComponent(k.category)}`),
+          }))}
+        />
+      </DashboardSection>
 
       {/* ── 메뉴 카테고리 카드 ── */}
-      <section>
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="text-[13px] font-bold text-gray-800">메뉴</h2>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-          {MENU_DATA.map(cat => {
+      <DashboardSection title="메뉴">
+        <DashboardMenuGrid
+          items={MENU_DATA.map(cat => {
             const Icon = CATEGORY_ICONS[cat.category] ?? Layout
-            const colors = CATEGORY_COLORS[cat.category] ?? 'bg-gray-50 border-gray-200 text-gray-700 hover:border-gray-400'
-            const menuCount = cat.sections.reduce((sum, s) => sum + s.items.length, 0)
-            return (
-              <button
-                key={cat.category}
-                onClick={() => router.push(`/menu/${encodeURIComponent(cat.category)}`)}
-                className={cn(
-                  'rounded border p-3 flex flex-col items-center gap-2 transition-all hover:shadow-sm',
-                  colors
-                )}
-              >
-                <Icon className="w-5 h-5" />
-                <span className="text-[12px] font-semibold text-center leading-tight">{cat.category}</span>
-                <span className="text-[10px] opacity-60">{menuCount}개 메뉴</span>
-              </button>
-            )
+            return {
+              id: cat.category,
+              label: cat.category,
+              caption: `${cat.sections.reduce((sum, s) => sum + s.items.length, 0)}개 메뉴`,
+              tone: CATEGORY_TONES[cat.category],
+              icon: <Icon className="w-5 h-5" />,
+              onClick: () => router.push(`/menu/${encodeURIComponent(cat.category)}`),
+            }
           })}
-        </div>
-      </section>
+        />
+      </DashboardSection>
     </div>
   )
 }

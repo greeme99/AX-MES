@@ -1,6 +1,6 @@
 # AX-MES-Portal — Claude 프로젝트 지침
 
-글로벌 claude md 의 지침(/Users/greeme/Claude)을 따른다.
+글로벌 claude md 의 지침(/Users/greeme/Claude/workspace)을 따른다.
 
 ## 프로젝트 개요
 
@@ -547,4 +547,4 @@ hermes-cowork/USER.md      → 유저 프로파일 (frozen snapshot으로 주입
 4. **점진적으로 성장한다** — 매 세션마다 조금씩 더 유저를 이해
 5. **중복을 피한다** — 같은 정보를 여러 곳에 저장하지 않음
 
-> 파일 위치: 이 프로젝트 루트의 `hermes-cowork/` (원본: /Users/greeme/Claude/hermes-cowork — 프로젝트 스냅샷으로 복사됨, 2026-07-07)
+> 파일 위치: 이 프로젝트 루트의 `hermes-cowork/` (원본: /Users/greeme/Claude/hermes-cowork — 프로젝트 스냅샷으로 복사됨, 2026-07-07 / 프로젝트 이동: Projects → workspace, 2026-07-17)

@@ -46,7 +46,7 @@
 **주제:** Projects/AX-EIS 프로젝트 셋업, Hermes 학습 루프 적용, 작업지침서 기반 진행 상태 진단
 
 **수행 내용:**
-- 프로젝트 폴더 /Users/greeme/Claude/Projects/AX-EIS 구성 완료 (EIS_개발문서, EIS_참조, 프로토타입, v1.1 문서 5종)
+- 프로젝트 폴더 /Users/greeme/Claude/workspace/AX-EIS 구성 완료 (EIS_개발문서, EIS_참조, 프로토타입, v1.1 문서 5종)
 - hermes-cowork/ 전체를 Projects/AX-EIS/hermes-cowork/로 복사 (프로젝트 스냅샷)
 - 작업지침서(Claude_EIS_작업지침서_마스터플랜보완_v1.md) 5대 보완사항 검증 → v1.1 문서 5종에 모두 반영 확인
 

@@ -57,3 +57,16 @@ AND integrity_check.tsc_errors = 0
 □ 직접 수정 없이 피드백만 제공했는가?
 □ harness_update_needed 판단 근거를 명시했는가?
 ```
+
+
+---
+
+## Platform Standard 준수 (2026-07-17 추가)
+
+이 에이전트는 전사 플랫폼 표준을 따른다. 작업 전 다음을 확인한다.
+
+- `Project_document/06_Platform_Standard_ADR_v1.md` — 기술 표준 8건 (Approved). 위반 소지 발견 시 작업 중단 후 보고.
+- `Project_document/05_통합개발계획서_Enterprise_Digital_Platform_v1.md` §3.2 — 데이터 소유권 매트릭스. 타 도메인 소유 데이터는 API/Event로만 접근.
+- `AX-Platform/agents-standard/README.md` — 역할×난이도별 모델 할당표, 에스컬레이션 규칙, Fable-like 보정 프롬프트 적용 지침.
+
+기존 지침과 충돌 시 ADR이 우선하며, 충돌 사실을 사람에게 보고한다.
