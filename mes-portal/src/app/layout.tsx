@@ -1,10 +1,11 @@
+import Script from "next/script";
 import type { Metadata } from 'next'
 import './globals.css'
 import LayoutShell from '@/components/LayoutShell'
 import SessionProvider from '@/components/providers/SessionProvider'
 
 export const metadata: Metadata = {
-  title: 'MES Portal',
+  title: 'AX-MES',
   description: 'Manufacturing Execution System Portal',
 }
 
@@ -19,7 +20,7 @@ export default function RootLayout({
         <SessionProvider>
           <LayoutShell>{children}</LayoutShell>
         </SessionProvider>
-      </body>
+      <Script src="http://localhost:3010/ax-common.js" strategy="afterInteractive" /></body>
     </html>
   )
 }

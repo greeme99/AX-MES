@@ -10,6 +10,60 @@ const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !API_URL
 
 type Tab = 'login' | 'setup'
 
+// 규칙집 STD-AUTH-01. 개별 모듈 로그인도 SSO 와 같은 Keycloak 계정(아이디·비밀번호)을 사용한다.
+// 모듈 자체 계정 로그인은 NEXT_PUBLIC_LEGACY_LOGIN=true 일 때만 노출한다.
+const SSO_ONLY = process.env.NEXT_PUBLIC_LEGACY_LOGIN !== 'true'
+
+const OAUTH_ERRORS: Record<string, string> = {
+  OAuthSignin: 'Keycloak SSO 로그인 요청을 시작할 수 없습니다. Keycloak(:8081) 및 ax-mes-web 클라이언트 등록 상태를 확인하세요.',
+  OAuthCallback: 'Keycloak SSO 인증 콜백 처리에 실패했습니다. 클라이언트 redirect URI 또는 Docker/Keycloak 상태를 확인하세요.',
+  OAuthCreateAccount: 'SSO 사용자 세션을 생성할 수 없습니다.',
+  AccessDenied: '접근 권한이 거부되었습니다.',
+}
+
+function SsoOnlyLogin() {
+  const params = useSearchParams()
+  const [busy, setBusy] = useState(false)
+  const rawCallback = params.get('callbackUrl') ?? '/'
+  const callbackUrl = (() => {
+    try {
+      const u = new URL(rawCallback)
+      return u.pathname + u.search + u.hash || '/'
+    } catch {
+      return rawCallback.startsWith('/') ? rawCallback : '/'
+    }
+  })()
+  const errCode = params.get('error')
+  const errMsg = errCode ? (OAUTH_ERRORS[errCode] ?? `SSO 로그인 오류 (${errCode})`) : null
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex items-center justify-center p-4">
+      <div className="w-full max-w-sm bg-white/5 backdrop-blur border border-white/10 rounded-2xl shadow-2xl p-6 text-center">
+        <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-600 rounded-2xl mb-4 shadow-lg shadow-blue-500/30">
+          <Factory className="w-8 h-8 text-white" />
+        </div>
+        <h1 className="text-2xl font-bold text-white">AX-MES Portal</h1>
+        <p className="text-slate-400 text-sm mt-1 mb-5">AX Platform 통합 계정으로 로그인합니다.</p>
+        {errMsg && (
+          <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-left text-xs text-red-300">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{errMsg}</span>
+          </div>
+        )}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => { setBusy(true); signIn('keycloak', { callbackUrl }) }}
+          className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white font-medium py-2.5 rounded-lg text-sm transition-colors cursor-pointer"
+        >
+          {busy ? 'SSO 로그인 중...' : 'AX Platform SSO 로그인'}
+        </button>
+        <a href="http://localhost:3010/" className="mt-3 block text-xs text-slate-400 underline">AX-EP 포털로 이동</a>
+      </div>
+    </div>
+  )
+}
+
 function Input({
   label, type = 'text', value, onChange, placeholder, icon: Icon, autoFocus,
 }: {
@@ -298,7 +352,7 @@ export default function LoginPage() {
         <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
       </div>
     }>
-      <LoginPageInner />
+      {SSO_ONLY ? <SsoOnlyLogin /> : <LoginPageInner />}
     </Suspense>
   )
 }

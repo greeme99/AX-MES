@@ -38,26 +38,30 @@ export default function GlobalNavigation({
   return (
     <>
       {/* ── 데스크탑 수평 탭바 ─────────────────────────── */}
-      <nav className="hidden md:flex bg-navy-800 shrink-0 items-stretch h-9 px-2 gap-0.5">
+      <nav className="hidden md:flex bg-navy-800 shrink-0 items-stretch min-h-[52px] px-2 gap-0.5 border-b border-navy-700">
         <button
           onClick={handleHome}
+          aria-current={pathname === '/' ? 'page' : undefined}
+          title="홈"
           className={cn(
-            'flex items-center justify-center px-3 text-gray-300 hover:text-white hover:bg-navy-700 transition-colors rounded-sm',
-            pathname === '/' && 'text-white bg-navy-700'
+            'flex items-center justify-center px-3 text-[0.9rem] font-bold text-gray-300 transition-all duration-150 rounded-t-sm hover:-translate-y-0.5 hover:text-white hover:bg-navy-700 hover:shadow-md active:translate-y-0 cursor-pointer',
+            pathname === '/' && 'text-white bg-blue-600 shadow-sm'
           )}
         >
-          <Home className="w-3.5 h-3.5" />
+          <Home className="w-4 h-4" />
         </button>
 
         <button
           onClick={handleMy}
+          aria-current={pathname === '/my' ? 'page' : undefined}
+          title="즐겨찾기"
           className={cn(
-            'flex items-center gap-1 px-3 text-xs text-gray-300 hover:text-white hover:bg-navy-700 transition-colors rounded-sm',
-            pathname === '/my' && 'text-white bg-navy-700'
+            'flex items-center gap-1 px-3 text-[0.9rem] font-bold text-gray-300 transition-all duration-150 rounded-t-sm hover:-translate-y-0.5 hover:text-amber-300 hover:bg-navy-700 hover:shadow-md active:translate-y-0 cursor-pointer',
+            pathname === '/my' && 'text-white bg-blue-600 shadow-sm'
           )}
         >
-          <Star className="w-3 h-3" />
-          <span className="font-medium">MY</span>
+          <Star className="w-3.5 h-3.5 text-amber-400" />
+          <span>MY</span>
         </button>
 
         <div className="w-px bg-navy-700 mx-1 self-center h-4" />
@@ -67,12 +71,13 @@ export default function GlobalNavigation({
           return (
             <button
               key={tab.category}
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => handleTabClick(tab.category)}
               className={cn(
-                'px-3.5 text-xs font-medium transition-colors rounded-sm whitespace-nowrap',
+                'px-3.5 text-[0.9rem] font-bold transition-all duration-150 rounded-t-sm whitespace-nowrap cursor-pointer',
                 isActive
-                  ? 'bg-blue-600 text-white'
-                  : 'text-gray-300 hover:text-white hover:bg-navy-700'
+                  ? 'bg-blue-600 text-white shadow-md font-bold'
+                  : 'text-gray-300 hover:text-white hover:bg-navy-700 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0'
               )}
             >
               {tab.category}
@@ -99,7 +104,7 @@ export default function GlobalNavigation({
       >
         {/* 드로어 헤더 */}
         <div className="flex items-center justify-between px-4 h-12 border-b border-navy-700 shrink-0">
-          <span className="text-white font-bold text-sm">MES Portal</span>
+          <span className="text-white font-bold text-sm">AX-MES</span>
           <button
             onClick={onMobileClose}
             className="w-8 h-8 flex items-center justify-center rounded hover:bg-navy-700"

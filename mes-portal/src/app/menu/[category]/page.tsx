@@ -11,7 +11,7 @@ interface PageProps {
 // ── 정적 사전 렌더링: 빌드 시 모든 카테고리 페이지 생성 ──────
 export async function generateStaticParams() {
   return MENU_DATA.map(item => ({
-    category: item.category, // 인코딩 금지 — Next.js가 재인코딩하여 이중 인코딩 404 발생
+    category: encodeURIComponent(item.category),
   }))
 }
 

@@ -1,7 +1,7 @@
 import type { NextAuthOptions } from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import KeycloakProvider from 'next-auth/providers/keycloak'
-import { toLegacyRoleCode, mapRolesToPermissions, MES_ROLE_PERMISSIONS, type AxRole } from '@/lib/ax-auth'
+import { toLegacyRoleCode, mapRolesToPermissions, MES_ROLE_PERMISSIONS, type AxRole } from '@ax/auth'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
@@ -124,6 +124,7 @@ export const authOptions: NextAuthOptions = {
       clientId: 'ax-mes-web',
       clientSecret: '', // public client — token_endpoint_auth_method: none
       issuer: KEYCLOAK_ISSUER,
+      authorization: { params: { scope: 'openid profile email ax-claims' } },
       client: { token_endpoint_auth_method: 'none' },
       checks: ['pkce', 'state'],
     }),
@@ -136,14 +137,25 @@ export const authOptions: NextAuthOptions = {
       // ── Keycloak SSO 첫 로그인 — 클레임을 기존 AuthUser 형태로 변환 (useAuth 무수정 원칙) ──
       if (account?.provider === 'keycloak' && account.access_token) {
         const claims = decodeJwtPayload(account.access_token)
-        const roles = (Array.isArray(claims.roles) ? claims.roles : []).filter(
-          (r): r is AxRole => typeof r === 'string' && r.includes(':'),
+        const realmRoles = Array.isArray((claims.realm_access as { roles?: unknown[] } | undefined)?.roles)
+          ? (claims.realm_access as { roles: unknown[] }).roles
+          : []
+        const rawRoles = [
+          ...(Array.isArray(claims.roles) ? claims.roles : []),
+          ...(Array.isArray(claims.portal_roles) ? claims.portal_roles : []),
+          ...realmRoles,
+        ].filter((r): r is string => typeof r === 'string')
+        const axRoles = rawRoles.filter((r): r is AxRole => r.includes(':'))
+        const isSuperAdmin = rawRoles.some((r) =>
+          ['portal-admin', 'portal-master', 'portal-pmo', 'platform:admin', 'mes:admin'].includes(r),
         )
         token.userId      = String(claims.sub ?? '')
         token.username    = String(claims.preferred_username ?? '')
-        token.roleCode    = toLegacyRoleCode(roles)
+        token.name        = String(claims.name ?? claims.preferred_username ?? token.name ?? '')
+        token.email       = String(claims.email ?? token.email ?? '')
+        token.roleCode    = isSuperAdmin ? 'ADMIN' : toLegacyRoleCode(axRoles)
         token.roleName    = token.roleCode
-        token.permissions = mapRolesToPermissions({ roles }, MES_ROLE_PERMISSIONS)
+        token.permissions = isSuperAdmin ? ['*'] : mapRolesToPermissions({ roles: axRoles }, MES_ROLE_PERMISSIONS)
         token.department  = undefined
         token.accessToken = account.access_token
         token.refreshToken = account.refresh_token

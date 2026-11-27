@@ -56,8 +56,8 @@ export class OutboxRelayService implements OnModuleInit, OnModuleDestroy {
           data: row.payload,
         }
 
-        const target = this.resolveTarget(row.type)
-        if (!target) {
+        const targets = this.resolveTargets(row.type)
+        if (targets.length === 0) {
           // 전달 대상이 설정되지 않으면 로그 모드로 동작한다. 개발 초기 기본값이다.
           this.logger.log(`Event 발행(로그) ${row.type} id=${row.id}`)
           await this.markPublished(row.id)
@@ -66,12 +66,14 @@ export class OutboxRelayService implements OnModuleInit, OnModuleDestroy {
         }
 
         try {
-          const response = await fetch(target, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(event),
-          })
-          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          for (const target of targets) {
+            const response = await fetch(target, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(event),
+            })
+            if (!response.ok) throw new Error(`HTTP ${response.status} (${target})`)
+          }
           await this.markPublished(row.id)
           delivered += 1
         } catch (error) {
@@ -130,16 +132,18 @@ export class OutboxRelayService implements OnModuleInit, OnModuleDestroy {
     })
   }
 
-  /** EVENT_RELAY_MAP은 {"<eventType>":"<url>"} 형태의 JSON이다. */
-  private resolveTarget(type: string): string | undefined {
+  /** EVENT_RELAY_MAP은 {"<eventType>":"<url>" | ["<url1>","<url2>"]} 형태의 JSON이다. */
+  private resolveTargets(type: string): string[] {
     const raw = process.env.EVENT_RELAY_MAP
-    if (!raw) return undefined
+    if (!raw) return []
     try {
-      const map = JSON.parse(raw) as Record<string, string>
-      return map[type]
+      const map = JSON.parse(raw) as Record<string, string | string[]>
+      const entry = map[type]
+      if (!entry) return []
+      return Array.isArray(entry) ? entry.filter(Boolean) : [entry]
     } catch {
       this.logger.warn('EVENT_RELAY_MAP 파싱 실패. 로그 모드로 동작한다.')
-      return undefined
+      return []
     }
   }
 }

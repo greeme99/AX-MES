@@ -1,10 +1,11 @@
 'use client'
 
-import { Bell, Search, ChevronDown, User, Settings, LogOut, Menu, X } from 'lucide-react'
+import { Search, Menu, X } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import { getAllMenuItems } from '@/data/menu-data'
 import type { SearchResult } from '@/types/mes'
 import { useRouter } from 'next/navigation'
+import { useSession, signOut } from 'next-auth/react'
 import { useFavoriteStore } from '@/hooks/useFavoriteStore'
 
 interface HeaderProps {
@@ -14,15 +15,25 @@ interface HeaderProps {
 }
 
 export default function Header({
-  notificationCount = 4,
   onMobileMenuToggle,
   mobileMenuOpen,
 }: HeaderProps) {
   const router = useRouter()
+  const { data: session } = useSession()
+  // 전 모듈 공통 셸(ax-common.js)이 사용자 표시·로그아웃에 사용하는 훅이다.
+  useEffect(() => {
+    const hit = document.cookie.split('; ').find((c) => c.startsWith('ax_user='))
+    let parsed: { name?: string; email?: string } | null = null
+    if (hit) {
+      try { parsed = JSON.parse(decodeURIComponent(hit.slice('ax_user='.length))) } catch { parsed = null }
+    }
+    const w = window as unknown as Record<string, unknown>
+    w.AX_USER = session?.user ? { name: session.user.name, email: session.user.email } : parsed
+    w.AX_LOGOUT = async () => { await signOut({ redirect: false }).catch(() => undefined) }
+  }, [session])
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<SearchResult[]>([])
   const [showResults, setShowResults] = useState(false)
-  const [showUserMenu, setShowUserMenu] = useState(false)
   const [showMobileSearch, setShowMobileSearch] = useState(false)
   const searchRef = useRef<HTMLDivElement>(null)
   const { favorites } = useFavoriteStore()
@@ -98,7 +109,7 @@ export default function Header({
         onClick={() => router.push('/')}
         className="flex items-center gap-1.5 shrink-0 hover:opacity-80 transition-opacity"
       >
-        <span className="text-white font-bold text-[14px] md:text-[15px] tracking-wide">MES Portal</span>
+        <span className="text-white font-bold text-[14px] md:text-[15px] tracking-wide">AX-MES</span>
         <span className="hidden sm:inline bg-blue-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
           MES HQ
         </span>
@@ -155,44 +166,8 @@ export default function Header({
         <Search className="w-4 h-4 text-gray-300" />
       </button>
 
-      {/* 알림 */}
-      <button className="relative p-1.5 rounded hover:bg-navy-700 transition-colors">
-        <Bell className="w-4 h-4 text-gray-300" />
-        {notificationCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center leading-none">
-            {notificationCount}
-          </span>
-        )}
-      </button>
-
-      {/* 사용자 */}
-      <div className="relative">
-        <button
-          onClick={() => setShowUserMenu(v => !v)}
-          className="flex items-center gap-1 md:gap-1.5 px-1.5 md:px-2 py-1 rounded hover:bg-navy-700 transition-colors"
-        >
-          <div className="w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center shrink-0">
-            <User className="w-3.5 h-3.5 text-white" />
-          </div>
-          <span className="hidden sm:inline text-xs text-gray-200">관리자</span>
-          <ChevronDown className="hidden sm:block w-3 h-3 text-gray-400" />
-        </button>
-
-        {showUserMenu && (
-          <div className="absolute right-0 top-full mt-1 w-40 bg-white rounded shadow-lg border border-gray-200 z-[100] overflow-hidden">
-            <button className="w-full text-left px-3 py-2.5 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2">
-              <User className="w-3.5 h-3.5" /> 내 정보
-            </button>
-            <button className="w-full text-left px-3 py-2.5 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2">
-              <Settings className="w-3.5 h-3.5" /> 설정
-            </button>
-            <hr className="border-gray-100" />
-            <button className="w-full text-left px-3 py-2.5 text-xs text-red-500 hover:bg-red-50 flex items-center gap-2">
-              <LogOut className="w-3.5 h-3.5" /> 로그아웃
-            </button>
-          </div>
-        )}
-      </div>
+      {/* 전사 공통 클러스터 마운트 지점 (AX-EP 가기 · 테마 · 공지/알람 · 4대 표준 사용자 메뉴) */}
+      <div data-ax-tools className="flex items-center" />
 
       {/* 모바일 검색 드롭다운 */}
       {showMobileSearch && (

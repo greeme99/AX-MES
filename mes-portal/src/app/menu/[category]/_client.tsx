@@ -27,7 +27,7 @@ export default function CategoryPageClient({ encodedCategory, category, category
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
       {/* ── Left: Mega Menu Panel ── */}
-      <aside className="w-[280px] lg:w-[320px] xl:w-[360px] shrink-0 bg-white border-r border-gray-200 overflow-y-auto">
+      <aside className="w-[var(--ax-sb-w,250px)] shrink-0 bg-white border-r border-gray-200 overflow-y-auto">
         <div className="bg-navy-800 text-white px-4 py-3 sticky top-0 z-10">
           <h2 className="text-[13px] font-bold">{category}</h2>
           <p className="text-[11px] text-gray-300 mt-0.5">
