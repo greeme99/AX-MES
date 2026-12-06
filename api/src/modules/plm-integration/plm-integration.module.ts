@@ -3,10 +3,11 @@ import { Module } from '@nestjs/common'
 import { PlmIntegrationController } from './plm-integration.controller'
 import { PlmRevisionConsumer } from './plm-revision.consumer'
 import { PpmrpMpsConsumer } from './ppmrp-mps.consumer'
+import { MdmSyncConsumer } from './mdm-sync.consumer'
 
 @Module({
   controllers: [PlmIntegrationController],
-  providers: [PlmRevisionConsumer, PpmrpMpsConsumer],
-  exports: [PlmRevisionConsumer, PpmrpMpsConsumer],
+  providers: [PlmRevisionConsumer, PpmrpMpsConsumer, MdmSyncConsumer],
+  exports: [PlmRevisionConsumer, PpmrpMpsConsumer, MdmSyncConsumer],
 })
 export class PlmIntegrationModule {}

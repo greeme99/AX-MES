@@ -1,0 +1,192 @@
+// MDM 기준정보(품목·BOM) 이벤트를 MES 로컬 기준정보 테이블로 멱등 동기화한다(ADR-025).
+import { Injectable, Logger } from '@nestjs/common'
+import type { ItemType } from '@prisma/client'
+import { PrismaService } from '../../prisma/prisma.service'
+
+const VALID_ITEM_TYPES = new Set<ItemType>([
+  'PRODUCT',
+  'SEMI_PRODUCT',
+  'RAW_MATERIAL',
+  'COMPONENT',
+  'CONSUMABLE',
+])
+
+export interface MdmCloudEvent<T = Record<string, unknown>> {
+  specversion?: string
+  id?: string
+  source?: string
+  type?: string
+  time?: string
+  data?: T
+}
+
+export interface MdmItemData {
+  id: string
+  itemCode: string
+  itemName: string
+  itemNameEn?: string
+  itemType?: string
+  baseUom?: string
+  spec?: string
+  revision?: string
+  drawingNo?: string
+  status?: string
+}
+
+export interface MdmBomData {
+  id: string
+  parentItemId: string
+  parentItemCode?: string
+  version?: string
+  effectiveFrom?: string
+  effectiveTo?: string
+  lines?: Array<{
+    sequence: number
+    componentItemId: string
+    componentItemCode?: string
+    quantity: string | number
+    scrapRate?: string | number
+  }>
+}
+
+@Injectable()
+export class MdmSyncConsumer {
+  private readonly logger = new Logger(MdmSyncConsumer.name)
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async consumeItemUpserted(event: MdmCloudEvent<MdmItemData>) {
+    const p = event.data
+    if (!event.id || !event.type || !p?.itemCode || !p?.itemName) {
+      return { status: 'INVALID', reason: 'item payload 필수 필드 누락' }
+    }
+
+    const itemType: ItemType =
+      p.itemType && VALID_ITEM_TYPES.has(p.itemType as ItemType)
+        ? (p.itemType as ItemType)
+        : 'PRODUCT'
+
+    return this.prisma.$transaction(async (tx) => {
+      const seen = await tx.mesInboxEvent.findUnique({ where: { eventId: event.id! } })
+      if (seen) return { status: 'DUPLICATE' as const }
+
+      const saved = await tx.item.upsert({
+        where: { itemCode: p.itemCode },
+        create: {
+          itemCode: p.itemCode,
+          name: p.itemName,
+          nameEn: p.itemNameEn ?? null,
+          itemType,
+          unit: p.baseUom ?? 'EA',
+          revision: p.revision ?? 'A',
+          drawingNo: p.drawingNo ?? null,
+          description: p.spec ?? null,
+          isActive: (p.status ?? 'ACTIVE') === 'ACTIVE',
+        },
+        update: {
+          name: p.itemName,
+          nameEn: p.itemNameEn ?? undefined,
+          itemType,
+          unit: p.baseUom ?? 'EA',
+          revision: p.revision ?? 'A',
+          drawingNo: p.drawingNo ?? undefined,
+          description: p.spec ?? undefined,
+          isActive: (p.status ?? 'ACTIVE') === 'ACTIVE',
+        },
+      })
+
+      await tx.mesInboxEvent.create({ data: { eventId: event.id!, type: event.type! } })
+      this.logger.log(`MDM item synced: ${saved.itemCode} (${saved.id})`)
+      return { status: 'APPLIED' as const, itemId: saved.id, itemCode: saved.itemCode }
+    })
+  }
+
+  async consumeItemDeactivated(event: MdmCloudEvent<Pick<MdmItemData, 'id' | 'itemCode' | 'status'>>) {
+    const p = event.data
+    if (!event.id || !event.type || !p?.itemCode) {
+      return { status: 'INVALID', reason: 'item deactivated payload 필수 필드 누락' }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const seen = await tx.mesInboxEvent.findUnique({ where: { eventId: event.id! } })
+      if (seen) return { status: 'DUPLICATE' as const }
+
+      await tx.item.updateMany({
+        where: { itemCode: p.itemCode },
+        data: { isActive: false },
+      })
+
+      await tx.mesInboxEvent.create({ data: { eventId: event.id!, type: event.type! } })
+      return { status: 'APPLIED' as const, itemCode: p.itemCode, isActive: false }
+    })
+  }
+
+  async consumeBomReleased(event: MdmCloudEvent<MdmBomData>) {
+    const p = event.data
+    if (!event.id || !event.type || !p?.parentItemCode) {
+      return { status: 'UNMAPPED', reason: 'parentItemCode 누락' }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const seen = await tx.mesInboxEvent.findUnique({ where: { eventId: event.id! } })
+      if (seen) return { status: 'DUPLICATE' as const }
+
+      const parent = await tx.item.findUnique({ where: { itemCode: p.parentItemCode! } })
+      if (!parent) {
+        return { status: 'UNMAPPED' as const, reason: 'PARENT_ITEM', key: p.parentItemCode }
+      }
+
+      const resolvedLines: Array<{ sequence: number; componentItemId: string; quantity: string; scrapRate: string }> = []
+      for (const line of p.lines ?? []) {
+        if (!line.componentItemCode) {
+          return { status: 'UNMAPPED' as const, reason: 'COMPONENT_CODE_MISSING', sequence: line.sequence }
+        }
+        const comp = await tx.item.findUnique({ where: { itemCode: line.componentItemCode } })
+        if (!comp) {
+          return { status: 'UNMAPPED' as const, reason: 'COMPONENT_ITEM', key: line.componentItemCode }
+        }
+        resolvedLines.push({
+          sequence: line.sequence,
+          componentItemId: comp.id,
+          quantity: String(line.quantity),
+          scrapRate: String(line.scrapRate ?? '0'),
+        })
+      }
+
+      const version = p.version ?? '1'
+      const bom = await tx.bom.upsert({
+        where: { parentItemId_version: { parentItemId: parent.id, version } },
+        create: {
+          parentItemId: parent.id,
+          version,
+          effectiveFrom: p.effectiveFrom ? new Date(p.effectiveFrom) : new Date(),
+          effectiveTo: p.effectiveTo ? new Date(p.effectiveTo) : null,
+          isActive: true,
+          note: `MDM EBOM synced (${p.id})`,
+        },
+        update: {
+          effectiveFrom: p.effectiveFrom ? new Date(p.effectiveFrom) : new Date(),
+          effectiveTo: p.effectiveTo ? new Date(p.effectiveTo) : null,
+          isActive: true,
+          note: `MDM EBOM synced (${p.id})`,
+        },
+      })
+
+      await tx.bomLine.deleteMany({ where: { bomId: bom.id } })
+      if (resolvedLines.length > 0) {
+        await tx.bomLine.createMany({
+          data: resolvedLines.map((l) => ({
+            bomId: bom.id,
+            sequence: l.sequence,
+            componentItemId: l.componentItemId,
+            quantity: l.quantity,
+            scrapRate: l.scrapRate,
+          })),
+        })
+      }
+
+      await tx.mesInboxEvent.create({ data: { eventId: event.id!, type: event.type! } })
+      return { status: 'APPLIED' as const, bomId: bom.id, lineCount: resolvedLines.length }
+    })
+  }
+}

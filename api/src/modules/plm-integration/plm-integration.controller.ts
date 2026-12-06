@@ -1,15 +1,19 @@
 // PLM·PP/MRP Event 수신 Endpoint. 개발 단계에서는 도메인 Outbox/릴레이가 직접 호출한다.
-import { Body, Controller, HttpCode, Post } from '@nestjs/common'
+import { Body, Controller, Headers, HttpCode, Post, UnauthorizedException } from '@nestjs/common'
 import { ApiOperation, ApiTags } from '@nestjs/swagger'
 import { PlmRevisionConsumer, PLM_REVISION_RELEASED, type PlmRevisionReleasedEvent } from './plm-revision.consumer'
 import { PpmrpMpsConsumer, PPMRP_MPS_UPDATED, type MpsUpdatedEvent } from './ppmrp-mps.consumer'
+import { MdmSyncConsumer, type MdmBomData, type MdmCloudEvent, type MdmItemData } from './mdm-sync.consumer'
 
 @ApiTags('internal-events')
 @Controller('internal/events')
 export class PlmIntegrationController {
+  private readonly expectedSecret = process.env.INTERNAL_EVENT_SECRET?.trim() || ''
+
   constructor(
     private readonly consumer: PlmRevisionConsumer,
     private readonly mpsConsumer: PpmrpMpsConsumer,
+    private readonly mdmSync: MdmSyncConsumer,
   ) {}
 
   @Post('plm-revision-released')
@@ -36,5 +40,44 @@ export class PlmIntegrationController {
       return { status: 'IGNORED', reason: `구독하지 않는 type ${event.type}` }
     }
     return this.mpsConsumer.consume(event)
+  }
+
+  @Post('mdm-item-upserted')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'MDM 품목 생성·수정 수신 — MES 로컬 품목 캐시 Upsert' })
+  async mdmItemUpserted(
+    @Headers('x-internal-event-secret') secret: string | undefined,
+    @Body() event: MdmCloudEvent<MdmItemData>,
+  ) {
+    this.verifySecret(secret)
+    return this.mdmSync.consumeItemUpserted(event)
+  }
+
+  @Post('mdm-item-deactivated')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'MDM 품목 비활성화 수신 — MES 로컬 품목 비활성화' })
+  async mdmItemDeactivated(
+    @Headers('x-internal-event-secret') secret: string | undefined,
+    @Body() event: MdmCloudEvent<Pick<MdmItemData, 'id' | 'itemCode' | 'status'>>,
+  ) {
+    this.verifySecret(secret)
+    return this.mdmSync.consumeItemDeactivated(event)
+  }
+
+  @Post('mdm-bom-released')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'MDM EBOM 릴리즈 수신 — MES BOM 초안 동기화' })
+  async mdmBomReleased(
+    @Headers('x-internal-event-secret') secret: string | undefined,
+    @Body() event: MdmCloudEvent<MdmBomData>,
+  ) {
+    this.verifySecret(secret)
+    return this.mdmSync.consumeBomReleased(event)
+  }
+
+  private verifySecret(provided: string | undefined): void {
+    if (this.expectedSecret && provided !== this.expectedSecret) {
+      throw new UnauthorizedException('유효하지 않은 X-Internal-Event-Secret 헤더입니다')
+    }
   }
 }
