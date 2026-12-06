@@ -33,6 +33,14 @@ export interface MdmItemData {
   status?: string
 }
 
+export interface HrpEmployeeData {
+  empNo: string;
+  name: string;
+  deptCode?: string;
+  status?: string;
+  skills?: string[];
+}
+
 export interface MdmBomData {
   id: string
   parentItemId: string
@@ -187,6 +195,39 @@ export class MdmSyncConsumer {
 
       await tx.mesInboxEvent.create({ data: { eventId: event.id!, type: event.type! } })
       return { status: 'APPLIED' as const, bomId: bom.id, lineCount: resolvedLines.length }
+    })
+  }
+
+  async consumeHrpEmployeeSynced(event: MdmCloudEvent<HrpEmployeeData>) {
+    const p = event.data
+    if (!event.id || !event.type || !p?.empNo || !p?.name) {
+      return { status: 'INVALID', reason: 'hrp employee payload 필수 필드(empNo, name) 누락' }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const seen = await tx.mesInboxEvent.findUnique({ where: { eventId: event.id! } })
+      if (seen) return { status: 'DUPLICATE' as const }
+
+      const saved = await tx.operator.upsert({
+        where: { employeeNo: p.empNo },
+        create: {
+          employeeNo: p.empNo,
+          name: p.name,
+          department: p.deptCode ?? null,
+          skills: p.skills ?? [],
+          isActive: (p.status ?? 'ACTIVE') === 'ACTIVE',
+        },
+        update: {
+          name: p.name,
+          department: p.deptCode ?? undefined,
+          skills: p.skills ?? undefined,
+          isActive: (p.status ?? 'ACTIVE') === 'ACTIVE',
+        },
+      })
+
+      await tx.mesInboxEvent.create({ data: { eventId: event.id!, type: event.type! } })
+      this.logger.log(`HRP operator synced: ${saved.employeeNo} (${saved.name})`)
+      return { status: 'APPLIED' as const, operatorId: saved.id, employeeNo: saved.employeeNo }
     })
   }
 }

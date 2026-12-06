@@ -3,7 +3,7 @@ import { Body, Controller, Headers, HttpCode, Post, UnauthorizedException } from
 import { ApiOperation, ApiTags } from '@nestjs/swagger'
 import { PlmRevisionConsumer, PLM_REVISION_RELEASED, type PlmRevisionReleasedEvent } from './plm-revision.consumer'
 import { PpmrpMpsConsumer, PPMRP_MPS_UPDATED, type MpsUpdatedEvent } from './ppmrp-mps.consumer'
-import { MdmSyncConsumer, type MdmBomData, type MdmCloudEvent, type MdmItemData } from './mdm-sync.consumer'
+import { MdmSyncConsumer, type HrpEmployeeData, type MdmBomData, type MdmCloudEvent, type MdmItemData } from './mdm-sync.consumer'
 
 @ApiTags('internal-events')
 @Controller('internal/events')
@@ -73,6 +73,17 @@ export class PlmIntegrationController {
   ) {
     this.verifySecret(secret)
     return this.mdmSync.consumeBomReleased(event)
+  }
+
+  @Post('hrp-employee-synced')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'HRP 사원 동기화 수신 — MES Operator 기준정보 Upsert' })
+  async hrpEmployeeSynced(
+    @Headers('x-internal-event-secret') secret: string | undefined,
+    @Body() event: MdmCloudEvent<HrpEmployeeData>,
+  ) {
+    this.verifySecret(secret)
+    return this.mdmSync.consumeHrpEmployeeSynced(event)
   }
 
   private verifySecret(provided: string | undefined): void {
