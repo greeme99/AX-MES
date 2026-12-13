@@ -71,6 +71,7 @@ enum InspectionType {
 model Item {
   id            String    @id @default(cuid())
   itemCode      String    @unique          // 품목코드 (ERP 코드와 매핑)
+  mdmItemId     String?   @unique          // MDM 품목 UUID (ADR-025 이중 키)
   name          String                     // 품목명
   nameEn        String?                    // 영문명
   itemType      ItemType                   // 품목 유형

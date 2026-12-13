@@ -82,6 +82,7 @@ export class MdmSyncConsumer {
         where: { itemCode: p.itemCode },
         create: {
           itemCode: p.itemCode,
+          mdmItemId: p.id ?? null,
           name: p.itemName,
           nameEn: p.itemNameEn ?? null,
           itemType,
@@ -92,6 +93,7 @@ export class MdmSyncConsumer {
           isActive: (p.status ?? 'ACTIVE') === 'ACTIVE',
         },
         update: {
+          mdmItemId: p.id ?? undefined,
           name: p.itemName,
           nameEn: p.itemNameEn ?? undefined,
           itemType,
