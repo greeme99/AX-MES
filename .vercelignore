@@ -1,7 +1,7 @@
 # Vercel 배포 시 제외할 디렉토리/파일
 # NestJS 백엔드 (별도 서버로 운영)
-api/
-api-ai/
+/api/
+/api-ai/
 
 # 로컬 전용 파일
 agents/

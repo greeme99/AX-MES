@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
-import { getCategoryData, MENU_DATA } from '@/data/menu-data'
+import { getCategoryData } from '@/data/menu-data'
 import { getKpiByCategory } from '@/data/kpi-sample-data'
 import CategoryPageClient from './_client'
 
@@ -8,18 +8,16 @@ interface PageProps {
   params: Promise<{ category: string }>
 }
 
-// ── 정적 사전 렌더링: 빌드 시 모든 카테고리 페이지 생성 ──────
-export async function generateStaticParams() {
-  return MENU_DATA.map(item => ({
-    category: encodeURIComponent(item.category),
-  }))
-}
-
 export default async function CategoryPage({ params }: PageProps) {
-  const { category: encodedCategory } = await params
-  const category = decodeURIComponent(encodedCategory)
-  const categoryData = getCategoryData(category)
+  const { category: pathCategory } = await params
+  let categoryData = getCategoryData(pathCategory)
+  if (!categoryData) {
+    try { categoryData = getCategoryData(decodeURIComponent(pathCategory)) }
+    catch { notFound() }
+  }
   if (!categoryData) notFound()
+  const { category } = categoryData
+  const encodedCategory = encodeURIComponent(category)
 
   const kpis = getKpiByCategory(category)
 
