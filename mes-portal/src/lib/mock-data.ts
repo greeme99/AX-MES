@@ -7,7 +7,7 @@ import type {
   WorkOrder, Operation, Machine, Item, Inspection,
   WorkCenter, Ncr, Alarm, AlarmListResponse, Operator,
   MaintenanceRequest, Shipment, ShipmentSummary, LogisticsMove,
-  Bom, Routing, InventoryStock, WipRow, InventorySummary,
+  Bom, BomLine, Routing, InventoryStock, WipRow, InventorySummary,
   ProductionOrder, PoSummary, TactTimeRow, ProductionAnalysisRow,
   PaginatedResponse, MoveSummary,
 } from './api-client'
@@ -166,9 +166,23 @@ export const MOCK_NCRS: Ncr[] = [
 ]
 
 // ── Bom / Routing (Simplified) ────────────────────────────────
+const mockItemsById = new Map(MOCK_ITEMS.map(item => [item.id, item]))
+
+function makeMockBom(bomId: string, parentItemId: string, components: [string, number][]): Bom {
+  const parentItem = mockItemsById.get(parentItemId)!
+  const lines: BomLine[] = components.map(([componentItemId, quantity], i) => ({
+    id: bomId + '-line-' + (i + 1), bomId, sequence: i + 1, componentItemId,
+    componentItem: mockItemsById.get(componentItemId)!, quantity, scrapRate: 0,
+  }))
+  return {
+    id: bomId, parentItemId, parentItem, version: '1', effectiveFrom: d(-365),
+    isActive: true, createdAt: now, updatedAt: now, lines, _count: { lines: lines.length },
+  }
+}
+
 export const MOCK_BOMS: Bom[] = [
-  { id:'bom-1', parentItemId:'item-1', parentItem:{itemCode:'PA-1000',name:'전자제어모듈 A',itemType:'PRODUCT',unit:'EA'}, version:'v1', effectiveFrom:d(-365), isActive:true, createdAt:now, updatedAt:now, _count:{lines:8} },
-  { id:'bom-2', parentItemId:'item-2', parentItem:{itemCode:'PA-2000',name:'센서 모듈 B',   itemType:'PRODUCT',unit:'EA'}, version:'v1', effectiveFrom:d(-180), isActive:true, createdAt:now, updatedAt:now, _count:{lines:5} },
+  makeMockBom('bom-1', 'item-1', [['item-4', 1], ['item-5', 1], ['item-7', 4]]),
+  makeMockBom('bom-2', 'item-2', [['item-4', 1], ['item-7', 2]]),
 ]
 
 export const MOCK_ROUTINGS: Routing[] = [

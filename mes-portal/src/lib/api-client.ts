@@ -3,6 +3,10 @@
 // 모든 API 호출은 이 모듈을 통해 일원화한다.
 // ─────────────────────────────────────────────────────────────
 
+import { MOCK_ITEMS, MOCK_BOMS } from './mock-data'
+
+export const DESIGN_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
+
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 const API_PREFIX = `${BASE_URL}/api`
 
@@ -304,6 +308,20 @@ export interface CreateItemDto {
   description?: string
 }
 
+function designPage<T>(data: T[], page = 1, limit = 20): PaginatedResponse<T> {
+  return { data: data.slice((page - 1) * limit, page * limit), total: data.length, page, limit }
+}
+
+function demoLookup<T>(entry: T | undefined, label: string): Promise<T> {
+  return entry === undefined
+    ? Promise.reject(new ApiError(404, label + '을(를) 찾을 수 없습니다.'))
+    : Promise.resolve(entry)
+}
+
+function demoReadOnly<T>(): Promise<T> {
+  return Promise.reject(new ApiError(403, '데모 데이터는 조회만 가능합니다.'))
+}
+
 export const itemApi = {
   list(params?: {
     itemType?: ItemType
@@ -312,22 +330,35 @@ export const itemApi = {
     page?: number
     limit?: number
   }) {
+    if (DESIGN_DEMO_MODE) {
+      const q = params?.search?.trim().toLowerCase()
+      const rows = MOCK_ITEMS.filter(item =>
+        (!params?.itemType || item.itemType === params.itemType) &&
+        (params?.isActive === undefined || item.isActive === params.isActive) &&
+        (!q || [item.itemCode, item.name, item.nameEn].some(value => value?.toLowerCase().includes(q)))
+      )
+      return Promise.resolve(designPage(rows, params?.page, params?.limit))
+    }
     return api.get<PaginatedResponse<Item>>('/items', params)
   },
 
   get(id: string) {
+    if (DESIGN_DEMO_MODE) return demoLookup(MOCK_ITEMS.find(item => item.id === id), '품목')
     return api.get<Item>(`/items/${id}`)
   },
 
   create(dto: CreateItemDto) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<Item>()
     return api.post<Item>('/items', dto)
   },
 
   update(id: string, dto: Partial<CreateItemDto>) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<Item>()
     return api.patch<Item>(`/items/${id}`, dto)
   },
 
   remove(id: string) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<void>()
     return api.delete<void>(`/items/${id}`)
   },
 }
@@ -1164,24 +1195,47 @@ export interface BomSummary {
 
 export const bomApi = {
   summary() {
+    if (DESIGN_DEMO_MODE) {
+      const active = MOCK_BOMS.filter(bom => bom.isActive).length
+      return Promise.resolve({
+        total: MOCK_BOMS.length, active, inactive: MOCK_BOMS.length - active,
+        totalLines: MOCK_BOMS.reduce((total, bom) => total + (bom.lines?.length ?? 0), 0),
+      })
+    }
     return api.get<BomSummary>('/boms/summary')
   },
   list(params?: { q?: string; itemType?: string; activeOnly?: boolean; page?: number; limit?: number }) {
-    return api.get<PaginatedResponse<Bom>>('/boms', params as any)
+    if (DESIGN_DEMO_MODE) {
+      const q = params?.q?.trim().toLowerCase()
+      const type = params?.itemType === 'SEMI_PRODUCT' ? 'SEMI'
+        : params?.itemType === 'RAW_MATERIAL' ? 'MATERIAL' : params?.itemType
+      const rows = MOCK_BOMS.filter(bom =>
+        (!type || bom.parentItem.itemType === type) &&
+        (!params?.activeOnly || bom.isActive) &&
+        (!q || [bom.parentItem.itemCode, bom.parentItem.name].some(value => value.toLowerCase().includes(q)))
+      )
+      return Promise.resolve(designPage(rows, params?.page, params?.limit))
+    }
+    return api.get<PaginatedResponse<Bom>>('/boms', params)
   },
   get(id: string) {
+    if (DESIGN_DEMO_MODE) return demoLookup(MOCK_BOMS.find(bom => bom.id === id), 'BOM')
     return api.get<Bom>(`/boms/${id}`)
   },
   getByItem(itemId: string) {
+    if (DESIGN_DEMO_MODE) return demoLookup(MOCK_BOMS.find(bom => bom.parentItemId === itemId && bom.isActive), 'BOM')
     return api.get<Bom>(`/boms/by-item/${itemId}`)
   },
   create(dto: { parentItemId: string; version?: string; note?: string; lines?: BomLine[] }) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<Bom>()
     return api.post<Bom>('/boms', dto)
   },
   updateLines(id: string, lines: Partial<BomLine>[]) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<Bom>()
     return api.patch<Bom>(`/boms/${id}/lines`, { lines })
   },
   deactivate(id: string) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<Bom>()
     return api.patch<Bom>(`/boms/${id}/deactivate`)
   },
 }

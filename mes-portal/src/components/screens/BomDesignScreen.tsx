@@ -5,7 +5,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { bomApi, Bom, BomSummary } from '@/lib/api-client'
+import { bomApi, DESIGN_DEMO_MODE, type Bom, type BomSummary } from '@/lib/api-client'
 import {
   Layers, RefreshCw, Search, ChevronRight,
   CheckCircle2, Plus, Package, XCircle,
@@ -13,7 +13,9 @@ import {
 
 const ITEM_TYPE_LABEL: Record<string, string> = {
   PRODUCT:      '완제품',
+  SEMI: '반제품',
   SEMI_PRODUCT: '반제품',
+  MATERIAL: '원자재',
   RAW_MATERIAL: '원자재',
   COMPONENT:    '부품',
   CONSUMABLE:   '소모품',
@@ -21,7 +23,9 @@ const ITEM_TYPE_LABEL: Record<string, string> = {
 
 const ITEM_TYPE_COLOR: Record<string, string> = {
   PRODUCT:      'text-blue-700  bg-blue-50  border-blue-200',
+  SEMI:         'text-purple-700 bg-purple-50 border-purple-200',
   SEMI_PRODUCT: 'text-purple-700 bg-purple-50 border-purple-200',
+  MATERIAL:     'text-amber-700  bg-amber-50  border-amber-200',
   RAW_MATERIAL: 'text-amber-700  bg-amber-50  border-amber-200',
   COMPONENT:    'text-teal-700   bg-teal-50   border-teal-200',
   CONSUMABLE:   'text-gray-600   bg-gray-50   border-gray-200',
@@ -52,8 +56,8 @@ export default function BomDesignScreen() {
       ])
       setSummary(sum)
       setBoms(list.data ?? [])
-    } catch (e: any) {
-      setError(e.message)
+    } catch {
+      setError('BOM 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
     } finally {
       setLoading(false)
     }
@@ -67,8 +71,8 @@ export default function BomDesignScreen() {
     try {
       const detail = await bomApi.get(bom.id)
       setSelected(detail)
-    } catch (e: any) {
-      setError(e.message)
+    } catch {
+      setError('BOM 상세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
     } finally {
       setDetailLoading(false)
     }
@@ -87,6 +91,7 @@ export default function BomDesignScreen() {
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-blue-600" />
             <h1 className="text-[15px] font-bold text-gray-900">BOM 설계</h1>
+            {DESIGN_DEMO_MODE && <span className="text-[11px] text-blue-700">데모 데이터 · 조회 전용</span>}
             <span className="text-[11px] text-gray-400 hidden md:block">자재 구성 기준정보</span>
           </div>
           <button onClick={loadList} className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded text-gray-600">
@@ -133,7 +138,7 @@ export default function BomDesignScreen() {
           className="text-[12px] border border-gray-200 rounded px-2 py-1.5 bg-white text-gray-700"
         >
           <option value="ALL">전체 유형</option>
-          {Object.entries(ITEM_TYPE_LABEL).map(([k, v]) => (
+          {Object.entries(ITEM_TYPE_LABEL).filter(([key]) => key !== 'SEMI' && key !== 'MATERIAL').map(([k, v]) => (
             <option key={k} value={k}>{v}</option>
           ))}
         </select>

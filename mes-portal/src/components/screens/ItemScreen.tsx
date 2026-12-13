@@ -8,7 +8,7 @@ import { useItems } from '@/hooks/useItems'
 import DataTable, { type ColumnDef } from '@/components/ui/DataTable'
 import Modal, { Btn } from '@/components/ui/Modal'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
-import { type Item, type ItemType, type CreateItemDto } from '@/lib/api-client'
+import { DESIGN_DEMO_MODE, type Item, type ItemType, type CreateItemDto } from '@/lib/api-client'
 import { RefreshCw, Plus, Pencil, Trash2, Search, AlertCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -270,7 +270,7 @@ export default function ItemScreen() {
     },
     {
       key: 'actions', header: '', width: 'w-16',
-      render: item => (
+      render: item => DESIGN_DEMO_MODE ? null : (
         <div className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button
             onClick={() => setEditTarget(item)}
@@ -295,6 +295,8 @@ export default function ItemScreen() {
       {/* 툴바 */}
       <div className="flex items-center gap-2 px-4 py-2.5 border-b border-gray-200 bg-white shrink-0 flex-wrap">
         <h2 className="text-[13px] font-bold text-gray-800">품목 마스터</h2>
+
+        {DESIGN_DEMO_MODE && <span className="text-[11px] text-blue-700">데모 데이터 · 조회 전용</span>}
 
         {/* 유형 필터 탭 */}
         <div className="flex bg-gray-100 rounded p-0.5 gap-0.5">
@@ -337,7 +339,7 @@ export default function ItemScreen() {
         <button onClick={refresh} className="p-1.5 rounded hover:bg-gray-100 text-gray-500">
           <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
         </button>
-        <Btn size="xs" onClick={() => setCreateOpen(true)}>
+        <Btn size="xs" onClick={() => setCreateOpen(true)} disabled={DESIGN_DEMO_MODE}>
           <Plus className="w-3 h-3" /> 품목 등록
         </Btn>
       </div>
