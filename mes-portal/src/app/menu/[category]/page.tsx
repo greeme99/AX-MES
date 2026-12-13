@@ -5,7 +5,7 @@ import { getKpiByCategory } from '@/data/kpi-sample-data'
 import CategoryPageClient from './_client'
 
 interface PageProps {
-  params: { category: string }
+  params: Promise<{ category: string }>
 }
 
 // ── 정적 사전 렌더링: 빌드 시 모든 카테고리 페이지 생성 ──────
@@ -15,8 +15,9 @@ export async function generateStaticParams() {
   }))
 }
 
-export default function CategoryPage({ params }: PageProps) {
-  const category = decodeURIComponent(params.category)
+export default async function CategoryPage({ params }: PageProps) {
+  const { category: encodedCategory } = await params
+  const category = decodeURIComponent(encodedCategory)
   const categoryData = getCategoryData(category)
   if (!categoryData) notFound()
 
@@ -29,7 +30,7 @@ export default function CategoryPage({ params }: PageProps) {
       </div>
     }>
       <CategoryPageClient
-        encodedCategory={params.category}
+        encodedCategory={encodedCategory}
         category={category}
         categoryData={categoryData}
         kpis={kpis}
