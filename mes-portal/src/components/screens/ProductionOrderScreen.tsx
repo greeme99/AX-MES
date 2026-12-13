@@ -7,8 +7,8 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import {
-  productionOrderApi, integrationApi,
-  ProductionOrder, ProductionOrderStatus, PoSummary, ErpSyncResult,
+  productionOrderApi, integrationApi, DESIGN_DEMO_MODE,
+  type ProductionOrder, type ProductionOrderStatus, type PoSummary, type ErpSyncResult,
 } from '@/lib/api-client'
 import {
   ClipboardList, RefreshCw, AlertTriangle, Search, Zap, ChevronRight, Factory,
@@ -54,8 +54,8 @@ export default function ProductionOrderScreen() {
       ])
       setSummary(sum)
       setOrders(list.data ?? [])
-    } catch (e: any) {
-      setError(e.message)
+    } catch {
+      setError('수주 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
     } finally {
       setLoading(false)
     }
@@ -118,7 +118,7 @@ export default function ProductionOrderScreen() {
     }
   }
 
-  const q = search.toLowerCase()
+  const q = search.trim().toLowerCase()
   const filtered = orders.filter(o => {
     if (statusFilter !== 'ALL' && o.status !== statusFilter) return false
     if (q && !o.erpOrderNo.toLowerCase().includes(q) && !o.itemCode.toLowerCase().includes(q) &&
@@ -139,9 +139,10 @@ export default function ProductionOrderScreen() {
             <ClipboardList className="w-4 h-4 text-indigo-600" />
             <h1 className="text-[15px] font-bold text-gray-900">생산오더 관리 (ERP 수주)</h1>
             <span className="text-[11px] text-gray-400 hidden md:block">오더 ↔ 작업지시 연결</span>
+            {DESIGN_DEMO_MODE && <span className="text-[11px] text-indigo-700">데모 데이터 · 조회 전용</span>}
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={simulateSync} disabled={syncing}
+            <button onClick={simulateSync} disabled={DESIGN_DEMO_MODE || syncing}
               className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 rounded text-white disabled:opacity-50">
               <Zap className="w-3 h-3" /> {syncing ? '동기화 중…' : 'ERP 동기화 시뮬레이션'}
             </button>
@@ -205,7 +206,7 @@ export default function ProductionOrderScreen() {
             <div className="text-center text-[13px] text-gray-400 py-12">불러오는 중…</div>
           ) : filtered.length === 0 ? (
             <div className="text-center text-[13px] text-gray-400 py-12">
-              생산오더가 없습니다. ERP 동기화 시뮬레이션으로 생성해 보세요.
+              {q || statusFilter !== 'ALL' ? '조건에 맞는 생산오더가 없습니다.' : '조회 가능한 생산오더가 없습니다.'}
             </div>
           ) : (
             <table className="w-full text-[12px]">
@@ -295,14 +296,14 @@ export default function ProductionOrderScreen() {
             {/* 액션 */}
             <div className="mt-4 space-y-2">
               {!['COMPLETED', 'CANCELLED'].includes(selected.status) && (
-                <button onClick={() => createWo(selected)} disabled={acting}
+                <button onClick={() => createWo(selected)} disabled={DESIGN_DEMO_MODE || acting}
                   className="w-full flex items-center justify-center gap-1 text-[12px] px-3 py-2 bg-indigo-600 hover:bg-indigo-700 rounded text-white disabled:opacity-50">
                   <ChevronRight className="w-3.5 h-3.5" /> 잔량으로 작업지시 생성
                 </button>
               )}
               <div className="flex gap-2">
                 {NEXT_STATUS[selected.status].map(s => (
-                  <button key={s} onClick={() => changeStatus(selected, s)} disabled={acting}
+                  <button key={s} onClick={() => changeStatus(selected, s)} disabled={DESIGN_DEMO_MODE || acting}
                     className={`flex-1 text-[12px] px-2 py-1.5 rounded border disabled:opacity-50 ${
                       s === 'CANCELLED'
                         ? 'border-red-200 text-red-600 hover:bg-red-50'

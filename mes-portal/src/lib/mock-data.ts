@@ -142,16 +142,27 @@ export const MOCK_INVENTORY_SUMMARY: InventorySummary = {
 }
 
 // ── Production Orders ─────────────────────────────────────────
+function linkedWorkOrders(...ids: string[]): ProductionOrder['workOrders'] {
+  return MOCK_WORK_ORDERS.filter(wo => ids.includes(wo.id)).map(
+    ({ id, woNumber, status, plannedQty, completedQty }) => ({ id, woNumber, status, plannedQty, completedQty })
+  )
+}
+
 export const MOCK_PRODUCTION_ORDERS: ProductionOrder[] = [
-  { id:'po-1', erpOrderNo:'ERP-2026-001', itemId:'item-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', unit:'EA', planQty:500, completedQty:320, progressRate:64, dueDate:d(2),  isOverdue:false, priorityCode:'HIGH',   status:'IN_PROGRESS', syncedAt:now, workOrders:[] },
-  { id:'po-2', erpOrderNo:'ERP-2026-002', itemId:'item-2', itemCode:'PA-2000', itemName:'센서 모듈 B',   unit:'EA', planQty:200, completedQty:0,   progressRate:0,  dueDate:d(5),  isOverdue:false, priorityCode:'NORMAL', status:'PLANNED',     syncedAt:now, workOrders:[] },
-  { id:'po-3', erpOrderNo:'ERP-2026-003', itemId:'item-3', itemCode:'PA-3000', itemName:'배터리팩 C',    unit:'EA', planQty:300, completedQty:298, progressRate:99, dueDate:d(-2), isOverdue:true,  priorityCode:'URGENT', status:'COMPLETED',   syncedAt:now, workOrders:[] },
+  { id:'po-1', erpOrderNo:'ERP-2026-001', itemId:'item-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', unit:'EA', planQty:500, completedQty:320, progressRate:64, dueDate:d(-1), isOverdue:true, priorityCode:'HIGH', status:'IN_PROGRESS', syncedAt:now, customer:'데모 고객 A', workOrders:linkedWorkOrders('wo-001') },
+  { id:'po-2', erpOrderNo:'ERP-2026-002', itemId:'item-2', itemCode:'PA-2000', itemName:'센서 모듈 B', unit:'EA', planQty:200, completedQty:0, progressRate:0, dueDate:d(5), isOverdue:false, priorityCode:'NORMAL', status:'PLANNED', syncedAt:now, customer:'데모 고객 B', workOrders:linkedWorkOrders('wo-002') },
+  { id:'po-3', erpOrderNo:'ERP-2026-003', itemId:'item-3', itemCode:'PA-3000', itemName:'배터리팩 C', unit:'EA', planQty:300, completedQty:298, progressRate:99, dueDate:d(-2), isOverdue:false, priorityCode:'URGENT', status:'COMPLETED', syncedAt:now, customer:'데모 고객 C', workOrders:linkedWorkOrders('wo-003') },
 ]
 
+const demoOrdersByStatus = new Map<ProductionOrder['status'], number>()
+for (const order of MOCK_PRODUCTION_ORDERS) {
+  demoOrdersByStatus.set(order.status, (demoOrdersByStatus.get(order.status) ?? 0) + 1)
+}
+
 export const MOCK_PO_SUMMARY: PoSummary = {
-  total:12, overdue:2, byStatus:[
-    {status:'PLANNED' as any,count:4},{status:'RELEASED' as any,count:2},{status:'IN_PROGRESS' as any,count:3},{status:'COMPLETED' as any,count:3}
-  ],
+  total: MOCK_PRODUCTION_ORDERS.length,
+  overdue: MOCK_PRODUCTION_ORDERS.filter(order => order.isOverdue).length,
+  byStatus: Array.from(demoOrdersByStatus, ([status, count]) => ({ status, count })),
 }
 
 // ── KPI Analysis ──────────────────────────────────────────────

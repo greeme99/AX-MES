@@ -3,7 +3,7 @@
 // 모든 API 호출은 이 모듈을 통해 일원화한다.
 // ─────────────────────────────────────────────────────────────
 
-import { MOCK_ITEMS, MOCK_BOMS, MOCK_ROUTINGS, MOCK_WORK_ORDERS, MOCK_WORK_ORDER_OPERATIONS, MOCK_LOGISTICS, MOCK_MOVE_SUMMARY } from './mock-data'
+import { MOCK_ITEMS, MOCK_BOMS, MOCK_ROUTINGS, MOCK_WORK_ORDERS, MOCK_WORK_ORDER_OPERATIONS, MOCK_LOGISTICS, MOCK_MOVE_SUMMARY, MOCK_PRODUCTION_ORDERS, MOCK_PO_SUMMARY } from './mock-data'
 
 export const DESIGN_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
 
@@ -1491,18 +1491,32 @@ export interface ErpSyncResult {
 
 export const productionOrderApi = {
   list(params?: { status?: string; q?: string; dueFrom?: string; dueTo?: string; page?: number; limit?: number }) {
-    return api.get<PaginatedResponse<ProductionOrder>>('/production-orders', params as any)
+    if (DESIGN_DEMO_MODE) {
+      const q = params?.q?.trim().toLowerCase()
+      const rows = MOCK_PRODUCTION_ORDERS.filter(order =>
+        (!params?.status || order.status === params.status) &&
+        (!q || [order.erpOrderNo, order.itemCode, order.itemName, order.customer]
+          .some(value => value?.toLowerCase().includes(q))) &&
+        demoDateMatches(order.dueDate, params?.dueFrom, params?.dueTo)
+      )
+      return Promise.resolve(designPage(rows, params?.page, params?.limit))
+    }
+    return api.get<PaginatedResponse<ProductionOrder>>('/production-orders', params)
   },
   get(id: string) {
+    if (DESIGN_DEMO_MODE) return demoLookup(MOCK_PRODUCTION_ORDERS.find(order => order.id === id), '수주')
     return api.get<ProductionOrder>(`/production-orders/${id}`)
   },
   summary() {
+    if (DESIGN_DEMO_MODE) return Promise.resolve(MOCK_PO_SUMMARY)
     return api.get<PoSummary>('/production-orders/summary')
   },
   changeStatus(id: string, status: ProductionOrderStatus, reason?: string) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<ProductionOrder>()
     return api.patch<ProductionOrder>(`/production-orders/${id}/status`, { status, reason })
   },
   createWorkOrder(id: string, dto?: { qty?: number; plannedStart?: string; plannedEnd?: string; priority?: number }) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<ProductionOrder>()
     return api.post<ProductionOrder>(`/production-orders/${id}/work-orders`, dto ?? {})
   },
 }
@@ -1515,6 +1529,7 @@ export const integrationApi = {
       priorityCode?: string; lineCode?: string; customer?: string
     }[]
   }) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<ErpSyncResult>()
     return api.post<ErpSyncResult>('/integration/erp/orders/sync', dto)
   },
 }
