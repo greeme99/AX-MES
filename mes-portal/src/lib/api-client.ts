@@ -3,7 +3,7 @@
 // 모든 API 호출은 이 모듈을 통해 일원화한다.
 // ─────────────────────────────────────────────────────────────
 
-import { MOCK_ITEMS, MOCK_BOMS } from './mock-data'
+import { MOCK_ITEMS, MOCK_BOMS, MOCK_ROUTINGS } from './mock-data'
 
 export const DESIGN_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
 
@@ -1279,24 +1279,50 @@ export interface RoutingSummary {
 
 export const routingApi = {
   summary() {
+    if (DESIGN_DEMO_MODE) {
+      const total = MOCK_ROUTINGS.length
+      const active = MOCK_ROUTINGS.filter(routing => routing.isActive).length
+      const steps = MOCK_ROUTINGS.flatMap(routing => routing.steps ?? [])
+      return Promise.resolve({
+        total, active, inactive: total - active, totalSteps: steps.length,
+        avgSteps: total ? Math.round(steps.length / total * 10) / 10 : 0,
+        inspectionSteps: steps.filter(step => step.isInspection).length,
+      })
+    }
     return api.get<RoutingSummary>('/routings/summary')
   },
   list(params?: { q?: string; itemType?: string; activeOnly?: boolean; page?: number; limit?: number }) {
-    return api.get<PaginatedResponse<Routing>>('/routings', params as any)
+    if (DESIGN_DEMO_MODE) {
+      const q = params?.q?.trim().toLowerCase()
+      const type = params?.itemType === 'SEMI_PRODUCT' ? 'SEMI'
+        : params?.itemType === 'RAW_MATERIAL' ? 'MATERIAL' : params?.itemType
+      const rows = MOCK_ROUTINGS.filter(routing =>
+        (!type || routing.item.itemType === type) &&
+        (!params?.activeOnly || routing.isActive) &&
+        (!q || [routing.item.itemCode, routing.item.name].some(value => value.toLowerCase().includes(q)))
+      )
+      return Promise.resolve(designPage(rows, params?.page, params?.limit))
+    }
+    return api.get<PaginatedResponse<Routing>>('/routings', params)
   },
   get(id: string) {
+    if (DESIGN_DEMO_MODE) return demoLookup(MOCK_ROUTINGS.find(routing => routing.id === id), '공정 경로')
     return api.get<Routing>(`/routings/${id}`)
   },
   getByItem(itemId: string) {
+    if (DESIGN_DEMO_MODE) return demoLookup(MOCK_ROUTINGS.find(routing => routing.itemId === itemId && routing.isActive), '공정 경로')
     return api.get<Routing>(`/routings/by-item/${itemId}`)
   },
   create(dto: { itemId: string; version?: string; note?: string; steps?: Partial<RoutingStep>[] }) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<Routing>()
     return api.post<Routing>('/routings', dto)
   },
   updateSteps(id: string, steps: Partial<RoutingStep>[]) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<Routing>()
     return api.patch<Routing>(`/routings/${id}/steps`, { steps })
   },
   deactivate(id: string) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<Routing>()
     return api.patch<Routing>(`/routings/${id}/deactivate`)
   },
 }

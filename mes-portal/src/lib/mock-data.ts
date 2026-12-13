@@ -7,7 +7,7 @@ import type {
   WorkOrder, Operation, Machine, Item, Inspection,
   WorkCenter, Ncr, Alarm, AlarmListResponse, Operator,
   MaintenanceRequest, Shipment, ShipmentSummary, LogisticsMove,
-  Bom, BomLine, Routing, InventoryStock, WipRow, InventorySummary,
+  Bom, BomLine, Routing, RoutingStep, InventoryStock, WipRow, InventorySummary,
   ProductionOrder, PoSummary, TactTimeRow, ProductionAnalysisRow,
   PaginatedResponse, MoveSummary,
 } from './api-client'
@@ -185,7 +185,34 @@ export const MOCK_BOMS: Bom[] = [
   makeMockBom('bom-2', 'item-2', [['item-4', 1], ['item-7', 2]]),
 ]
 
+type MockOperation = [code: string, name: string, centerId: string, time: number, setup: number, inspection: boolean, standard: string]
+
+const mockWorkCentersById = new Map(MOCK_WORK_CENTERS.map(center => [center.id, center]))
+
+function makeMockRouting(routingId: string, itemId: string, operations: MockOperation[]): Routing {
+  const item = mockItemsById.get(itemId)!
+  const steps: RoutingStep[] = operations.map(([operationCode, operationName, workCenterId, standardTimeMin, setupTimeMin, isInspection, note], i) => {
+    const { code, name } = mockWorkCentersById.get(workCenterId)!
+    return {
+      id: routingId + '-step-' + (i + 1), routingId, sequence: i + 1,
+      operationCode, operationName, workCenterId, workCenter: { code, name },
+      standardTimeMin, setupTimeMin, isInspection, note,
+    }
+  })
+  return { id: routingId, itemId, item, version: '1', isActive: true, createdAt: now,
+    updatedAt: now, steps, _count: { steps: steps.length } }
+}
+
 export const MOCK_ROUTINGS: Routing[] = [
-  { id:'rt-1', itemId:'item-1', item:{itemCode:'PA-1000',name:'전자제어모듈 A',itemType:'PRODUCT',unit:'EA'}, version:'v1', isActive:true, createdAt:now, updatedAt:now, _count:{steps:4} },
-  { id:'rt-2', itemId:'item-2', item:{itemCode:'PA-2000',name:'센서 모듈 B',   itemType:'PRODUCT',unit:'EA'}, version:'v1', isActive:true, createdAt:now, updatedAt:now, _count:{steps:3} },
+  makeMockRouting('rt-1', 'item-1', [
+    ['OP-110', '부품 실장', 'wc-1', 3.0, 10, false, '작업표의 부품 번호와 장착 방향을 확인한다.'],
+    ['OP-120', '리플로우', 'wc-3', 4.0, 8, false, '작업 전 지정된 설비 프로파일을 확인한다.'],
+    ['OP-130', 'AOI 검사', 'wc-2', 2.0, 5, true, '누락·오정렬 판정 결과를 기록한다.'],
+    ['OP-140', '기능 검사', 'wc-5', 3.5, 5, true, '검사 결과와 품목 이력을 대조한다.'],
+  ]),
+  makeMockRouting('rt-2', 'item-2', [
+    ['OP-210', '센서 실장', 'wc-1', 2.5, 8, false, '센서 모델과 위치를 작업표와 대조한다.'],
+    ['OP-220', '하우징 조립', 'wc-4', 3.0, 6, false, '체결 상태와 외관을 확인한다.'],
+    ['OP-230', '출하 검사', 'wc-5', 2.0, 4, true, '검사 기록과 품목 라벨을 확인한다.'],
+  ]),
 ]

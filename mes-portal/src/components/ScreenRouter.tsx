@@ -117,7 +117,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'design-001': ItemScreen,           // 제품 기준정보 (품목 마스터 재활용)
   'design-002': BomDesignScreen,      // BOM 설계
   'design-003': ProcessStandardScreen,// 공정 기준정보 (Routing)
-  'design-004': ProcessStandardScreen,// 작업표준 관리 (Routing 뷰 재활용)
+  'design-004': () => <ProcessStandardScreen workStandard />,// 작업표준 관리 (Routing 뷰 재활용)
 
   // ── 수요계획 > 수요예측 ──────────────────────────────────────
   'scm-fc-001': DemandForecastScreen,  // 수요예측 분석 (주차 버킷 차트)

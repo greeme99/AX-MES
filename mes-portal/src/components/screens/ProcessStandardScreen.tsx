@@ -5,7 +5,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { routingApi, Routing, RoutingSummary } from '@/lib/api-client'
+import { routingApi, DESIGN_DEMO_MODE, type Routing, type RoutingSummary } from '@/lib/api-client'
 import {
   GitBranch, RefreshCw, Search, ChevronRight,
   CheckCircle2, Clock, ClipboardCheck, Activity, XCircle,
@@ -27,7 +27,7 @@ const ITEM_TYPE_COLOR: Record<string, string> = {
   CONSUMABLE:   'text-gray-600   bg-gray-50   border-gray-200',
 }
 
-export default function ProcessStandardScreen() {
+export default function ProcessStandardScreen({ workStandard = false }: { workStandard?: boolean } = {}) {
   const [summary, setSummary]         = useState<RoutingSummary | null>(null)
   const [routings, setRoutings]       = useState<Routing[]>([])
   const [selected, setSelected]       = useState<Routing | null>(null)
@@ -52,8 +52,8 @@ export default function ProcessStandardScreen() {
       ])
       setSummary(sum)
       setRoutings(list.data ?? [])
-    } catch (e: any) {
-      setError(e.message)
+    } catch {
+      setError('공정 경로 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
     } finally {
       setLoading(false)
     }
@@ -67,8 +67,8 @@ export default function ProcessStandardScreen() {
     try {
       const detail = await routingApi.get(r.id)
       setSelected(detail)
-    } catch (e: any) {
-      setError(e.message)
+    } catch {
+      setError('공정 상세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
     } finally {
       setDetailLoading(false)
     }
@@ -86,7 +86,8 @@ export default function ProcessStandardScreen() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <GitBranch className="w-4 h-4 text-emerald-600" />
-            <h1 className="text-[15px] font-bold text-gray-900">공정 기준정보</h1>
+            <h1 className="text-[15px] font-bold text-gray-900">{workStandard ? '작업표준 관리' : '공정 기준정보'}</h1>
+            {DESIGN_DEMO_MODE && <span className="text-[11px] text-emerald-700">데모 데이터 · 조회 전용</span>}
             <span className="text-[11px] text-gray-400 hidden md:block">Routing · 작업표준</span>
           </div>
           <button onClick={loadList} className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded text-gray-600">
@@ -284,7 +285,7 @@ export default function ProcessStandardScreen() {
                       <th className="text-right px-3 py-2 font-medium text-gray-600">표준공수</th>
                       <th className="text-right px-3 py-2 font-medium text-gray-600 hidden md:table-cell">준비시간</th>
                       <th className="text-center px-3 py-2 font-medium text-gray-600">검사</th>
-                      <th className="text-left px-3 py-2 font-medium text-gray-600 hidden md:table-cell">비고</th>
+                      <th className={`text-left px-3 py-2 font-medium text-gray-600 ${workStandard ? '' : 'hidden md:table-cell'}`}>{workStandard ? '작업표준' : '비고'}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -327,7 +328,7 @@ export default function ProcessStandardScreen() {
                               <span className="text-gray-300 text-[10px]">-</span>
                             )}
                           </td>
-                          <td className="px-3 py-2 text-gray-400 text-[11px] hidden md:table-cell">{step.note ?? '-'}</td>
+                          <td className={`px-3 py-2 text-gray-500 text-[11px] ${workStandard ? '' : 'hidden md:table-cell'}`}>{step.note ?? '-'}</td>
                         </tr>
                       )
                     })}
@@ -345,6 +346,7 @@ export default function ProcessStandardScreen() {
                           {totalSetupTime.toFixed(1)}<span className="text-[10px] ml-0.5 text-gray-400">분</span>
                         </td>
                         <td colSpan={2} className="hidden md:table-cell" />
+                        {workStandard && <td className="md:hidden" />}
                       </tr>
                     </tfoot>
                   )}
