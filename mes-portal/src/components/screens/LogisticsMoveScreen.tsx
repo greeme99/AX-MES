@@ -5,7 +5,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { shipmentApi, LogisticsMove, MoveSummary } from '@/lib/api-client'
+import { shipmentApi, DESIGN_DEMO_MODE, type LogisticsMove, type MoveSummary } from '@/lib/api-client'
 import {
   ArrowLeftRight, RefreshCw, CheckCircle2, Zap, AlertTriangle, Search, Filter,
 } from 'lucide-react'
@@ -52,8 +52,8 @@ export default function LogisticsMoveScreen() {
       ])
       setSummary(sumData)
       setRows(listData.data ?? [])
-    } catch (e: any) {
-      setError(e.message)
+    } catch {
+      setError('이동지시 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
     } finally {
       setLoading(false)
     }
@@ -87,6 +87,7 @@ export default function LogisticsMoveScreen() {
           <div className="flex items-center gap-2">
             <ArrowLeftRight className="w-4 h-4 text-indigo-600" />
             <h1 className="text-[15px] font-bold text-gray-900">이동지시 관리</h1>
+            {DESIGN_DEMO_MODE && <span className="text-[11px] text-indigo-700">데모 데이터 · 조회 전용</span>}
             <span className="text-[11px] text-gray-400 hidden md:block">처리현황·입출고</span>
           </div>
           <button onClick={loadAll} className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded text-gray-600">

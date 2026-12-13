@@ -3,7 +3,7 @@
 // 모든 API 호출은 이 모듈을 통해 일원화한다.
 // ─────────────────────────────────────────────────────────────
 
-import { MOCK_ITEMS, MOCK_BOMS, MOCK_ROUTINGS } from './mock-data'
+import { MOCK_ITEMS, MOCK_BOMS, MOCK_ROUTINGS, MOCK_WORK_ORDERS, MOCK_WORK_ORDER_OPERATIONS, MOCK_LOGISTICS, MOCK_MOVE_SUMMARY } from './mock-data'
 
 export const DESIGN_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
 
@@ -171,18 +171,28 @@ export const workOrderApi = {
     page?: number
     limit?: number
   }) {
+    if (DESIGN_DEMO_MODE) {
+      const rows = MOCK_WORK_ORDERS.filter(wo =>
+        (!params?.status || wo.status === params.status) &&
+        demoDateMatches(wo.plannedStart, params?.plannedStartFrom, params?.plannedStartTo)
+      )
+      return Promise.resolve(designPage(rows, params?.page, params?.limit))
+    }
     return api.get<PaginatedResponse<WorkOrder>>('/work-orders', params)
   },
 
   get(id: string) {
+    if (DESIGN_DEMO_MODE) return demoLookup(MOCK_WORK_ORDERS.find(wo => wo.id === id), '작업지시')
     return api.get<WorkOrder>(`/work-orders/${id}`)
   },
 
   create(dto: CreateWorkOrderDto) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<WorkOrder>()
     return api.post<WorkOrder>('/work-orders', dto)
   },
 
   changeStatus(id: string, status: WoStatus, reason?: string) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<WorkOrder>()
     return api.patch<WorkOrder>(`/work-orders/${id}/status`, { status, reason })
   },
 }
@@ -226,10 +236,12 @@ export interface ReportResultDto {
 
 export const operationApi = {
   listByWorkOrder(workOrderId: string) {
+    if (DESIGN_DEMO_MODE) return Promise.resolve(MOCK_WORK_ORDER_OPERATIONS.filter(op => op.workOrderId === workOrderId))
     return api.get<Operation[]>(`/operations/by-work-order/${workOrderId}`)
   },
 
   get(id: string) {
+    if (DESIGN_DEMO_MODE) return demoLookup(MOCK_WORK_ORDER_OPERATIONS.find(op => op.id === id), '공정')
     return api.get<Operation>(`/operations/${id}`)
   },
 
@@ -238,10 +250,12 @@ export const operationApi = {
     operatorId?: string
     reason?:     string
   }) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<Operation>()
     return api.patch<Operation>(`/operations/${id}/status`, { status, ...opts })
   },
 
   reportResult(id: string, dto: ReportResultDto) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<ProductionResult>()
     return api.post<ProductionResult>(`/operations/${id}/results`, dto)
   },
 }
@@ -306,6 +320,11 @@ export interface CreateItemDto {
   revision?:   string
   drawingNo?:  string
   description?: string
+}
+
+function demoDateMatches(date: string, from?: string, to?: string): boolean {
+  const day = date.slice(0, 10)
+  return (!from || day >= from.slice(0, 10)) && (!to || day <= to.slice(0, 10))
 }
 
 function designPage<T>(data: T[], page = 1, limit = 20): PaginatedResponse<T> {
@@ -1145,9 +1164,18 @@ export const shipmentApi = {
     dateFrom?: string; dateTo?: string
     page?: number; limit?: number
   }) {
-    return api.get<PaginatedResponse<LogisticsMove>>('/shipments/moves', params as any)
+    if (DESIGN_DEMO_MODE) {
+      const rows = MOCK_LOGISTICS.filter(move =>
+        (!params?.status || move.status === params.status) &&
+        (!params?.moveType || move.moveType === params.moveType) &&
+        demoDateMatches(move.moveDate, params?.dateFrom, params?.dateTo)
+      )
+      return Promise.resolve(designPage(rows, params?.page, params?.limit))
+    }
+    return api.get<PaginatedResponse<LogisticsMove>>('/shipments/moves', params)
   },
   moveSummary() {
+    if (DESIGN_DEMO_MODE) return Promise.resolve(MOCK_MOVE_SUMMARY)
     return api.get<MoveSummary>('/shipments/moves/summary')
   },
 }

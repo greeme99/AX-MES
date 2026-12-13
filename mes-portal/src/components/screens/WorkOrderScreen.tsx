@@ -3,14 +3,14 @@
 // ─────────────────────────────────────────────────────────────
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useWorkOrders } from '@/hooks/useWorkOrders'
 import { useItems } from '@/hooks/useItems'
 import DataTable, { type ColumnDef } from '@/components/ui/DataTable'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Modal, { Btn } from '@/components/ui/Modal'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
-import { operationApi, workOrderApi, type WorkOrder, type WoStatus, type Operation, type CreateWorkOrderDto } from '@/lib/api-client'
+import { operationApi, workOrderApi, DESIGN_DEMO_MODE, type WorkOrder, type WoStatus, type Operation, type CreateWorkOrderDto } from '@/lib/api-client'
 import { RefreshCw, Plus, ChevronRight, AlertCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -128,7 +128,7 @@ function buildColumns(
     {
       key: 'actions', header: '',  width: 'w-28',
       render: wo => {
-        const nexts = NEXT_STATUSES[wo.status] ?? []
+        const nexts = DESIGN_DEMO_MODE ? [] : NEXT_STATUSES[wo.status] ?? []
         if (nexts.length === 0) return null
         return (
           <div className="flex gap-1" onClick={e => e.stopPropagation()}>
@@ -322,16 +322,17 @@ function WoDetailPanel({
   const [busy,    setBusy]    = useState(false)
   const [err,     setErr]     = useState<string | null>(null)
 
-  // 공정 목록 로드
-  useState(() => {
-    setLoading(true)
+  // 선택한 작업지시의 공정만 표시
+  useEffect(() => {
+    let cancelled = false
     operationApi.listByWorkOrder(wo.id)
-      .then(setOps)
-      .catch(() => setOps([]))
-      .finally(() => setLoading(false))
-  })
+      .then(data => { if (!cancelled) setOps(data) })
+      .catch(() => { if (!cancelled) setOps([]) })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [wo.id])
 
-  const nexts = NEXT_STATUSES[wo.status] ?? []
+  const nexts = DESIGN_DEMO_MODE ? [] : NEXT_STATUSES[wo.status] ?? []
 
   async function doChangeStatus() {
     if (!confirm) return
@@ -383,7 +384,7 @@ function WoDetailPanel({
         {loading ? (
           <div className="text-[12px] text-gray-400 text-center py-4">불러오는 중…</div>
         ) : ops.length === 0 ? (
-          <div className="text-[12px] text-gray-400 text-center py-4">공정 없음 (RELEASED 후 생성)</div>
+          <div className="text-[12px] text-gray-400 text-center py-4">{DESIGN_DEMO_MODE ? '등록된 샘플 공정이 없습니다.' : '공정 없음 (RELEASED 후 생성)'}</div>
         ) : (
           <div className="space-y-1.5">
             {ops.map(op => (
@@ -500,6 +501,7 @@ export default function WorkOrderScreen() {
         {/* 툴바 */}
         <div className="flex items-center gap-3 px-4 py-2.5 border-b border-gray-200 bg-white shrink-0">
           <h2 className="text-[13px] font-bold text-gray-800">작업지시 조회</h2>
+          {DESIGN_DEMO_MODE && <span className="text-[11px] text-blue-700">데모 데이터 · 조회 전용</span>}
           <div className="flex-1" />
 
           {/* 상태 필터 탭 */}
@@ -527,7 +529,7 @@ export default function WorkOrderScreen() {
           >
             <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
           </button>
-          <Btn size="xs" onClick={() => setCreateOpen(true)}>
+          <Btn size="xs" onClick={() => setCreateOpen(true)} disabled={DESIGN_DEMO_MODE}>
             <Plus className="w-3 h-3" /> 작업지시 생성
           </Btn>
         </div>
@@ -561,7 +563,8 @@ export default function WorkOrderScreen() {
       {selectedWo && (
         <div className="w-[360px] shrink-0 border-l border-gray-200 bg-white overflow-hidden flex flex-col">
           <WoDetailPanel
-            wo={selectedWo}
+            key={selectedWo.id}
+              wo={selectedWo}
             onClose={() => setSelectedWo(null)}
             onStatusChanged={refresh}
           />

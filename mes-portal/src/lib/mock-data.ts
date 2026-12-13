@@ -108,12 +108,21 @@ export const MOCK_SHIPMENT_SUMMARY: ShipmentSummary = {
 
 // ── LogisticsMoves ────────────────────────────────────────────
 export const MOCK_LOGISTICS: LogisticsMove[] = [
-  { id:'mv-1', moveId:'MV-001', moveDate:now, sourceLocation:'WH-A01', targetLocation:'LINE-SMT', itemId:'item-6', item:{itemCode:'MT-1001',name:'납 솔더 페이스트',unit:'g'},  qty:5000, uom:'g',  moveType:'ISSUE',    automationFlag:true,  status:'COMPLETED', createdAt:now },
-  { id:'mv-2', moveId:'MV-002', moveDate:now, sourceLocation:'LINE-AOI',targetLocation:'WH-FG',   itemId:'item-1', item:{itemCode:'PA-1000',name:'전자제어모듈 A',unit:'EA'}, qty:50,   uom:'EA', moveType:'TRANSFER', automationFlag:true,  status:'COMPLETED', createdAt:now },
-  { id:'mv-3', moveId:'MV-003', moveDate:now, sourceLocation:'WH-B01', targetLocation:'LINE-ASSEM',itemId:'item-7',item:{itemCode:'MT-2001',name:'SMD 커패시터',unit:'EA'},    qty:10000,uom:'EA', moveType:'ISSUE',    automationFlag:false, status:'IN_PROGRESS',createdAt:now },
+  { id:'mv-1', moveId:'MV-001', moveDate:now, sourceLocation:'WH-A01', targetLocation:'LINE-SMT', itemId:'item-6', item:{itemCode:'MT-1001',name:'납 솔더 페이스트',unit:'g'},  qty:5000, uom:'g',  moveType:'OUTBOUND',    automationFlag:true,  status:'COMPLETED', createdAt:now },
+  { id:'mv-2', moveId:'MV-002', moveDate:now, sourceLocation:'LINE-AOI',targetLocation:'WH-FG',   itemId:'item-1', item:{itemCode:'PA-1000',name:'전자제어모듈 A',unit:'EA'}, qty:50,   uom:'EA', moveType:'INTERNAL', automationFlag:true,  status:'COMPLETED', createdAt:now },
+  { id:'mv-3', moveId:'MV-003', moveDate:now, sourceLocation:'DOCK-IN', targetLocation:'WH-B01',itemId:'item-7',item:{itemCode:'MT-2001',name:'SMD 커패시터',unit:'EA'},    qty:10000,uom:'EA', moveType:'INBOUND',     automationFlag:false, status:'IN_TRANSIT',createdAt:now },
+  { id:'mv-4', moveId:'MV-004', moveDate:now, sourceLocation:'DOCK-IN',targetLocation:'WH-A01',itemId:'item-6',item:{itemCode:'MT-1001',name:'납 솔더 페이스트',unit:'g'},qty:2500,uom:'g',moveType:'INBOUND',automationFlag:false,status:'PENDING',createdAt:now },
 ]
 
-export const MOCK_MOVE_SUMMARY: MoveSummary = { total:45, completed:38, automation:35, completionRate:84.4, autoRate:77.8 }
+const completedMoves = MOCK_LOGISTICS.filter(move => move.status === 'COMPLETED').length
+const automatedMoves = MOCK_LOGISTICS.filter(move => move.automationFlag).length
+const totalMoves = MOCK_LOGISTICS.length
+const moveRate = (count: number) => totalMoves ? Math.round(count / totalMoves * 1000) / 10 : 0
+
+export const MOCK_MOVE_SUMMARY: MoveSummary = {
+  total: totalMoves, completed: completedMoves, automation: automatedMoves,
+  completionRate: moveRate(completedMoves), autoRate: moveRate(automatedMoves),
+}
 
 // ── Inventory ─────────────────────────────────────────────────
 export const MOCK_STOCKS: InventoryStock[] = [
@@ -216,3 +225,20 @@ export const MOCK_ROUTINGS: Routing[] = [
     ['OP-230', '출하 검사', 'wc-5', 2.0, 4, true, '검사 기록과 품목 라벨을 확인한다.'],
   ]),
 ]
+
+export const MOCK_WORK_ORDER_OPERATIONS: Operation[] = MOCK_WORK_ORDERS.flatMap(wo => {
+  if (wo.status === 'PLANNED' || wo.status === 'CANCELLED') return []
+  const routing = MOCK_ROUTINGS.find(route => route.itemId === wo.item.id)
+  return (routing?.steps ?? []).map((step, index): Operation => {
+    const finished = wo.status === 'COMPLETED' || (wo.status === 'IN_PROGRESS' && index === 0)
+    const running = wo.status === 'IN_PROGRESS' && index === 1
+    return {
+      id: wo.id + '-step-' + step.sequence, workOrderId: wo.id, sequence: step.sequence,
+      workOrder: { woNumber: wo.woNumber, status: wo.status },
+      routingStep: { stepName: step.operationName, workCenter: { name: step.workCenter.name } },
+      status: finished ? 'COMPLETED' : running ? 'IN_PROGRESS' : 'WAITING',
+      plannedQty: wo.plannedQty, completedQty: finished ? wo.completedQty : 0,
+      defectQty: finished ? wo.defectQty : 0,
+    }
+  })
+})
