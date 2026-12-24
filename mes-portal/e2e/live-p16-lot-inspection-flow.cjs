@@ -18,7 +18,8 @@ async function check(id,fn){try{await fn();results.push({id,pass:true});console.
  quality=(await good('POST','/auth/login',{username:'p16-quality',password},null)).token;viewer=(await good('POST','/auth/login',{username:'p16-viewer',password},null)).token;
  const suffix=randomUUID().slice(0,8),item=await prisma.item.create({data:{itemCode:'P16-'+suffix,name:'Synthetic trace inspection',itemType:'PRODUCT'}}),wc=await prisma.workCenter.create({data:{code:'P16-'+suffix,name:'P16 inspection center'}});
  await prisma.routing.create({data:{itemId:item.id,version:'1',steps:{create:[{sequence:1,operationCode:'P16-QC',operationName:'Final inspection '+suffix,workCenterId:wc.id}]}}});
- const po=await prisma.productionOrder.create({data:{erpOrderNo:'P16-'+suffix,itemId:item.id,planQty:10,dueDate:new Date(Date.now()+86400000),status:'RELEASED',customer:'Synthetic only'}}),order=await good('POST','/production-orders/'+po.id+'/work-orders',{qty:10}),wo=order.workOrders[0];
+ const po=await prisma.productionOrder.create({data:{erpOrderNo:'P16-'+suffix,itemId:item.id,planQty:10,dueDate:new Date(Date.now()+86400000),status:'RELEASED',customer:'Synthetic only'}}),order=await good('POST','/production-orders/'+po.id+'/work-orders',{qty:10}),wo=order.workOrders[0],lotNo='P16-LOT-'+suffix;
+ await prisma.workOrder.update({where:{id:wo.id},data:{lotNo}});wo.lotNo=lotNo;
  await good('PATCH','/work-orders/'+wo.id+'/status',{status:'RELEASED'});const ops=await good('GET','/operations/by-work-order/'+wo.id),op=ops[0];assert.ok(op&&wo.lotNo);
  const saved=await good('POST','/inspections',{operationId:op.id,inspectionType:'OUTGOING',inspectedQty:10,passQty:8,failQty:2,result:'CONDITIONAL',note:'Synthetic shipment inspection'},quality);assert.ok(saved.id);
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
