@@ -346,6 +346,10 @@ export const machineApi = {
     return api.get<Machine>(`/machines/${id}`)
   },
 
+  observedDay(id: string) {
+    return api.get<{ machineId: string; date: string; timeZone: string; metricDefinition: string; totalMin: number; observedMin: number; unobservedMin: number; statusMinutes: Record<string, number>; runningMin: number }>(`/machines/${id}/oee`)
+  },
+
   changeStatus(id: string, status: MachineStatus, reason?: string) {
     return api.patch<Machine>(`/machines/${id}/status`, { status, reason })
   },
