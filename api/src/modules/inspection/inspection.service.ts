@@ -152,7 +152,7 @@ export class InspectionService {
       JOIN "WorkOrder" wo ON wo."id" = op."workOrderId"
       JOIN "Item" item ON item."id" = wo."itemId"
       WHERE i."inspectionType" = ${inspectionType}::"InspectionType" AND i."inspectedAt" >= ${start} AND i."inspectedAt" < ${end}
-      GROUP BY ${groupExpression}, ${labelExpression}, ${detailExpression}, item."unit"
+      GROUP BY 1, 2, 3, 4
       ORDER BY "label" ASC, "unitCode" ASC
     `)
     const groups = rows.map(row => {
