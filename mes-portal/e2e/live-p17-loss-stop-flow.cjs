@@ -35,7 +35,7 @@ async function check(id,fn){try{await fn();results.push({id,pass:true});console.
   const down=await prisma.machineStatusLog.findFirst({where:{machineId:machine.id,status:'DOWN'},orderBy:{startedAt:'desc'}});assert.ok(down.endedAt);assert.equal(down.reason,'Synthetic jam cleared at sensor');const latest=await prisma.machineStatusLog.findFirst({where:{machineId:machine.id},orderBy:{startedAt:'desc'}});assert.equal(latest.status,'IDLE');assert.equal(latest.reason,'Synthetic maintenance completed');
  });
  await check('P17-04 production loss view uses final-operation recorded defect quantity',async()=>{
-  await page.goto(web.origin+lossRoute);await page.getByRole('heading',{name:'생산 유실 분석'}).waitFor({timeout:8000});await page.getByText(item.itemCode,{exact:true}).waitFor({timeout:7000});const row=page.getByRole('row').filter({hasText:item.itemCode});await row.getByText('2 EA',{exact:true}).waitFor({timeout:5000});await row.getByText('20.00%',{exact:true}).waitFor({timeout:5000});
+  await page.goto(web.origin+lossRoute);await page.getByRole('heading',{name:'생산 유실 분석'}).waitFor({timeout:8000});await page.getByText(item.itemCode,{exact:true}).waitFor({timeout:7000});const row=page.getByRole('row').filter({hasText:item.itemCode});await row.waitFor({timeout:5000});assert.equal((await row.locator('td').nth(5).innerText()).trim(),'2');assert.equal((await row.locator('td').nth(6).innerText()).trim(),'20.00%');
   await page.getByPlaceholder('품목코드 · 품목명 검색').fill('P17-NO-MATCH');await page.getByText('실적 데이터가 없습니다',{exact:true}).waitFor({timeout:5000});
  });
  await check('P17-05 viewer is read-only and cannot change machine state',async()=>{
