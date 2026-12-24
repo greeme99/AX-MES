@@ -787,7 +787,7 @@ export interface CreateMaterialInputDto {
 
 export interface UpdateMaterialInputDto {
   actualQty?:  number
-  lotNo?:      string
+  lotNo?:      string | null
   operatorId?: string
 }
 
