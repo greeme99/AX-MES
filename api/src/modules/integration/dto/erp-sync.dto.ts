@@ -1,5 +1,5 @@
 // ERP 동기화 요청 DTO — 수주오더/품목 배치 페이로드 (MES_API_명세_상세본 §10)
-import { IsString, IsOptional, IsNumber, IsPositive, IsArray, ValidateNested } from 'class-validator'
+import { IsString, IsOptional, IsNumber, IsPositive, IsArray, ValidateNested, IsDateString, Matches, Max } from 'class-validator'
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Type } from 'class-transformer'
 
@@ -14,12 +14,14 @@ export class ErpOrderDto {
 
   @ApiProperty({ description: '계획 수량' })
   @Type(() => Number)
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Max(999999999999.999)
   @IsPositive()
   planQty!: number
 
   @ApiProperty({ description: '납기일 (YYYY-MM-DD)' })
-  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
   dueDate!: string
 
   @ApiPropertyOptional({ description: '우선순위 (HIGH/NORMAL/LOW)', default: 'NORMAL' })

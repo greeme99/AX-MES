@@ -1,6 +1,7 @@
 import { Controller, Get } from '@nestjs/common'
 import { ApiTags, ApiOperation } from '@nestjs/swagger'
 import { HealthCheck, HealthCheckService, PrismaHealthIndicator } from '@nestjs/terminus'
+import { Public } from '../modules/auth/guards/jwt-auth.guard'
 import { PrismaService } from '../prisma/prisma.service'
 
 @ApiTags('Health')
@@ -21,6 +22,7 @@ export class HealthController {
     ])
   }
 
+  @Public()
   @Get('ping')
   @ApiOperation({ summary: '단순 ping' })
   ping() {

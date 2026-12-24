@@ -1,7 +1,8 @@
 // 재고/WIP 서비스 — 재고 조회, 입출고 트랜잭션, 부족 감지 알람 (MES_개발명세서_v2 BE-05)
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common'
+import { Injectable, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
+import { serializable } from '../../common/db/serializable'
 import { AlarmService } from '../alarm/alarm.service'
 import { CreateMovementDto, MovementTypeDto } from './dto/create-movement.dto'
 
@@ -120,16 +121,21 @@ export class InventoryService {
       throw new BadRequestException('TRANSFER는 targetLocationCode가 필수입니다.')
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    if (dto.movementType === MovementTypeDto.TRANSFER && dto.targetLocationCode === dto.locationCode) {
+      throw new BadRequestException('출발지와 목적지는 달라야 합니다.')
+    }
+
+    const qty = new Prisma.Decimal(dto.qty)
+    const result = await serializable(this.prisma, async (tx) => {
       const source = await this._upsertStock(tx, dto.itemId, dto.locationCode, dto.lotNo, item.unit)
 
       const delta =
-        dto.movementType === MovementTypeDto.RECEIPT ? dto.qty
-        : dto.movementType === MovementTypeDto.ADJUST ? dto.qty
-        : -dto.qty // ISSUE, TRANSFER(원천 차감)
+        dto.movementType === MovementTypeDto.RECEIPT ? qty
+        : dto.movementType === MovementTypeDto.ADJUST ? qty
+        : qty.negated() // ISSUE, TRANSFER(원천 차감)
 
-      const newQty = Number(source.qtyOnHand) + delta
-      if (newQty < 0) {
+      const newQty = source.qtyOnHand.plus(delta)
+      if (newQty.isNegative()) {
         throw new BadRequestException(
           `재고 부족: ${item.itemCode} @ ${dto.locationCode} 현재고 ${Number(source.qtyOnHand)} < 출고요청 ${dto.qty}`,
         )
@@ -145,7 +151,7 @@ export class InventoryService {
         data: {
           stockId: source.id,
           movementType: dto.movementType,
-          qty: dto.qty,
+          qty,
           referenceNo: dto.referenceNo,
           note: dto.note,
           createdBy: dto.createdBy,
@@ -157,13 +163,13 @@ export class InventoryService {
         const target = await this._upsertStock(tx, dto.itemId, dto.targetLocationCode, dto.lotNo, item.unit)
         await tx.inventoryStock.update({
           where: { id: target.id },
-          data: { qtyOnHand: Number(target.qtyOnHand) + dto.qty },
+          data: { qtyOnHand: target.qtyOnHand.plus(qty) },
         })
         await tx.stockMovement.create({
           data: {
             stockId: target.id,
             movementType: 'RECEIPT',
-            qty: dto.qty,
+            qty,
             referenceNo: dto.referenceNo,
             note: `TRANSFER from ${dto.locationCode}`,
             createdBy: dto.createdBy,
@@ -172,7 +178,7 @@ export class InventoryService {
       }
 
       return updated
-    })
+    }, true)
 
     // 부족 감지 → 알람 (inventory.shortage.detected)
     const formatted = this._formatStock(result)
@@ -218,10 +224,16 @@ export class InventoryService {
     lotNo: string | undefined,
     unit: string,
   ) {
-    const existing = await tx.inventoryStock.findFirst({
+    const existing = await tx.inventoryStock.findMany({
       where: { itemId, locationCode, lotNo: lotNo ?? null },
+      take: 2,
     })
-    if (existing) return existing
+    // PostgreSQL's nullable unique key permits historical duplicate null-LOT rows.
+    // Do not arbitrarily mutate one; reconciliation requires an operator decision.
+    if (existing.length > 1) {
+      throw new ConflictException('동일 품목·위치·LOT 재고가 중복되어 있습니다. 재고 정합성 확인 후 다시 시도하세요.')
+    }
+    if (existing.length === 1) return existing[0]
     return tx.inventoryStock.create({
       data: { itemId, locationCode, lotNo: lotNo ?? null, qtyOnHand: 0, qtyAllocated: 0, unitCode: unit },
     })

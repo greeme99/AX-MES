@@ -1,3 +1,4 @@
+import { requireLegacySecret } from '../legacy-secret'
 /**
  * JwtPayload 타입만 export — 실제 PassportStrategy는 @nestjs/passport + passport-jwt 설치 후 활성화
  *
@@ -25,7 +26,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest:   ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey:      process.env.JWT_SECRET ?? 'MES_JWT_SECRET_CHANGE_IN_PROD',
+      secretOrKey:      requireLegacySecret(),
     })
   }
 

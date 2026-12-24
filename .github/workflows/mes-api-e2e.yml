@@ -1,0 +1,58 @@
+name: MES API PostgreSQL E2E
+on:
+  pull_request:
+    paths:
+      - 'api/**'
+      - '.github/workflows/mes-api-e2e.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [workflow, auth, inventory, material, logistics, orders, planning]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mes_test
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: mes_e2e
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U mes_test -d mes_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: api
+    env:
+      DATABASE_URL: postgresql://mes_test:ci_test_only@127.0.0.1:55432/mes_e2e
+      MES_E2E: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run build
+      # Only on the fresh, isolated GitHub Actions service database.
+      - run: npx prisma db push --skip-generate
+      - name: HTTP workflow and transaction invariants
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test test/mes-${{ matrix.suite }}.test.cjs | tee /tmp/mes-api-e2e.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mes-api-e2e-${{ matrix.suite }}
+          path: /tmp/mes-api-e2e.txt

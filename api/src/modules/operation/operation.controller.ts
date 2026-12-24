@@ -1,3 +1,4 @@
+import { WritePermission } from '../auth/guards/access-policy'
 import {
   Controller, Get, Post, Patch,
   Param, Body, HttpCode, HttpStatus,
@@ -8,6 +9,7 @@ import { ChangeOpStatusDto } from './dto/change-op-status.dto'
 import { ReportResultDto } from './dto/report-result.dto'
 
 @ApiTags('Operation – 공정지시')
+@WritePermission('op:*')
 @Controller('operations')
 export class OperationController {
   constructor(private readonly operationService: OperationService) {}
@@ -51,6 +53,7 @@ COMPLETED 시:
   }
 
   // POST /api/operations/:id/results
+  @WritePermission('op:result')
   @Post(':id/results')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: '생산 실적 보고 (양품/불량 수량 입력)' })

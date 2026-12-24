@@ -8,9 +8,10 @@ import { CreateWorkOrderDto } from './dto/create-work-order.dto'
 import { QueryWorkOrderDto } from './dto/query-work-order.dto'
 import { ChangeWoStatusDto } from './dto/change-wo-status.dto'
 import { canTransition, isTerminal } from './constants/wo-state-machine'
-import { WorkOrderStatus, OperationStatus, type Prisma } from '@prisma/client'
+import { WorkOrderStatus, OperationStatus, Prisma } from '@prisma/client'
 import { KpiGateway } from '../kpi/kpi.gateway'
 import { AlarmService } from '../alarm/alarm.service'
+import { serializable } from '../../common/db/serializable'
 
 // ── WO 번호 자동 생성 ──────────────────────────
 // 결함 이력. 접두사는 UTC 날짜(toISOString)를, 시퀀스는 로컬 자정 기준 건수를 썼다.
@@ -54,39 +55,53 @@ export class WorkOrderService {
     @Optional() private readonly alarmService?: AlarmService,
   ) {}
 
-  // ── 목록 조회 ────────────────────────────────
-  async findAll(query: QueryWorkOrderDto): Promise<PagedResult<any>> {
-    const { page, limit, skip, search, status, itemId, plannedStartFrom, plannedStartTo, lotNo } = query
+  // Date-only filters represent server business days; explicit timestamps retain the instant contract.
+  private planDate(value: string, end = false) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const [y,m,d] = value.split('-').map(Number)
+      const date = new Date(y,m-1,d)
+      if (date.getFullYear() !== y || date.getMonth() !== m-1 || date.getDate() !== d) throw new BadRequestException('유효한 계획일을 입력하세요.')
+      if (end) date.setDate(date.getDate()+1)
+      return { date, exclusive: end }
+    }
+    const date = new Date(value)
+    if (!Number.isFinite(date.getTime())) throw new BadRequestException('유효한 계획일을 입력하세요.')
+    return { date, exclusive: false }
+  }
 
-    const where: Prisma.WorkOrderWhereInput = {
+  private listWhere(query: QueryWorkOrderDto): Prisma.WorkOrderWhereInput {
+    const { search, status, itemId, plannedStartFrom, plannedStartTo, lotNo, planScope } = query
+    const from = plannedStartFrom ? this.planDate(plannedStartFrom).date : undefined
+    const to = plannedStartTo ? this.planDate(plannedStartTo, true) : undefined
+    if (from && to && (from > to.date || (to.exclusive && from.getTime() === to.date.getTime()))) throw new BadRequestException('계획 시작일은 종료일 이전이어야 합니다.')
+    return {
       ...(status && { status }),
       ...(itemId && { itemId }),
-      ...(lotNo  && { lotNo: { contains: lotNo, mode: 'insensitive' } }),
-      ...(plannedStartFrom || plannedStartTo
-        ? {
-            plannedStart: {
-              ...(plannedStartFrom && { gte: new Date(plannedStartFrom) }),
-              ...(plannedStartTo   && { lte: new Date(plannedStartTo) }),
-            },
-          }
-        : {}),
-      ...(search && {
-        OR: [
-          { woNumber: { contains: search, mode: 'insensitive' } },
-          { lotNo:    { contains: search, mode: 'insensitive' } },
-          { item: { name: { contains: search, mode: 'insensitive' } } },
-        ],
-      }),
+      ...(planScope === 'components' && { item: { itemType: { in: ['COMPONENT','SEMI_PRODUCT'] } } }),
+      ...(lotNo && { lotNo: { contains: lotNo, mode: 'insensitive' } }),
+      ...(from || to ? { plannedStart: { ...(from && { gte: from }), ...(to && (to.exclusive ? { lt: to.date } : { lte: to.date })) } } : {}),
+      ...(search && { OR: [
+        { woNumber: { contains: search, mode: 'insensitive' } },
+        { lotNo: { contains: search, mode: 'insensitive' } },
+        { item: { name: { contains: search, mode: 'insensitive' } } },
+        { item: { itemCode: { contains: search, mode: 'insensitive' } } },
+      ] }),
     }
+  }
+
+  // ── 목록 조회 ────────────────────────────────
+  async findAll(query: QueryWorkOrderDto): Promise<PagedResult<any>> {
+    const { page, limit, skip } = query
+    const where = this.listWhere(query)
 
     const [data, total] = await this.prisma.$transaction([
       this.prisma.workOrder.findMany({
         where,
         skip,
         take: limit,
-        orderBy: [{ priority: 'asc' }, { plannedStart: 'asc' }],
+        orderBy: [{ priority: 'asc' }, { plannedStart: 'asc' }, { id: 'asc' }],
         include: {
-          item: { select: { id: true, itemCode: true, name: true, unit: true } },
+          item: { select: { id: true, itemCode: true, name: true, unit: true, itemType: true } },
           _count: { select: { operations: true } },
         },
       }),
@@ -96,9 +111,41 @@ export class WorkOrderService {
     return new PagedResult(data, total, page, limit)
   }
 
+  async planSummary(query: QueryWorkOrderDto) {
+    const where = this.listWhere(query)
+    return this.prisma.$transaction(async tx => {
+      const groups = await tx.workOrder.groupBy({
+        by: ['itemId','status'], where,
+        _count: true, _sum: { plannedQty: true, completedQty: true },
+      })
+      const delayed = await tx.workOrder.count({ where: { AND: [where, {
+        plannedEnd: { lt: new Date() }, status: { notIn: ['COMPLETED','CLOSED','CANCELLED'] },
+      }] } })
+      const items = await tx.item.findMany({ where: { id: { in: [...new Set(groups.map(g=>g.itemId))] } }, select: { id:true, unit:true } })
+      const units = new Map(items.map(i=>[i.id,i.unit]))
+      const byUnit = new Map<string, { plannedQty: Prisma.Decimal; completedQty: Prisma.Decimal }>()
+      let total=0, activeTotal=0, completed=0, inProgress=0, cancelled=0
+      for (const g of groups) {
+        total += g._count
+        if (g.status === 'CANCELLED') { cancelled += g._count; continue }
+        activeTotal += g._count
+        if (g.status === 'COMPLETED' || g.status === 'CLOSED') completed += g._count
+        if (g.status === 'IN_PROGRESS') inProgress += g._count
+        const unit = units.get(g.itemId) ?? 'UNKNOWN'
+        const sum = byUnit.get(unit) ?? { plannedQty: new Prisma.Decimal(0), completedQty: new Prisma.Decimal(0) }
+        sum.plannedQty = sum.plannedQty.plus(g._sum.plannedQty ?? 0)
+        sum.completedQty = sum.completedQty.plus(g._sum.completedQty ?? 0)
+        byUnit.set(unit,sum)
+      }
+      return { total, activeTotal, completed, inProgress, cancelled, delayed,
+        completionRate: activeTotal ? Math.round(completed/activeTotal*1000)/10 : 0,
+        byUnit: [...byUnit].sort(([a],[b])=>a.localeCompare(b)).map(([unit,s])=>({ unit, plannedQty:s.plannedQty, completedQty:s.completedQty })) }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
+  }
+
   // ── 단건 조회 ────────────────────────────────
-  async findOne(id: string) {
-    const wo = await this.prisma.workOrder.findUnique({
+  async findOne(id: string, db: Prisma.TransactionClient = this.prisma) {
+    const wo = await db.workOrder.findUnique({
       where: { id },
       include: {
         item:    { select: { id: true, itemCode: true, name: true, unit: true } },
@@ -122,147 +169,90 @@ export class WorkOrderService {
 
   // ── 생성 ─────────────────────────────────────
   async create(dto: CreateWorkOrderDto) {
-    // Item 존재 확인
-    const item = await this.prisma.item.findUnique({ where: { id: dto.itemId } })
+    return serializable(this.prisma, tx => this.createInTransaction(tx, dto), true)
+  }
+
+  /** Reuse the same transaction when the work order is allocated from an ERP order. */
+  async createInTransaction(tx: Prisma.TransactionClient, dto: CreateWorkOrderDto, productionOrderId?: string) {
+    const item = await tx.item.findUnique({ where: { id: dto.itemId } })
     if (!item) throw new MesNotFoundException('Item', dto.itemId)
 
-    // Routing 결정: 명시 or 최신 활성 라우팅
     let routingId = dto.routingId
-    if (!routingId) {
-      const routing = await this.prisma.routing.findFirst({
+    if (routingId) {
+      const routing = await tx.routing.findFirst({ where: { id: routingId, itemId: dto.itemId, isActive: true } })
+      if (!routing) throw new BadRequestException('품목의 활성 라우팅을 선택하세요.')
+    } else {
+      const routing = await tx.routing.findFirst({
         where: { itemId: dto.itemId, isActive: true },
         orderBy: { version: 'desc' },
       })
-      if (routing) routingId = routing.id
+      routingId = routing?.id
     }
-
-    // 동시 생성 시 같은 시퀀스를 잡을 수 있다. 유니크 위반이면 재조회해 다음 번호로 재시도한다.
-    const MAX_ATTEMPTS = 5
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await this.prisma.$transaction(async (tx) => {
-          // 채번. 접두사와 시퀀스가 동일한 로컬 영업일 네임스페이스를 공유한다.
-          const ymd = woDatePrefix()
-          const latest = await tx.workOrder.findFirst({
-            where: { woNumber: { startsWith: `WO-${ymd}-` } },
-            orderBy: { woNumber: 'desc' },
-            select: { woNumber: true },
-          })
-          const woNumber = buildWoNumber(ymd, nextWoSequence(latest?.woNumber))
-          const lotNo    = dto.lotNo ?? generateLotNo(woNumber)
-
-          const wo = await tx.workOrder.create({
-            data: {
-              woNumber,
-              lotNo,
-              itemId:      dto.itemId,
-              routingId:   routingId ?? null,
-              plannedQty:  dto.plannedQty,
-              plannedStart: new Date(dto.plannedStart),
-              plannedEnd:   new Date(dto.plannedEnd),
-              priority:    dto.priority ?? 5,
-              note:        dto.note,
-              status:      WorkOrderStatus.PLANNED,
-            },
-            include: {
-              item:    { select: { itemCode: true, name: true } },
-              routing: { select: { version: true } },
-            },
-          })
-
-          this.logger.log(`WorkOrder created: ${wo.woNumber}`)
-          return wo
-        })
-      } catch (err) {
-        // P2002 = unique 위반. 채번 경합으로 보고 제한 횟수까지만 재시도한다.
-        const isUniqueViolation =
-          typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002'
-        if (!isUniqueViolation || attempt >= MAX_ATTEMPTS) throw err
-        this.logger.warn(`WO 채번 경합 — 재시도 ${attempt}/${MAX_ATTEMPTS}`)
-      }
-    }
+    const ymd = woDatePrefix()
+    const latest = await tx.workOrder.findFirst({
+      where: { woNumber: { startsWith: `WO-${ymd}-` } },
+      orderBy: { woNumber: 'desc' },
+      select: { woNumber: true },
+    })
+    const woNumber = buildWoNumber(ymd, nextWoSequence(latest?.woNumber))
+    return tx.workOrder.create({
+      data: {
+        woNumber, lotNo: dto.lotNo ?? generateLotNo(woNumber),
+        itemId: dto.itemId, routingId: routingId ?? null, productionOrderId,
+        plannedQty: dto.plannedQty, plannedStart: new Date(dto.plannedStart),
+        plannedEnd: new Date(dto.plannedEnd), priority: dto.priority ?? 5,
+        note: dto.note, status: WorkOrderStatus.PLANNED,
+      },
+      include: {
+        item: { select: { itemCode: true, name: true } },
+        routing: { select: { version: true } },
+      },
+    })
   }
 
   // ── 상태 변경 (상태머신 핵심) ─────────────────
   async changeStatus(id: string, dto: ChangeWoStatusDto) {
-    const wo = await this.findOne(id)
-
-    if (isTerminal(wo.status as WorkOrderStatus)) {
-      throw new BadRequestException(`[${wo.status}] 는 터미널 상태로 전이할 수 없습니다.`)
-    }
-
-    if (!canTransition(wo.status as WorkOrderStatus, dto.status)) {
-      throw new BadRequestException(
-        `[${wo.status}] → [${dto.status}] 전이는 허용되지 않습니다.`,
-      )
-    }
-
-    return this.prisma.$transaction(async (tx) => {
+    const result = await serializable(this.prisma, async tx => {
+      const wo = await this.findOne(id, tx)
+      if (isTerminal(wo.status) || !canTransition(wo.status, dto.status)) {
+        throw new BadRequestException(`[${wo.status}] → [${dto.status}] 전이는 허용되지 않습니다.`)
+      }
       const now = new Date()
-
-      // ── 전이별 사이드이펙트 ─────────────────────
+      // Perform the state transition and dependent writes in one serializable transaction.
       switch (dto.status) {
-
-        // PLANNED → RELEASED: Routing에서 Operation 자동 생성
         case WorkOrderStatus.RELEASED:
           await this._releaseWorkOrder(tx, wo)
           break
-
-        // RELEASED → IN_PROGRESS: actualStart 기록
         case WorkOrderStatus.IN_PROGRESS:
-          await tx.workOrder.update({
-            where: { id },
-            data: { actualStart: now },
-          })
+          if (!wo.actualStart) await tx.workOrder.update({ where: { id }, data: { actualStart: now } })
           break
-
-        // IN_PROGRESS → COMPLETED: 모든 Operation 완료 여부 확인 + actualEnd
         case WorkOrderStatus.COMPLETED:
           await this._validateCompletion(tx, id)
-          await tx.workOrder.update({
-            where: { id },
-            data: { actualEnd: now },
-          })
-          break
-
-        // IN_PROGRESS → ON_HOLD: 즉시 알람
-        case WorkOrderStatus.ON_HOLD:
-          if (this.alarmService) {
-            const alarm = this.alarmService.create({
-              severity:  'WARNING',
-              category:  'WORK_ORDER',
-              code:      'WO_ON_HOLD',
-              title:     '작업지시 보류',
-              message:   `WO [${wo.woNumber}] 보류 처리${dto.reason ? ` — ${dto.reason}` : ''}`,
-              sourceId:  wo.id,
-              sourceRef: wo.woNumber,
-            })
-            this.kpiGateway.emitAlarm(alarm)
-            this.kpiGateway.emitAlarmCount(this.alarmService.getUnackCount())
-          }
-          break
-
-        default:
+          await tx.workOrder.update({ where: { id }, data: { actualEnd: now } })
           break
       }
-
-      // 상태 업데이트
-      const updated = await tx.workOrder.update({
-        where: { id },
+      const changed = await tx.workOrder.updateMany({
+        where: { id, status: wo.status },
         data: { status: dto.status },
-        include: { item: { select: { itemCode: true, name: true } } },
       })
-
-      this.logger.log(`WorkOrder ${wo.woNumber}: ${wo.status} → ${dto.status}${dto.reason ? ` (${dto.reason})` : ''}`)
-
-      // KPI 실시간 갱신 (fire-and-forget)
-      this.kpiGateway.emitWoStatusChanged({
-        woNumber: wo.woNumber, prevStatus: wo.status, newStatus: dto.status,
-      })
-      void this.kpiGateway.emitKpiUpdate(`WO ${wo.woNumber} → ${dto.status}`)
-
-      return updated
+      if (changed.count !== 1) throw new ConflictException('작업지시 상태가 변경되었습니다. 다시 조회하세요.')
+      const updated = await tx.workOrder.findUniqueOrThrow({ where: { id }, include: { item: { select: { itemCode: true, name: true } } } })
+      return { updated, previous: wo.status }
     })
+    const { updated, previous } = result
+    // External notification only after the database commits.
+    if (dto.status === WorkOrderStatus.ON_HOLD && this.alarmService) {
+      const alarm = this.alarmService.create({
+        severity: 'WARNING', category: 'WORK_ORDER', code: 'WO_ON_HOLD', title: '작업지시 보류',
+        message: `WO [${updated.woNumber}] 보류 처리${dto.reason ? ` — ${dto.reason}` : ''}`,
+        sourceId: updated.id, sourceRef: updated.woNumber,
+      })
+      this.kpiGateway.emitAlarm(alarm)
+      this.kpiGateway.emitAlarmCount(this.alarmService.getUnackCount())
+    }
+    this.kpiGateway.emitWoStatusChanged({ woNumber: updated.woNumber, prevStatus: previous, newStatus: dto.status })
+    void this.kpiGateway.emitKpiUpdate(`WO ${updated.woNumber} → ${dto.status}`)
+    return updated
   }
 
   // ── RELEASE: Operation 자동 생성 ──────────────

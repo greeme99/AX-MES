@@ -1,3 +1,4 @@
+import { WritePermission } from '../auth/guards/access-policy'
 import {
   Controller, Get, Post, Patch,
   Param, Query, Body, HttpCode, HttpStatus,
@@ -9,6 +10,7 @@ import { CloseNcrDto }  from './dto/close-ncr.dto'
 import { NcrStatus }    from '@prisma/client'
 
 @ApiTags('NCR – 부적합/재작업')
+@WritePermission('ncr:*')
 @Controller('ncr')
 export class NcrController {
   constructor(private readonly ncrService: NcrService) {}

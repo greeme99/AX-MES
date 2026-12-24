@@ -1,6 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { Injectable, Logger, BadRequestException } from '@nestjs/common'
 import { PrismaService } from '@/prisma/prisma.service'
-import { WorkOrderStatus, OperationStatus, MachineStatusType } from '@prisma/client'
+import { WorkOrderStatus, OperationStatus, MachineStatusType, Prisma } from '@prisma/client'
 
 export interface KpiValue {
   id:          string
@@ -60,13 +60,14 @@ export class KpiService {
     const today = this._todayStart()
     const now   = new Date()
 
-    // ① 계획대비 실적률 (오늘 기준)
+    const tomorrow = new Date(today); tomorrow.setDate(today.getDate()+1)
+    // ① 작업지시 완료율 (오늘 계획 시작, 취소 제외)
     const [woToday, completed] = await Promise.all([
       this.prisma.workOrder.count({
-        where: { plannedStart: { gte: today }, status: { not: WorkOrderStatus.CANCELLED } },
+        where: { plannedStart: { gte: today, lt: tomorrow }, status: { not: WorkOrderStatus.CANCELLED } },
       }),
       this.prisma.workOrder.count({
-        where: { plannedStart: { gte: today }, status: { in: [WorkOrderStatus.COMPLETED, WorkOrderStatus.CLOSED] } },
+        where: { plannedStart: { gte: today, lt: tomorrow }, status: { in: [WorkOrderStatus.COMPLETED, WorkOrderStatus.CLOSED] } },
       }),
     ])
     const achieveRate = woToday > 0 ? Math.round((completed / woToday) * 1000) / 10 : 0
@@ -80,7 +81,7 @@ export class KpiService {
     const delayedWo = await this.prisma.workOrder.count({
       where: {
         plannedEnd: { lt: now },
-        status: { in: [WorkOrderStatus.PLANNED, WorkOrderStatus.RELEASED, WorkOrderStatus.IN_PROGRESS] },
+        status: { notIn: [WorkOrderStatus.COMPLETED, WorkOrderStatus.CLOSED, WorkOrderStatus.CANCELLED] },
       },
     })
 
@@ -91,7 +92,7 @@ export class KpiService {
 
     return [
       {
-        id: 'kpi-prod-rate', category: '생산', title: '계획대비 실적률',
+        id: 'kpi-prod-rate', category: '생산', title: '금일 계획 WO 완료율',
         value: achieveRate, unit: '%',
         trend: achieveRate >= 90 ? 'up' : achieveRate >= 70 ? 'flat' : 'down',
         trendValue: `${achieveRate}%`,
@@ -272,6 +273,7 @@ export class KpiService {
   // ─────────────────────────────────────────────
   async getTactTimeAnalysis(): Promise<TactTimeRow[]> {
     const steps = await this.prisma.routingStep.findMany({
+      where: { routing: { isActive: true } },
       include: {
         routing: { include: { item: true } },
         workCenter: true,
@@ -281,30 +283,30 @@ export class KpiService {
 
     const ops = await this.prisma.operation.findMany({
       where: {
-        status: { in: ['COMPLETED', 'CLOSED'] as any },
+        status: OperationStatus.COMPLETED,
+        workOrder: { status: { not: WorkOrderStatus.CANCELLED } },
         startedAt: { not: null },
         completedAt: { not: null },
-        routingStepId: { not: null },
+        routingStepId: { in: steps.map(s=>s.id) },
       },
-      select: { routingStepId: true, startedAt: true, completedAt: true, actualQty: true },
+      select: { routingStepId: true, startedAt: true, completedAt: true, actualQty: true, defectQty: true },
     })
 
-    const actualMap = new Map<string, number[]>()
+    const actualMap = new Map<string, { elapsed: number; qty: number; count: number }>()
     for (const op of ops) {
       if (!op.routingStepId || !op.startedAt || !op.completedAt) continue
-      const qty = Number(op.actualQty)
+      const qty = Number(op.actualQty) + Number(op.defectQty)
       if (qty <= 0) continue
       const elapsedMin   = (op.completedAt.getTime() - op.startedAt.getTime()) / 60000
-      const cyclePerUnit = elapsedMin / qty
-      if (!actualMap.has(op.routingStepId)) actualMap.set(op.routingStepId, [])
-      actualMap.get(op.routingStepId)!.push(cyclePerUnit)
+      if (elapsedMin <= 0) continue
+      const sum = actualMap.get(op.routingStepId) ?? { elapsed: 0, qty: 0, count: 0 }
+      sum.elapsed += elapsedMin; sum.qty += qty; sum.count++
+      actualMap.set(op.routingStepId,sum)
     }
 
     return steps.map(s => {
-      const actuals    = actualMap.get(s.id) ?? []
-      const avgActual  = actuals.length > 0
-        ? actuals.reduce((a, b) => a + b, 0) / actuals.length
-        : null
+      const actuals = actualMap.get(s.id)
+      const avgActual = actuals && actuals.qty > 0 ? actuals.elapsed / actuals.qty : null
       const stdMin     = Number(s.standardTimeMin)
       const ratio      = avgActual !== null && stdMin > 0
         ? Math.round((avgActual / stdMin) * 1000) / 10
@@ -321,7 +323,7 @@ export class KpiService {
         workCenterName:  s.workCenter.name,
         standardTimeMin: stdMin,
         actualAvgMin:    avgActual !== null ? Math.round(avgActual * 100) / 100 : null,
-        sampleCount:     actuals.length,
+        sampleCount:     actuals?.count ?? 0,
         achieveRatio:    ratio,
         status:          ratio === null ? 'no_data'
                        : ratio <= 100  ? 'normal'
@@ -335,33 +337,32 @@ export class KpiService {
   // 생산 실적 분석 (품목별 집계)
   // ─────────────────────────────────────────────
   async getProductionAnalysis(days = 30): Promise<ProductionAnalysisRow[]> {
-    const since = new Date()
-    since.setDate(since.getDate() - days)
-    since.setHours(0, 0, 0, 0)
-
-    const results = await this.prisma.productionResult.findMany({
-      where: { reportedAt: { gte: since } },
-      include: {
-        operation: { include: { workOrder: { include: { item: true } } } },
-      },
-      orderBy: { reportedAt: 'asc' },
+    if (!Number.isInteger(days) || days < 1 || days > 90) throw new BadRequestException('조회 기간은 1~90일 정수입니다.')
+    const since = this._todayStart()
+    since.setDate(since.getDate() - (days - 1))
+    const until = new Date()
+    // Only the final operation reports represent item output. Intermediate processing and cancelled WOs
+    // are excluded; process-level quality is measured separately.
+    const rows = await this.prisma.$queryRaw<{
+      itemCode: string; itemName: string; unit: string; goodQty: Prisma.Decimal; defectQty: Prisma.Decimal; reportCount: bigint
+    }[]>`
+      SELECT i."itemCode", i.name AS "itemName", i.unit,
+        SUM(r."goodQty") AS "goodQty", SUM(r."defectQty") AS "defectQty", COUNT(*) AS "reportCount"
+      FROM "ProductionResult" r
+      JOIN "Operation" o ON o.id = r."operationId"
+      JOIN "WorkOrder" w ON w.id = o."workOrderId"
+      JOIN "Item" i ON i.id = w."itemId"
+      WHERE r."reportedAt" >= ${since} AND r."reportedAt" <= ${until} AND w.status <> 'CANCELLED'
+        AND NOT EXISTS (SELECT 1 FROM "Operation" next WHERE next."workOrderId"=o."workOrderId" AND next.sequence>o.sequence)
+      GROUP BY i.id, i."itemCode", i.name, i.unit
+      ORDER BY i."itemCode"
+    `
+    return rows.map(r => {
+      const total = r.goodQty.plus(r.defectQty)
+      return { ...r, goodQty: r.goodQty.toNumber(), defectQty: r.defectQty.toNumber(), totalQty: total.toNumber(),
+        reportCount: Number(r.reportCount), defectRate: total.gt(0) ? Math.round(r.defectQty.div(total).times(10000).toNumber())/100 : 0 }
     })
 
-    const itemMap = new Map<string, { itemCode: string; itemName: string; goodQty: number; defectQty: number; reportCount: number }>()
-    for (const r of results) {
-      const item = r.operation.workOrder.item
-      const key  = item.itemCode
-      if (!itemMap.has(key)) itemMap.set(key, { itemCode: item.itemCode, itemName: item.name, goodQty: 0, defectQty: 0, reportCount: 0 })
-      const row = itemMap.get(key)!
-      row.goodQty   += Number(r.goodQty)
-      row.defectQty += Number(r.defectQty)
-      row.reportCount++
-    }
-
-    return Array.from(itemMap.values()).map(r => {
-      const total = r.goodQty + r.defectQty
-      return { ...r, totalQty: total, defectRate: total > 0 ? Math.round((r.defectQty / total) * 10000) / 100 : 0 }
-    }).sort((a, b) => b.totalQty - a.totalQty)
   }
 
   private _todayStart(): Date {
@@ -391,6 +392,7 @@ export interface TactTimeRow {
 export interface ProductionAnalysisRow {
   itemCode:    string
   itemName:    string
+  unit:        string
   goodQty:     number
   defectQty:   number
   totalQty:    number

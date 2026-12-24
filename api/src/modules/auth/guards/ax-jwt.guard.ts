@@ -3,7 +3,7 @@ import {
   Injectable,
   CanActivate,
   ExecutionContext,
-  UnauthorizedException,
+  UnauthorizedException, ForbiddenException,
   Logger,
 } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
@@ -17,11 +17,14 @@ import {
   type AxJwtClaims,
 } from '@ax/auth'
 import { IS_PUBLIC_KEY } from './jwt-auth.guard'
+import { WRITE_PERMISSION, INTERNAL_EVENT, allows } from './access-policy'
+import { PrismaService } from '../../../prisma/prisma.service'
+import { requireLegacySecret, LEGACY_TOKEN_TTL_MS } from '../legacy-secret'
 
 /**
  * AUTH_MODE (Configuration over Coding — 환경변수로 단계 전환, task-plan-wp2-sso 설계결정 3)
  * - legacy: 기존 동작 그대로 (Keycloak 미사용)
- * - dual:   Keycloak 토큰 우선 검증, 실패 시 legacy 토큰 수용. 무토큰은 통과(현행 호환) ← PoC 기본값
+ * - dual:   Keycloak 우선, legacy 폴백. 개발 환경에서만 비인증 읽기 허용.
  * - oidc:   Keycloak 토큰만 수용. 무토큰·검증실패는 401 ← PoC 판정 후 고정
  */
 type AuthMode = 'legacy' | 'dual' | 'oidc'
@@ -41,87 +44,94 @@ export class AxJwtGuard implements CanActivate {
   private readonly mode: AuthMode
   private readonly verify: ReturnType<typeof createVerifier> | null
 
-  constructor(private readonly reflector: Reflector) {
-    this.mode = (process.env.AUTH_MODE as AuthMode) ?? 'dual'
+  constructor(private readonly reflector: Reflector, private readonly prisma: PrismaService) {
+    const mode = process.env.AUTH_MODE ?? 'dual'
+    if (!['legacy', 'dual', 'oidc'].includes(mode)) throw new Error('지원하지 않는 AUTH_MODE')
+    this.mode = mode as AuthMode
     const issuer = process.env.OIDC_ISSUER ?? 'http://localhost:8081/realms/ax-enterprise'
     this.verify = this.mode === 'legacy' ? null : createVerifier({ issuer })
     this.logger.log(`AxJwtGuard 활성 — mode=${this.mode}`)
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ])
-    if (isPublic) return true
+    const targets = [context.getHandler(), context.getClass()]
+    const req = context.switchToHttp().getRequest<{
+      method: string; headers: { authorization?: string; 'x-internal-event-secret'?: string };
+      user?: AuthenticatedUser
+    }>()
+    // Internal relay authentication is separate from user sessions, in all auth modes.
+    if (this.reflector.getAllAndOverride<boolean>(INTERNAL_EVENT, targets)) {
+      const expected = process.env.INTERNAL_EVENT_SECRET?.trim()
+      const provided = req.headers['x-internal-event-secret']
+      if (!expected || typeof provided !== 'string' || !this.equalSecret(provided, expected)) {
+        throw new UnauthorizedException('유효한 내부 이벤트 인증이 필요합니다.')
+      }
+      return true
+    }
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) return true
 
-    const req = context
-      .switchToHttp()
-      .getRequest<{ headers: { authorization?: string }; user?: AuthenticatedUser }>()
-    const auth = req.headers.authorization
-    const token = auth?.startsWith('Bearer ') ? auth.slice(7) : undefined
-
-    // ── 무토큰 ──────────────────────────────────────────────
+    const readOnly = ['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+    const token = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : undefined
     if (!token) {
-      if (this.mode === 'oidc') throw new UnauthorizedException('인증 토큰이 필요합니다')
-      // legacy·dual — 현행 호환(기존 API는 무보호였음). PoC 판정 후 oidc 고정으로 차단.
+      // Preserve development read-only PoC compatibility, never anonymous writes or production reads.
+      if (this.mode === 'oidc' || !readOnly || process.env.NODE_ENV === 'production') {
+        throw new UnauthorizedException('인증 토큰이 필요합니다')
+      }
       req.user = { source: 'anonymous', sub: '', username: '', roleCode: 'VIEWER', permissions: ['*:read'] }
       return true
     }
 
-    // ── 1순위. Keycloak 검증 (dual·oidc) ────────────────────
+    let user: AuthenticatedUser | null = null
     if (this.verify) {
       try {
         const claims = await this.verify(token)
-        req.user = {
-          source: 'keycloak',
-          sub: claims.sub,
-          username: claims.preferredUsername,
-          roleCode: toLegacyRoleCode(claims.roles),
-          permissions: mapRolesToPermissions(claims, MES_ROLE_PERMISSIONS),
-          claims,
-        }
-        return true
+        user = { source: 'keycloak', sub: claims.sub, username: claims.preferredUsername,
+          roleCode: toLegacyRoleCode(claims.roles), permissions: mapRolesToPermissions(claims, MES_ROLE_PERMISSIONS), claims }
       } catch (err) {
         if (this.mode === 'oidc') {
           const code = err instanceof AxTokenError ? err.code : 'VERIFY_FAILED'
           throw new UnauthorizedException(`토큰 검증 실패 (${code})`)
         }
-        // dual — legacy 검증으로 폴백
       }
     }
-
-    // ── 2순위. legacy 토큰 검증 (legacy·dual) ───────────────
-    const legacyUser = this.verifyLegacyToken(token)
-    if (legacyUser) {
-      req.user = legacyUser
-      return true
+    if (!user) user = await this.verifyLegacyToken(token)
+    if (!user) throw new UnauthorizedException('유효하지 않은 토큰입니다')
+    req.user = user
+    if (!readOnly) {
+      const permission = this.reflector.getAllAndOverride<string>(WRITE_PERMISSION, targets) ?? '*'
+      if (!allows(user.permissions, permission)) throw new ForbiddenException('해당 업무의 변경 권한이 없습니다.')
     }
+    return true
+  }
 
-    throw new UnauthorizedException('유효하지 않은 토큰입니다')
+  private equalSecret(provided: string, expected: string): boolean {
+    const actual = Buffer.from(provided)
+    const wanted = Buffer.from(expected)
+    return actual.length === wanted.length && crypto.timingSafeEqual(actual, wanted)
   }
 
   /** 기존 makeToken 형식(base64url(JSON).hmacSha256hex) 검증 — auth.service.ts와 동일 시크릿 */
-  private verifyLegacyToken(token: string): AuthenticatedUser | null {
-    const [payloadB64, sig] = token.split('.')
-    if (!payloadB64 || !sig) return null
+  private async verifyLegacyToken(token: string): Promise<AuthenticatedUser | null> {
+    const parts = token.split('.')
+    if (parts.length !== 2 || !parts[0] || !parts[1]) return null
+    const [payloadB64, sig] = parts
+    const secret = requireLegacySecret()
+    let data: { sub: string; username: string; roleCode: string; iat: number }
     try {
       const payload = Buffer.from(payloadB64, 'base64url').toString()
-      const expected = crypto
-        .createHmac('sha256', process.env.JWT_SECRET ?? 'MES_JWT_SECRET_CHANGE_IN_PROD')
-        .update(payload)
-        .digest('hex')
-      if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null
-      const data = JSON.parse(payload) as { sub: string; username: string; roleCode: string }
-      return {
-        source: 'legacy',
-        sub: data.sub,
-        username: data.username,
-        roleCode: data.roleCode,
-        permissions: [], // legacy 권한은 기존 프론트 can()이 세션 기준으로 판단 — 서버측은 roleCode만 제공
-      }
-    } catch {
-      return null
-    }
+      const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex')
+      if (!this.equalSecret(sig, expected)) return null
+      data = JSON.parse(payload)
+      const now = Date.now()
+      if (typeof data.sub !== 'string' || !Number.isSafeInteger(data.iat) ||
+        data.iat > now + 30_000 || now - data.iat >= LEGACY_TOKEN_TTL_MS) return null
+    } catch { return null }
+    const account = await this.prisma.user.findUnique({
+      where: { id: data.sub },
+      select: { id: true, username: true, status: true, role: { select: { code: true, permissions: true } } },
+    })
+    if (!account || account.status !== 'ACTIVE') return null
+    return { source: 'legacy', sub: account.id, username: account.username,
+      roleCode: account.role.code, permissions: account.role.permissions }
   }
 }

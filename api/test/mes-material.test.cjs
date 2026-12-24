@@ -1,0 +1,70 @@
+/* Real Nest HTTP and disposable synthetic PostgreSQL only. */
+const {before,after,test}=require('node:test');
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const db=new URL(process.env.DATABASE_URL||'postgresql://invalid.invalid/invalid');
+assert.ok(['localhost','127.0.0.1'].includes(db.hostname)&&db.pathname==='/mes_e2e');
+assert.equal(process.env.MES_E2E,'1');
+process.env.NODE_ENV='test';process.env.AUTH_MODE='legacy';process.env.JWT_SECRET=randomUUID();process.env.OUTBOX_RELAY_MS='3600000';process.env.EVENT_RELAY_MAP='{}';
+require('reflect-metadata');
+const {NestFactory}=require('@nestjs/core');const {ValidationPipe}=require('@nestjs/common');
+const {AppModule}=require('../dist/src/app.module');const {PrismaService}=require('../dist/src/prisma/prisma.service');
+let app,prisma,base,token;
+async function req(method,p,body){
+ const r=await fetch(base+'/api'+p,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const raw=await r.text();let data;try{data=JSON.parse(raw)}catch{data=raw}return {status:r.status,data};
+}
+function good(r,status=201){assert.equal(r.status,status,JSON.stringify(r));return r.data}
+function bad(r){assert.equal(r.status,400,JSON.stringify(r))}
+before(async()=>{
+ app=await NestFactory.create(AppModule,{logger:['error','warn']});app.setGlobalPrefix('api');app.useGlobalPipes(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true,transformOptions:{enableImplicitConversion:true}}));
+ await app.listen(0,'127.0.0.1');base=await app.getUrl();prisma=app.get(PrismaService);
+ token=good(await req('POST','/auth/setup',{username:'e2e-material-admin',password:randomUUID(),name:'Synthetic admin',email:'material@example.invalid'})).token;
+});
+after(async()=>{if(app)await app.close()});
+async function fixture(label){
+ const id=label+'-'+randomUUID().slice(0,8);
+ const product=await prisma.item.create({data:{itemCode:'P-'+id,name:'Synthetic product',itemType:'PRODUCT'}});
+ const material=await prisma.item.create({data:{itemCode:'M-'+id,name:'Synthetic material',itemType:'RAW_MATERIAL',unit:'KG'}});
+ const wo=await prisma.workOrder.create({data:{woNumber:'WO-'+id,itemId:product.id,plannedQty:10,plannedStart:new Date(),plannedEnd:new Date(Date.now()+86400000),status:'RELEASED'}});
+ return {wo,material,body:{workOrderId:wo.id,materialId:material.id,plannedQty:5}};
+}
+const create=(b)=>req('POST','/material-inputs',b);
+const update=(id,b)=>req('PATCH','/material-inputs/'+id,b);
+const status=async wo=>good(await req('GET','/material-inputs/kitting-status/'+wo.id),200);
+test('MAT-01 six-decimal partial to complete with lot and operator trace',async()=>{
+ const f=await fixture('decimal');const operator=await prisma.operator.create({data:{employeeNo:'MAT-'+randomUUID(),name:'Synthetic operator',skills:[]}});
+ const a=good(await create({...f.body,plannedQty:1.234567,actualQty:0,lotNo:'L-SYN',operatorId:operator.id}));
+ assert.equal(a.isKitted,false);assert.equal(a.inputAt,null);
+ const b=good(await update(a.id,{actualQty:0.617283,lotNo:'L-PART'}),200);assert.equal(b.isKitted,false);assert.equal(b.kittingRate,50);assert.ok(b.inputAt);
+ const c=good(await update(a.id,{actualQty:1.234567}),200);assert.equal(c.isKitted,true);assert.equal(c.lotNo,'L-PART');assert.equal(c.operatorId,operator.id);assert.equal((await status(f.wo)).rate,100);
+});
+test('MAT-02 tiny planned input and excessive precision/overflow rejected before write',async()=>{
+ const f=await fixture('bounds');
+ for(const vals of [{plannedQty:0.0000001},{plannedQty:1000000000},{actualQty:0.0000001},{actualQty:1000000000},{actualQty:null}]){
+  bad(await create({...f.body,...vals}));
+ }
+ assert.equal(await prisma.materialInput.count({where:{workOrderId:f.wo.id}}),0);
+});
+test('MAT-03 invalid update cannot round or overwrite material quantity',async()=>{
+ const f=await fixture('update');const a=good(await create({...f.body,actualQty:1}));
+ for(const q of [0.0000001,1000000000,null,-1])bad(await update(a.id,{actualQty:q}));
+ assert.equal(Number((await prisma.materialInput.findUnique({where:{id:a.id}})).actualQty),1);
+});
+test('MAT-04 historical zero planned row is not falsely fully kitted',async()=>{
+ const f=await fixture('historical');await prisma.materialInput.create({data:{...f.body,plannedQty:0,actualQty:0}});
+ const rows=good(await req('GET','/material-inputs?workOrderId='+f.wo.id),200);assert.equal(rows[0].isKitted,false);
+ const k=await status(f.wo);assert.equal(k.kitted,0);assert.equal(k.rate,0);
+});
+test('MAT-05 zero correction clears current input timestamp and explicit null LOT',async()=>{
+ const f=await fixture('correction');const a=good(await create({...f.body,actualQty:1,lotNo:'L-OLD'}));
+ const b=good(await update(a.id,{actualQty:0,lotNo:null}),200);
+ assert.equal(b.actualQty,0);assert.equal(b.inputAt,null);assert.equal(b.lotNo,null);assert.equal(b.isKitted,false);
+});
+test('MAT-06 recorded input is independent from warehouse ledger; no implicit stock write',async()=>{
+ const f=await fixture('stock');const receipt=good(await req('POST','/inventory/movements',{itemId:f.material.id,locationCode:'WH-A',lotNo:'LOT-SYN',movementType:'RECEIPT',qty:10}));
+ const a=good(await create({...f.body,actualQty:2,lotNo:'LOT-SYN'}));good(await update(a.id,{actualQty:5}),200);
+ assert.equal(Number((await prisma.inventoryStock.findUnique({where:{id:receipt.id}})).qtyOnHand),10);
+ assert.equal(await prisma.stockMovement.count({where:{stockId:receipt.id}}),1);
+ assert.equal((await status(f.wo)).rate,100);
+});

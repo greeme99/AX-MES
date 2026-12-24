@@ -1,3 +1,4 @@
+import { WritePermission } from '../auth/guards/access-policy'
 import {
   Controller, Get, Post, Patch,
   Param, Query, Body, HttpCode, HttpStatus,
@@ -9,6 +10,7 @@ import { QueryWorkOrderDto } from './dto/query-work-order.dto'
 import { ChangeWoStatusDto } from './dto/change-wo-status.dto'
 
 @ApiTags('WorkOrder – 작업지시')
+@WritePermission('wo:*')
 @Controller('work-orders')
 export class WorkOrderController {
   constructor(private readonly workOrderService: WorkOrderService) {}
@@ -19,6 +21,10 @@ export class WorkOrderController {
   findAll(@Query() query: QueryWorkOrderDto) {
     return this.workOrderService.findAll(query)
   }
+
+  @Get('plan-summary')
+  @ApiOperation({ summary: '생산계획 전체 조건 기준 집계 (단위별 수량)' })
+  planSummary(@Query() query: QueryWorkOrderDto) { return this.workOrderService.planSummary(query) }
 
   // GET /api/work-orders/:id
   @Get(':id')

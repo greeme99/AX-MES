@@ -97,6 +97,7 @@ export class NcrService {
     if (dto.operationId) {
       const op = await this.prisma.operation.findUnique({ where: { id: dto.operationId } })
       if (!op) throw new MesNotFoundException('Operation', dto.operationId)
+      if (op.workOrderId !== dto.workOrderId) throw new BadRequestException('선택한 공정이 해당 작업지시에 속하지 않습니다.')
     }
 
     return this.prisma.$transaction(async (tx) => {

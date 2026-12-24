@@ -1,3 +1,4 @@
+import { WritePermission } from '../auth/guards/access-policy'
 import {
   Controller, Get, Post, Patch, Delete,
   Param, Body, Query,
@@ -8,6 +9,7 @@ import { CreateMaterialInputDto } from './dto/create-material-input.dto'
 import { UpdateMaterialInputDto } from './dto/update-material-input.dto'
 
 @ApiTags('material-inputs')
+@WritePermission('material:*')
 @Controller('material-inputs')
 export class MaterialInputController {
   constructor(private readonly svc: MaterialInputService) {}

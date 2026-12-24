@@ -1,5 +1,5 @@
 // 생산오더 요청 DTO — 상태 변경 및 오더→WO 생성 입력 계약
-import { IsString, IsOptional, IsNumber, IsPositive, IsIn } from 'class-validator'
+import { IsString, IsOptional, IsNumber, IsPositive, IsIn, IsDateString, IsInt, Min, Max } from 'class-validator'
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Type } from 'class-transformer'
 
@@ -20,24 +20,26 @@ export class ChangePoStatusDto {
 export class CreateWoFromPoDto {
   @ApiPropertyOptional({ description: '지시 수량 (기본: 오더 잔량)' })
   @Type(() => Number)
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 3 })
   @IsPositive()
   @IsOptional()
   qty?: number
 
   @ApiPropertyOptional({ description: '계획 시작 (기본: 지금)' })
-  @IsString()
+  @IsDateString()
   @IsOptional()
   plannedStart?: string
 
   @ApiPropertyOptional({ description: '계획 종료 (기본: 납기일)' })
-  @IsString()
+  @IsDateString()
   @IsOptional()
   plannedEnd?: string
 
   @ApiPropertyOptional({ description: '우선순위 1(최고)~9' })
   @Type(() => Number)
-  @IsNumber()
+  @IsInt()
+  @Min(1)
+  @Max(9)
   @IsOptional()
   priority?: number
 }

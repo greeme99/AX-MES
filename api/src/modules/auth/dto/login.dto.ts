@@ -1,4 +1,4 @@
-import { IsString, MinLength } from 'class-validator'
+import { IsString, MinLength, MaxLength } from 'class-validator'
 import { ApiProperty } from '@nestjs/swagger'
 
 export class LoginDto {
@@ -9,5 +9,6 @@ export class LoginDto {
   @ApiProperty({ example: 'password123' })
   @IsString()
   @MinLength(6)
+  @MaxLength(256)
   password!: string
 }
