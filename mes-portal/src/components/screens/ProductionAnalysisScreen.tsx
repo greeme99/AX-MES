@@ -10,7 +10,7 @@ import { BarChart2, RefreshCw, Search } from 'lucide-react'
 
 type DaysOption = 7 | 30 | 90
 
-export default function ProductionAnalysisScreen({ lossOnly = false }: { lossOnly?: boolean } = {}) {
+export default function ProductionAnalysisScreen({ lossOnly = false, processQuality = false }: { lossOnly?: boolean; processQuality?: boolean } = {}) {
   const [rows, setRows]         = useState<ProductionAnalysisRow[]>([])
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState<string | null>(null)
@@ -59,9 +59,9 @@ export default function ProductionAnalysisScreen({ lossOnly = false }: { lossOnl
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <BarChart2 className="w-4 h-4 text-blue-600" />
-            <h1 className="text-[15px] font-bold text-gray-900">{lossOnly ? '생산 유실 분석' : '실적분석'}</h1>
+            <h1 className="text-[15px] font-bold text-gray-900">{lossOnly ? '생산 유실 분석' : processQuality ? '최종공정 불량률' : '실적분석'}</h1>
             {DESIGN_DEMO_MODE && <span className="text-xs text-indigo-700">데모 데이터 · 기간 고정 샘플</span>}
-            <span className="text-[11px] text-gray-400 hidden md:block">{lossOnly ? '최종 공정 보고의 실제 불량수량만 표시합니다. 원인코드는 원자료에 있을 때만 기록합니다.' : '최종 공정 보고 양품·불량 실적 (공정별 누적 불량과 구분)'}</span>
+            <span className="text-[11px] text-gray-400 hidden md:block">{lossOnly ? '최종 공정 보고의 실제 불량수량만 표시합니다. 원인코드는 원자료에 있을 때만 기록합니다.' : processQuality ? '작업지시별 마지막 공정 ProductionResult 기준입니다. 중간 공정 검사 누계/전체 공정 불량률이 아닙니다.' : '최종 공정 보고 양품·불량 실적 (공정별 누적 불량과 구분)'}</span>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {/* 기간 선택 */}
@@ -92,7 +92,7 @@ export default function ProductionAnalysisScreen({ lossOnly = false }: { lossOnl
         {units.map(u=><div key={u.unit} className="bg-white border rounded p-3 text-xs">
           <div className="font-bold">총 생산 수량 <span>{qty(u.total)} {u.unit}</span></div>
           <div>양품 {qty(u.good)} · 불량 {qty(u.defect)} {u.unit}</div>
-          <div>불량률 {u.total>0?(u.defect/u.total*100).toFixed(2):'0.00'}%</div>
+          <div>불량률 {u.total>0?(u.defect/u.total*100).toFixed(2)+'%':'분모 0 · 계산 안 함'}</div>
         </div>)}
         </div>
       </div>
