@@ -90,8 +90,9 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
 
   // ── Step 3-G: 생산계획 / Tact Time / 실적분석 ─────────────
   'prod-010':     ProductionPlanScreen,     // 생산계획 조회
+  'prod-011':     () => <ProductionPlanScreen componentsOnly />, // 부품/반제품 실제 WO 계획 조회
   'prod-020':     TactTimeScreen,           // Tact Time 관리
-  'prod-021':     TactTimeScreen,           // Tact Time 실적분석
+  'prod-021':     () => <TactTimeScreen initialMode="analysis" />,           // Tact Time 실적분석
   'prod-030':     ProductionAnalysisScreen, // 실적분석
 
   // ── 기존 메뉴 중 가장 근접한 화면으로 연결 ────────

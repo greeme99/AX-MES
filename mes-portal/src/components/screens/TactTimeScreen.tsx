@@ -5,7 +5,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { kpiAnalysisApi, TactTimeRow } from '@/lib/api-client'
+import { kpiAnalysisApi, DESIGN_DEMO_MODE, TactTimeRow } from '@/lib/api-client'
 import { Timer, RefreshCw, AlertTriangle, CheckCircle2, TrendingUp, TrendingDown } from 'lucide-react'
 
 const STATUS_CONFIG = {
@@ -18,27 +18,25 @@ const STATUS_CONFIG = {
 type FilterStatus = 'ALL' | 'normal' | 'warning' | 'danger' | 'no_data'
 type ViewMode = 'manage' | 'analysis'
 
-export default function TactTimeScreen() {
+export default function TactTimeScreen({initialMode = 'manage'}: {initialMode?: ViewMode}) {
   const [rows, setRows]         = useState<TactTimeRow[]>([])
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState<string | null>(null)
   const [filter, setFilter]     = useState<FilterStatus>('ALL')
-  const [viewMode, setViewMode] = useState<ViewMode>('manage')
+  const [viewMode, setViewMode] = useState<ViewMode>(initialMode)
   const [itemFilter, setItemFilter] = useState('')
 
-  const load = async () => {
-    setLoading(true); setError(null)
-    try {
-      const data = await kpiAnalysisApi.getTactTime()
-      setRows(data)
-    } catch (e: any) {
-      setError(e.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => { load() }, [])
+  const [tick,setTick]=useState(0)
+  useEffect(()=>{
+    let stopped=false
+    const timer=setTimeout(()=>{
+      setLoading(true);setError(null)
+      kpiAnalysisApi.getTactTime().then(data=>{if(!stopped)setRows(data)})
+        .catch(e=>{if(!stopped){setRows([]);setError(e instanceof Error?e.message:'Tact Time 조회 실패')}})
+        .finally(()=>{if(!stopped)setLoading(false)})
+    },0)
+    return ()=>{stopped=true;clearTimeout(timer)}
+  },[tick])
 
   const filtered = rows.filter(r => {
     if (filter !== 'ALL' && r.status !== filter) return false
@@ -60,7 +58,7 @@ export default function TactTimeScreen() {
   // 분석: 아이템별 집계 (analysis 뷰용)
   const itemAnalysis = (() => {
     const map = new Map<string, { itemCode: string; itemName: string; rows: TactTimeRow[] }>()
-    for (const r of rows) {
+    for (const r of filtered) {
       if (!map.has(r.itemCode)) map.set(r.itemCode, { itemCode: r.itemCode, itemName: r.itemName, rows: [] })
       map.get(r.itemCode)!.rows.push(r)
     }
@@ -75,8 +73,9 @@ export default function TactTimeScreen() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <Timer className="w-4 h-4 text-blue-600" />
-            <h1 className="text-[15px] font-bold text-gray-900">Tact Time 관리</h1>
-            <span className="text-[11px] text-gray-400 hidden md:block">표준 사이클타임 vs 실측 비교</span>
+            <h1 className="text-[15px] font-bold text-gray-900">{initialMode==='analysis'?'Tact Time 실적분석':'Tact Time 관리'}</h1>
+            {DESIGN_DEMO_MODE && <span className="text-xs text-indigo-700">데모 데이터</span>}
+            <span className="text-[11px] text-gray-400 hidden md:block">표준시간 vs 실측 경과시간/처리수량 (조회 전용)</span>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {/* 뷰 토글 */}
@@ -94,7 +93,7 @@ export default function TactTimeScreen() {
                 품목별 분석
               </button>
             </div>
-            <button onClick={load} className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded text-gray-600">
+            <button onClick={()=>setTick(n=>n+1)} className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded text-gray-600">
               <RefreshCw className="w-3 h-3" /> 새로고침
             </button>
           </div>
@@ -169,8 +168,8 @@ function ManageTable({ rows }: { rows: TactTimeRow[] }) {
             <th className="text-left px-3 py-2 font-medium text-gray-600">품목</th>
             <th className="text-left px-3 py-2 font-medium text-gray-600">공정</th>
             <th className="text-left px-3 py-2 font-medium text-gray-600 hidden md:table-cell">작업장</th>
-            <th className="text-right px-3 py-2 font-medium text-gray-600">표준 (분)</th>
-            <th className="text-right px-3 py-2 font-medium text-gray-600">실측 평균 (분)</th>
+            <th className="text-right px-3 py-2 font-medium text-gray-600">표준 (분/단위)</th>
+            <th className="text-right px-3 py-2 font-medium text-gray-600">실측 가중평균 (분/단위)</th>
             <th className="text-right px-3 py-2 font-medium text-gray-600 hidden md:table-cell">표준 대비</th>
             <th className="text-left px-3 py-2 font-medium text-gray-600 hidden md:table-cell">샘플수</th>
             <th className="text-left px-3 py-2 font-medium text-gray-600">상태</th>

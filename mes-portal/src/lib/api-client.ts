@@ -188,22 +188,44 @@ export interface CreateWorkOrderDto {
   note?:        string
 }
 
+export interface WorkOrderListParams {
+  status?: WoStatus
+  plannedStartFrom?: string
+  plannedStartTo?: string
+  planScope?: 'all' | 'components'
+  search?: string
+  page?: number
+  limit?: number
+}
+export interface WorkOrderPlanSummary {
+  total: number; activeTotal: number; completed: number; inProgress: number; cancelled: number; delayed: number; completionRate: number
+  byUnit: { unit: string; plannedQty: number | string; completedQty: number | string }[]
+}
+function demoPlanRows(params?: WorkOrderListParams) {
+  const q = params?.search?.trim().toLowerCase()
+  return MOCK_WORK_ORDERS.filter(wo =>
+    (!params?.status || wo.status === params.status) &&
+    (params?.planScope !== 'components' || ['COMPONENT','SEMI_PRODUCT','SEMI'].includes(wo.item.itemType)) &&
+    (!q || [wo.woNumber,wo.lotNo,wo.item.itemCode,wo.item.name].some(v=>v?.toLowerCase().includes(q))) &&
+    demoDateMatches(wo.plannedStart, params?.plannedStartFrom, params?.plannedStartTo))
+}
 export const workOrderApi = {
-  list(params?: {
-    status?: WoStatus
-    plannedStartFrom?: string
-    plannedStartTo?: string
-    page?: number
-    limit?: number
-  }) {
-    if (DESIGN_DEMO_MODE) {
-      const rows = MOCK_WORK_ORDERS.filter(wo =>
-        (!params?.status || wo.status === params.status) &&
-        demoDateMatches(wo.plannedStart, params?.plannedStartFrom, params?.plannedStartTo)
-      )
-      return Promise.resolve(designPage(rows, params?.page, params?.limit))
+  list(params?: WorkOrderListParams) {
+    if (DESIGN_DEMO_MODE) return Promise.resolve(designPage(demoPlanRows(params), params?.page, params?.limit))
+    return api.get<PaginatedResponse<WorkOrder>>('/work-orders', params ? {...params} : undefined)
+  },
+  planSummary(params?: WorkOrderListParams) {
+    if (!DESIGN_DEMO_MODE) return api.get<WorkOrderPlanSummary>('/work-orders/plan-summary', params ? {...params} : undefined)
+    const rows=demoPlanRows(params), active=rows.filter(w=>w.status!=='CANCELLED')
+    const completed=active.filter(w=>['COMPLETED','CLOSED'].includes(w.status)).length
+    const byUnit=new Map<string,{unit:string;plannedQty:number;completedQty:number}>()
+    for(const w of active) {
+      const r=byUnit.get(w.item.unit)??{unit:w.item.unit,plannedQty:0,completedQty:0}
+      r.plannedQty+=Number(w.plannedQty);r.completedQty+=Number(w.completedQty);byUnit.set(r.unit,r)
     }
-    return api.get<PaginatedResponse<WorkOrder>>('/work-orders', params)
+    return Promise.resolve({total:rows.length,activeTotal:active.length,completed,inProgress:active.filter(w=>w.status==='IN_PROGRESS').length,
+      cancelled:rows.length-active.length,delayed:active.filter(w=>!['COMPLETED','CLOSED'].includes(w.status)&&new Date(w.plannedEnd)<new Date()).length,
+      completionRate:active.length?Math.round(completed/active.length*1000)/10:0,byUnit:[...byUnit.values()]})
   },
 
   get(id: string) {
@@ -1078,6 +1100,7 @@ export interface TactTimeRow {
 export interface ProductionAnalysisRow {
   itemCode:    string
   itemName:    string
+  unit:        string
   goodQty:     number
   defectQty:   number
   totalQty:    number

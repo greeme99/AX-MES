@@ -172,16 +172,16 @@ export const MOCK_PO_SUMMARY: PoSummary = {
 
 // ── KPI Analysis ──────────────────────────────────────────────
 export const MOCK_TACT_TIME: TactTimeRow[] = [
-  { stepId:'step-1', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:1, operationCode:'SMT-01', operationName:'SMT 장착',  workCenterName:'SMT 공정',  standardTimeMin:12, actualAvgMin:11.5, sampleCount:320, achieveRatio:1.04, status:'normal' },
-  { stepId:'step-2', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:2, operationCode:'AOI-01', operationName:'AOI 검사',  workCenterName:'AOI 검사',  standardTimeMin:5,  actualAvgMin:6.2,  sampleCount:318, achieveRatio:0.81, status:'warning' },
-  { stepId:'step-3', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:3, operationCode:'ASM-01', operationName:'조립',      workCenterName:'조립',      standardTimeMin:20, actualAvgMin:19.8, sampleCount:310, achieveRatio:1.01, status:'normal' },
-  { stepId:'step-4', routingId:'rt-2', itemCode:'PA-2000', itemName:'센서 모듈 B',   sequence:1, operationCode:'SMT-02', operationName:'SMT 장착',  workCenterName:'SMT 공정',  standardTimeMin:8,  actualAvgMin:9.5,  sampleCount:42,  achieveRatio:0.84, status:'warning' },
+  { stepId:'step-1', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:1, operationCode:'SMT-01', operationName:'SMT 장착',  workCenterName:'SMT 공정',  standardTimeMin:12, actualAvgMin:11.5, sampleCount:320, achieveRatio:95.8, status:'normal' },
+  { stepId:'step-2', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:2, operationCode:'AOI-01', operationName:'AOI 검사',  workCenterName:'AOI 검사',  standardTimeMin:5,  actualAvgMin:6.2,  sampleCount:318, achieveRatio:124, status:'danger' },
+  { stepId:'step-3', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:3, operationCode:'ASM-01', operationName:'조립',      workCenterName:'조립',      standardTimeMin:20, actualAvgMin:19.8, sampleCount:310, achieveRatio:99, status:'normal' },
+  { stepId:'step-4', routingId:'rt-2', itemCode:'PA-2000', itemName:'센서 모듈 B',   sequence:1, operationCode:'SMT-02', operationName:'SMT 장착',  workCenterName:'SMT 공정',  standardTimeMin:8,  actualAvgMin:9.5,  sampleCount:42,  achieveRatio:118.8, status:'warning' },
 ]
 
 export const MOCK_PROD_ANALYSIS: ProductionAnalysisRow[] = [
-  { itemCode:'PA-1000', itemName:'전자제어모듈 A', goodQty:312, defectQty:8,  totalQty:320, defectRate:2.5,  reportCount:45 },
-  { itemCode:'PA-3000', itemName:'배터리팩 C',     goodQty:296, defectQty:2,  totalQty:298, defectRate:0.67, reportCount:28 },
-  { itemCode:'PA-5000', itemName:'하우징 E',       goodQty:87,  defectQty:3,  totalQty:90,  defectRate:3.33, reportCount:12 },
+  { itemCode:'PA-1000', itemName:'전자제어모듈 A', unit:'EA', goodQty:312, defectQty:8,  totalQty:320, defectRate:2.5,  reportCount:45 },
+  { itemCode:'PA-3000', itemName:'배터리팩 C',     unit:'EA', goodQty:296, defectQty:2,  totalQty:298, defectRate:0.67, reportCount:28 },
+  { itemCode:'PA-5000', itemName:'하우징 E',       unit:'EA', goodQty:87,  defectQty:3,  totalQty:90,  defectRate:3.33, reportCount:12 },
 ]
 
 // ── NCR ───────────────────────────────────────────────────────
