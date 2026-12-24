@@ -287,6 +287,7 @@ export default function TraceabilityScreen({ inspectionOnly = false }: { inspect
   function handleInput(e: React.ChangeEvent<HTMLInputElement>) {
     const v = e.target.value
     setQuery(v)
+    if (selectedLotNo) { setSelectedLotNo(null); clearTrace() }
     if (searchTimer.current) clearTimeout(searchTimer.current)
     searchTimer.current = setTimeout(() => search(v), 350)
   }
