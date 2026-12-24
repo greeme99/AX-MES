@@ -120,6 +120,7 @@ P23 #31 head `88bde4133c9c5c43a89a54fb1828b9c46f3efb90`에서 placeholder였던 
 합계 **A 8 + B 47 + C 45 = 100 ID**.
 
 > P26 current delta: `prod-050`, `prod-052`, `sys-cfg-002` moved from B to contract-backed A after implementing the isolated registry. Current readiness totals are **A 11 / B 44 / C 45**. This P24 table remains the original classification snapshot; P26 boundaries and evidence are documented in `P26_코드_마스터_계약.md`.
+> P27 current delta: `qa-070` now has a draft-only Item/RoutingStep mapping contract, so current totals are **A 12 / B 43 / C 45**. `qa-071` and `qa-072` remain B because the source design has no executable TSI or CTQ sampling semantics.
 
 ## P24 구현 정의와 검증 한계
 

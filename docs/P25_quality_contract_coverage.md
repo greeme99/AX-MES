@@ -37,3 +37,7 @@ Next B-group sequence:
 ## P26 delta
 
 P26 now implements the first three internal B candidates as one independent registry function: `prod-050` (`PROD_CATEGORY`), `prod-052` (`PROD_COMMON`), and `sys-cfg-002` (`SYS_COMMON`/all-domain view). These are registry readiness entries, not replacements for live enums, item/process/ERP keys, or applied production rules. Current readiness counts are **A 11 / B 44 / C 45**; initial P24 counts above remain the baseline snapshot.
+
+## P27 delta
+
+`qa-070` is implemented as one draft inspection-item mapping. It uses real Item and RoutingStep foreign keys, checks that the step's Routing belongs to the selected Item, and keeps inspection type, code, unit, version/effective dates, revision, user snapshots, optional quality reviewer assignment, and append-only history. It does not connect to `Inspection.create`, assert limits, calculate pass/fail, or block shipment. `qa-071` TSI and `qa-072` CTQ Sampling remain B until specification units/ranges, characteristic semantics, sampling populations/frequency, acceptance rules, and approval owners are defined. Current readiness totals are **A 12 / B 43 / C 45**.
