@@ -68,17 +68,19 @@ function KpiCard({ label, value, sub, color, icon: Icon }: {
 // ── 검사 등록 모달 ────────────────────────────────────────────
 function InspectionFormModal({
   workOrderId,
+  defaultInspectionType = 'IN_PROCESS',
   onSubmit,
   onClose,
 }: {
   workOrderId: string
+  defaultInspectionType?: InspectionType
   onSubmit:    (dto: CreateInspectionDto) => Promise<void>
   onClose:     () => void
 }) {
   const [operations, setOperations] = useState<Operation[]>([])
   const [form, setForm] = useState<CreateInspectionDto>({
     operationId:    '',
-    inspectionType: 'IN_PROCESS',
+    inspectionType: defaultInspectionType,
     inspectedQty:   0,
     passQty:        0,
     failQty:        0,
@@ -175,7 +177,7 @@ function InspectionFormModal({
         </div>
 
         {/* 검사 유형 */}
-        <div>
+        {!defaultInspectionType && <div>
           <label className="block text-[11px] font-medium text-gray-600 mb-1">검사 유형</label>
           <div className="flex gap-2 flex-wrap">
             {(Object.keys(TYPE_LABEL) as InspectionType[]).map(t => (
@@ -195,6 +197,8 @@ function InspectionFormModal({
             ))}
           </div>
         </div>
+
+        </div>}
 
         {/* 수량 입력 */}
         <div className="grid grid-cols-2 gap-3">
@@ -278,7 +282,7 @@ function InspectionFormModal({
 // ─────────────────────────────────────────────────────────────
 // 메인 화면
 // ─────────────────────────────────────────────────────────────
-export default function QualityInspectionScreen() {
+export default function QualityInspectionScreen({ inspectionType }: { inspectionType?: InspectionType } = {}) {
   const { can } = useAuth()
   const canWrite = !DESIGN_DEMO_MODE && can('quality:*')
   const { data: workOrders } = useWorkOrders({ limit: 50 })
@@ -294,6 +298,7 @@ export default function QualityInspectionScreen() {
     setFilter({
       workOrderId: woFilter   || undefined,
       result:      (resultFilter as QualityResult) || undefined,
+      inspectionType,
     })
   }, [woFilter, resultFilter, setFilter])
 
@@ -315,7 +320,7 @@ export default function QualityInspectionScreen() {
       {/* ── 헤더 ── */}
       <div className="flex items-center gap-3 px-4 py-2.5 bg-white border-b border-gray-200 shrink-0">
         <ClipboardCheck className="w-4 h-4 text-blue-600" />
-        <h2 className="text-[13px] font-bold text-gray-800">공정품질 검사</h2>
+        <h2 className="text-[13px] font-bold text-gray-800">{inspectionType === 'OUTGOING' ? '출하검사 실시' : '공정품질 검사'}</h2>
         <span className="text-[10px] text-gray-400">총 {total_}건</span>
         <div className="flex-1" />
         <button onClick={refresh} className="p-1.5 rounded hover:bg-gray-100 text-gray-500">
@@ -474,6 +479,7 @@ export default function QualityInspectionScreen() {
         <InspectionFormModal
           workOrderId={woFilter}
           onSubmit={handleCreate}
+          defaultInspectionType={inspectionType}
           onClose={() => setFormOpen(false)}
         />
       )}
