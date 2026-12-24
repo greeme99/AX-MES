@@ -3,6 +3,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ArchiveRelay } from './archive-relay'
+import { ERP_COMPLETION_EVENT } from './erp-completion-contract'
 
 interface CloudEvent {
   specversion: '1.0'
@@ -25,7 +26,7 @@ export class OutboxRelayService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     const intervalMs = Number(process.env.OUTBOX_RELAY_MS ?? 2000)
-    this.timer = setInterval(() => void this.drain(), intervalMs)
+    this.timer = setInterval(() => void this.drain().catch(() => this.logger.error('Outbox 배치 실패; 다음 주기 재시도')), intervalMs)
     this.logger.log(`Outbox 릴레이 시작 주기=${intervalMs}ms`)
   }
 
@@ -41,7 +42,7 @@ export class OutboxRelayService implements OnModuleInit, OnModuleDestroy {
     try {
       const pending = await this.prisma.mesOutbox.findMany({
         where: { publishedAt: null },
-        orderBy: { createdAt: 'asc' },
+        orderBy: [{ attempts: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
         take: 50,
       })
 
@@ -56,34 +57,50 @@ export class OutboxRelayService implements OnModuleInit, OnModuleDestroy {
           data: row.payload,
         }
 
-        const targets = this.resolveTargets(row.type)
-        if (targets.length === 0) {
-          // 전달 대상이 설정되지 않으면 로그 모드로 동작한다. 개발 초기 기본값이다.
-          this.logger.log(`Event 발행(로그) ${row.type} id=${row.id}`)
-          await this.markPublished(row.id)
-          delivered += 1
-          continue
-        }
-
         try {
-          for (const target of targets) {
-            const response = await fetch(target, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
+          if (row.type === ERP_COMPLETION_EVENT) {
+            // ERP receipt is a dedicated route; never send its key to generic relay targets.
+            const url = this.validTarget(process.env.ERP_COMPLETION_URL)
+            const parsed = new URL(url)
+            if (parsed.protocol !== 'https:' && !['127.0.0.1','localhost','[::1]'].includes(parsed.hostname)) {
+              throw new Error('ERP receipt requires TLS outside loopback')
+            }
+            const key = process.env.ERP_EVENT_API_KEY?.trim()
+            if (!key || key.length < 32) throw new Error('ERP receipt key is not configured or too short')
+            const response = await fetch(url, {
+              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+              headers: { 'content-type': 'application/json', 'x-api-key': key },
               body: JSON.stringify(event),
             })
-            if (!response.ok) throw new Error(`HTTP ${response.status} (${target})`)
+            if (!response.ok) throw new Error(`ERP receipt HTTP ${response.status}`)
+            const ack = await response.json() as { status?: string; eventId?: string }
+            if (ack.eventId !== event.id || !['RECEIVED','DUPLICATE'].includes(ack.status ?? '')) {
+              throw new Error('ERP durable receipt was not acknowledged')
+            }
+          } else {
+            const targets = this.resolveTargets(row.type)
+            if (targets.length === 0) {
+              if (process.env.NODE_ENV === 'production') throw new Error('Relay target is not configured')
+              // Existing explicit development log mode only.
+              this.logger.log(`Event 발행(개발 로그) ${row.type} id=${row.id}`)
+            }
+            for (const target of targets) {
+              const response = await fetch(target, {
+                method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(event),
+              })
+              if (!response.ok) throw new Error(`HTTP ${response.status}`)
+            }
           }
           await this.markPublished(row.id)
           delivered += 1
-        } catch (error) {
+        } catch {
           await this.prisma.mesOutbox.update({
             where: { id: row.id },
             data: { attempts: { increment: 1 } },
           })
-          this.logger.warn(
-            `Event 전달 실패 ${row.type} id=${row.id} :: ${(error as Error).message}`,
-          )
+          this.logger.warn(`Event 전달 미확인 ${row.type} id=${row.id}; 다음 배치 재시도`)
         }
       }
 
@@ -132,18 +149,25 @@ export class OutboxRelayService implements OnModuleInit, OnModuleDestroy {
     })
   }
 
-  /** EVENT_RELAY_MAP은 {"<eventType>":"<url>" | ["<url1>","<url2>"]} 형태의 JSON이다. */
+  private validTarget(value: unknown): string {
+    if (typeof value !== 'string' || !value.trim()) throw new Error('Relay target is missing or invalid')
+    const url = new URL(value)
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) {
+      throw new Error('Invalid HTTP relay URL')
+    }
+    return url.toString()
+  }
+
+  /** EVENT_RELAY_MAP is a map of event names to one or more HTTP URLs. Invalid config is not a success. */
   private resolveTargets(type: string): string[] {
     const raw = process.env.EVENT_RELAY_MAP
     if (!raw) return []
-    try {
-      const map = JSON.parse(raw) as Record<string, string | string[]>
-      const entry = map[type]
-      if (!entry) return []
-      return Array.isArray(entry) ? entry.filter(Boolean) : [entry]
-    } catch {
-      this.logger.warn('EVENT_RELAY_MAP 파싱 실패. 로그 모드로 동작한다.')
-      return []
-    }
+    const map: unknown = JSON.parse(raw)
+    if (!map || typeof map !== 'object' || Array.isArray(map)) throw new Error('Invalid EVENT_RELAY_MAP')
+    if (!Object.prototype.hasOwnProperty.call(map,type)) return []
+    const entry = (map as Record<string,unknown>)[type]
+    const entries = Array.isArray(entry) ? entry : [entry]
+    if (!entries.length) throw new Error('Empty relay target list')
+    return [...new Set(entries.map(target => this.validTarget(target)))]
   }
 }

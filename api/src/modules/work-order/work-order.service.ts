@@ -12,6 +12,8 @@ import { WorkOrderStatus, OperationStatus, Prisma } from '@prisma/client'
 import { KpiGateway } from '../kpi/kpi.gateway'
 import { AlarmService } from '../alarm/alarm.service'
 import { serializable } from '../../common/db/serializable'
+import { OutboxService } from '../../common/outbox/outbox.service'
+import { ERP_COMPLETION_EVENT } from '../../common/outbox/erp-completion-contract'
 
 // ── WO 번호 자동 생성 ──────────────────────────
 // 결함 이력. 접두사는 UTC 날짜(toISOString)를, 시퀀스는 로컬 자정 기준 건수를 썼다.
@@ -52,6 +54,7 @@ export class WorkOrderService {
   constructor(
     private readonly prisma:      PrismaService,
     private readonly kpiGateway:  KpiGateway,
+    private readonly outbox: OutboxService,
     @Optional() private readonly alarmService?: AlarmService,
   ) {}
 
@@ -237,6 +240,26 @@ export class WorkOrderService {
       })
       if (changed.count !== 1) throw new ConflictException('작업지시 상태가 변경되었습니다. 다시 조회하세요.')
       const updated = await tx.workOrder.findUniqueOrThrow({ where: { id }, include: { item: { select: { itemCode: true, name: true } } } })
+      // Separate ERP-facing WO completion from process-level result events; stage only.
+      // Use the final operation's aggregate, never sum intermediate operations.
+      if (dto.status === WorkOrderStatus.COMPLETED && updated.productionOrderId) {
+        const parent = await tx.productionOrder.findUniqueOrThrow({ where: { id: updated.productionOrderId } })
+        const final = await tx.operation.findFirst({ where: { workOrderId: id }, orderBy: { sequence: 'desc' } })
+        const sums = final ? await tx.productionResult.aggregate({
+          where: { operationId: final.id }, _sum: { goodQty: true, defectQty: true },
+        }) : null
+        const businessDate = woDatePrefix(now)
+        await this.outbox.enqueue(tx, ERP_COMPLETION_EVENT, {
+          workOrderId: id, workOrderNo: updated.woNumber, erpOrderNo: parent.erpOrderNo,
+          itemCode: wo.item.itemCode, unit: wo.item.unit, lotNo: updated.lotNo,
+          plannedQty: updated.plannedQty.toString(),
+          goodQty: sums?._sum.goodQty?.toString() ?? '0',
+          defectQty: sums?._sum.defectQty?.toString() ?? '0',
+          finalOperationStatus: final?.status ?? 'MISSING',
+          completedAt: now.toISOString(),
+          businessDate: businessDate.slice(0,4)+'-'+businessDate.slice(4,6)+'-'+businessDate.slice(6,8),
+        })
+      }
       return { updated, previous: wo.status }
     })
     const { updated, previous } = result

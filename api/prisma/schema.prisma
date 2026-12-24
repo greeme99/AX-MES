@@ -262,6 +262,7 @@ model WorkOrder {
   routingId       String?
   productionOrder ProductionOrder? @relation(fields: [productionOrderId], references: [id])
   productionOrderId String?        // Phase B: ERP 오더 연결 (optional — 기존 데이터 호환)
+  mpsId           String?          @unique // PP/MRP stable logical plan id; never backfill by guess
   status          WorkOrderStatus  @default(PLANNED)
   plannedQty      Decimal          @db.Decimal(15, 3)
   completedQty    Decimal          @default(0) @db.Decimal(15, 3)
