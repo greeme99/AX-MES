@@ -151,7 +151,7 @@ export class InspectionService {
       JOIN "WorkCenter" wc ON wc."id" = op."workCenterId"
       JOIN "WorkOrder" wo ON wo."id" = op."workOrderId"
       JOIN "Item" item ON item."id" = wo."itemId"
-      WHERE i."inspectionType" = ${inspectionType} AND i."inspectedAt" >= ${start} AND i."inspectedAt" < ${end}
+      WHERE i."inspectionType" = ${inspectionType}::"InspectionType" AND i."inspectedAt" >= ${start} AND i."inspectedAt" < ${end}
       GROUP BY ${groupExpression}, ${labelExpression}, ${detailExpression}, item."unit"
       ORDER BY "label" ASC, "unitCode" ASC
     `)
