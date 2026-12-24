@@ -76,7 +76,7 @@ export class KpiGateway implements OnGatewayInit, OnGatewayConnection, OnGateway
 
         // KPI 임계값 기반 알람 체크
         if (this.alarmService) {
-          this._checkKpiThresholds(kpi)
+          await this._checkKpiThresholds(kpi)
         }
       } catch (err) {
         this.logger.error('KPI broadcast error', err)
@@ -85,7 +85,7 @@ export class KpiGateway implements OnGatewayInit, OnGatewayConnection, OnGateway
   }
 
   // ── KPI 임계값 알람 체크 ──────────────────────────
-  private _checkKpiThresholds(kpi: DashboardKpi) {
+  private async _checkKpiThresholds(kpi: DashboardKpi) {
     if (!this.alarmService) return
 
     // ① OEE 체크
@@ -93,14 +93,14 @@ export class KpiGateway implements OnGatewayInit, OnGatewayConnection, OnGateway
     if (oeeKpi) {
       const oee = Number(oeeKpi.value)
       if (oee < THRESHOLDS.OEE_CRITICAL) {
-        const alarm = this.alarmService.create({
+        const alarm = await this.alarmService.create({
           severity: 'CRITICAL', category: 'KPI', code: 'OEE_CRITICAL',
           title: 'OEE 위험 수준',
           message: `현재 OEE ${oee}% — 임계값(${THRESHOLDS.OEE_CRITICAL}%) 미만`,
         })
         if (alarm) this.server.emit('alarm:new', alarm)
       } else if (oee < THRESHOLDS.OEE_WARNING) {
-        const alarm = this.alarmService.create({
+        const alarm = await this.alarmService.create({
           severity: 'WARNING', category: 'KPI', code: 'OEE_WARNING',
           title: 'OEE 경고 수준',
           message: `현재 OEE ${oee}% — 임계값(${THRESHOLDS.OEE_WARNING}%) 미만`,
@@ -114,14 +114,14 @@ export class KpiGateway implements OnGatewayInit, OnGatewayConnection, OnGateway
     if (defectKpi) {
       const rate = Number(defectKpi.value)
       if (rate > THRESHOLDS.DEFECT_RATE_CRITICAL) {
-        const alarm = this.alarmService.create({
+        const alarm = await this.alarmService.create({
           severity: 'CRITICAL', category: 'KPI', code: 'DEFECT_RATE_CRITICAL',
           title: '불량률 위험 수준',
           message: `현재 불량률 ${rate}% — 임계값(${THRESHOLDS.DEFECT_RATE_CRITICAL}%) 초과`,
         })
         if (alarm) this.server.emit('alarm:new', alarm)
       } else if (rate > THRESHOLDS.DEFECT_RATE_WARNING) {
-        const alarm = this.alarmService.create({
+        const alarm = await this.alarmService.create({
           severity: 'WARNING', category: 'KPI', code: 'DEFECT_RATE_WARNING',
           title: '불량률 경고 수준',
           message: `현재 불량률 ${rate}% — 임계값(${THRESHOLDS.DEFECT_RATE_WARNING}%) 초과`,
@@ -135,7 +135,7 @@ export class KpiGateway implements OnGatewayInit, OnGatewayConnection, OnGateway
     if (downKpi) {
       const downCount = Number(downKpi.value)
       if (downCount >= THRESHOLDS.DOWN_MACHINE_CRITICAL) {
-        const alarm = this.alarmService.create({
+        const alarm = await this.alarmService.create({
           severity: 'CRITICAL', category: 'KPI', code: 'DOWN_MACHINE_CRITICAL',
           title: '다수 설비 DOWN',
           message: `DOWN 설비 ${downCount}대 — 즉시 조치 필요`,
@@ -149,7 +149,7 @@ export class KpiGateway implements OnGatewayInit, OnGatewayConnection, OnGateway
     if (delayKpi) {
       const delayed = Number(delayKpi.value)
       if (delayed > 3) {
-        const alarm = this.alarmService.create({
+        const alarm = await this.alarmService.create({
           severity: 'WARNING', category: 'KPI', code: 'PRODUCTION_DELAY',
           title: '다수 WO 지연',
           message: `${delayed}건의 작업지시가 계획 기간을 초과했습니다`,

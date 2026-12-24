@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
+import { serializable } from '../../common/db/serializable'
 
 // ── 알람 타입 정의 ────────────────────────────────────────────
 export type AlarmSeverity = 'CRITICAL' | 'WARNING' | 'INFO'
@@ -32,8 +33,6 @@ export const THRESHOLDS = {
 @Injectable()
 export class AlarmService {
   private readonly logger = new Logger(AlarmService.name)
-  private alarms: Alarm[] = []
-  private readonly MAX_ALARMS = 200
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -41,99 +40,90 @@ export class AlarmService {
   private readonly DEDUP_MS = 5 * 60 * 1000
 
   // ── 알람 생성 ─────────────────────────────────────────────
-  create(input: Omit<Alarm, 'id' | 'createdAt'>): Alarm {
-    // 중복 체크
-    const now = Date.now()
-    const isDup = this.alarms.some(a =>
-      a.code === input.code &&
-      a.sourceId === input.sourceId &&
-      !a.acknowledgedAt &&
-      (now - new Date(a.createdAt).getTime()) < this.DEDUP_MS
-    )
-    if (isDup) return this.alarms.find(
-      a => a.code === input.code && a.sourceId === input.sourceId && !a.acknowledgedAt
-    )!
-
-    const alarm: Alarm = {
-      ...input,
-      id: `alarm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      createdAt: new Date().toISOString(),
-    }
-
-    this.alarms.unshift(alarm)
-
-    // 최대 200개 유지
-    if (this.alarms.length > this.MAX_ALARMS) {
-      this.alarms = this.alarms.slice(0, this.MAX_ALARMS)
-    }
-
-    // DB 병행 기록 (Phase A 이중화 — 실패해도 인메모리 동작 유지)
-    this.prisma.alert
-      .create({
-        data: {
-          alertType: alarm.category,
-          severity: alarm.severity,
-          sourceType: alarm.category,
-          sourceId: alarm.sourceId ?? alarm.sourceRef ?? 'unknown',
-          message: `${alarm.title}: ${alarm.message}`,
-        },
+  async create(input: Omit<Alarm, 'id' | 'createdAt'>): Promise<Alarm> {
+    const sourceId = input.sourceId ?? input.sourceRef ?? 'unknown'
+    const since = new Date(Date.now() - this.DEDUP_MS)
+    // Serializable DB dedup closes the cross-instance race and makes create durable
+    // before the caller emits the event or can acknowledge it.
+    const row = await serializable(this.prisma, async tx => {
+      const existing = await tx.alert.findFirst({
+        where: { code: input.code, sourceId, status: 'OPEN', createdAt: { gte: since } },
+        orderBy: { createdAt: 'desc' },
       })
-      .then((row) => { alarm.dbId = row.id })
-      .catch((err) => this.logger.warn(`Alert 영속화 실패: ${err.message}`))
-
+      if (existing) return existing
+      return tx.alert.create({ data: {
+        alertType: input.category, severity: input.severity, code: input.code,
+        title: input.title, sourceType: input.category, sourceId, sourceRef: input.sourceRef,
+        message: input.message,
+      } })
+    }, true)
+    const alarm = this.toAlarm(row)
     this.logger.warn(`[${alarm.severity}] ${alarm.code}: ${alarm.message}`)
     return alarm
   }
 
+  private toAlarm(row: { id: string; alertType: string; severity: string; code: string | null; title: string | null; sourceType: string; sourceId: string; sourceRef: string | null; message: string; createdAt: Date; status: string; acknowledgedAt: Date | null; acknowledgedBy: string | null }): Alarm {
+    const type = row.alertType === 'EQUIPMENT' ? 'MACHINE' : row.alertType
+    const category = (['MACHINE', 'WORK_ORDER', 'QUALITY', 'KPI', 'INVENTORY'].includes(type)
+      ? type : (['MACHINE', 'WORK_ORDER', 'QUALITY', 'KPI', 'INVENTORY'].includes(row.sourceType) ? row.sourceType : 'KPI')) as AlarmCategory
+    const severity = (['CRITICAL', 'WARNING', 'INFO'].includes(row.severity) ? row.severity : 'INFO') as AlarmSeverity
+    const [legacyTitle, ...legacyMessage] = row.message.split(': ')
+    return {
+      id: row.id, dbId: row.id, severity, category, code: row.code ?? row.alertType,
+      title: row.title ?? legacyTitle, message: row.title ? row.message : (legacyMessage.join(': ') || row.message),
+      sourceId: row.sourceId === 'unknown' ? undefined : row.sourceId, sourceRef: row.sourceRef ?? undefined,
+      createdAt: row.createdAt.toISOString(),
+      ...(row.acknowledgedAt ? { acknowledgedAt: row.acknowledgedAt.toISOString() } : {}),
+      ...(row.acknowledgedBy ? { acknowledgedBy: row.acknowledgedBy } : {}),
+    }
+  }
+
   // ── 조회 ─────────────────────────────────────────────────
-  findAll(opts?: {
+  async findAll(opts?: {
     severity?:     AlarmSeverity
     category?:     AlarmCategory
     unackOnly?:    boolean
     page?:         number
     limit?:        number
-  }): { data: Alarm[]; total: number; unackCount: number } {
-    let filtered = [...this.alarms]
-
-    if (opts?.severity)  filtered = filtered.filter(a => a.severity === opts.severity)
-    if (opts?.category)  filtered = filtered.filter(a => a.category === opts.category)
-    if (opts?.unackOnly) filtered = filtered.filter(a => !a.acknowledgedAt)
-
-    const total     = filtered.length
-    const unackCount = this.alarms.filter(a => !a.acknowledgedAt).length
-    const page  = opts?.page  ?? 1
-    const limit = opts?.limit ?? 50
-    const data  = filtered.slice((page - 1) * limit, page * limit)
-
-    return { data, total, unackCount }
+  }): Promise<{ data: Alarm[]; total: number; unackCount: number }> {
+    const page = Math.max(1, opts?.page ?? 1)
+    const limit = Math.min(200, Math.max(1, opts?.limit ?? 50))
+    const where = {
+      ...(opts?.severity ? { severity: opts.severity } : {}),
+      ...(opts?.category ? { alertType: opts.category } : {}),
+      ...(opts?.unackOnly ? { status: 'OPEN' as const } : {}),
+    }
+    const [rows, total, unackCount] = await Promise.all([
+      this.prisma.alert.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit }),
+      this.prisma.alert.count({ where }),
+      this.prisma.alert.count({ where: { status: 'OPEN' } }),
+    ])
+    return { data: rows.map(row => this.toAlarm(row)), total, unackCount }
   }
 
-  getUnackCount(): number {
-    return this.alarms.filter(a => !a.acknowledgedAt).length
+  getUnackCount(): Promise<number> {
+    return this.prisma.alert.count({ where: { status: 'OPEN' } })
   }
 
   // ── 확인 (개별) ────────────────────────────────────────────
-  acknowledge(id: string, by = 'system'): Alarm | null {
-    const alarm = this.alarms.find(a => a.id === id)
-    if (!alarm) return null
-    alarm.acknowledgedAt = new Date().toISOString()
-    alarm.acknowledgedBy = by
-    if (alarm.dbId) this._ackDb(alarm.dbId, by)
-    return alarm
+  async acknowledge(id: string, by: string): Promise<Alarm | null> {
+    const result = await this.prisma.alert.updateMany({
+      where: { id, status: 'OPEN' },
+      data: { status: 'ACK', acknowledgedBy: by, acknowledgedAt: new Date() },
+    })
+    const row = await this.prisma.alert.findUnique({ where: { id } })
+    if (!row) return null
+    if (result.count > 0) return this.toAlarm(row)
+    return this.toAlarm(row)
   }
 
   // ── 전체 확인 ────────────────────────────────────────────
-  acknowledgeAll(by = 'system'): number {
-    let count = 0
-    for (const a of this.alarms) {
-      if (!a.acknowledgedAt) {
-        a.acknowledgedAt = new Date().toISOString()
-        a.acknowledgedBy = by
-        if (a.dbId) this._ackDb(a.dbId, by)
-        count++
-      }
-    }
-    return count
+  async acknowledgeAll(by: string): Promise<number> {
+    const result = await this.prisma.alert.updateMany({
+      where: { status: 'OPEN' },
+      data: { status: 'ACK', acknowledgedBy: by, acknowledgedAt: new Date() },
+    })
+    return result.count
   }
 
   // ── DB Alert 조회 (영속 알람 — /alerts/live) ────────────────
@@ -147,21 +137,10 @@ export class AlarmService {
 
   // ── DB Alert 확인 처리 (OPEN → ACK, 역방향 금지) ───────────
   async ackAlert(id: string, by = 'system') {
-    const alert = await this.prisma.alert.findUnique({ where: { id } })
-    if (!alert) return null
-    if (alert.status !== 'OPEN') return alert // 이미 ACK/CLOSED — 상태머신 보호
-    return this.prisma.alert.update({
-      where: { id },
+    await this.prisma.alert.updateMany({
+      where: { id, status: 'OPEN' },
       data: { status: 'ACK', acknowledgedBy: by, acknowledgedAt: new Date() },
     })
-  }
-
-  private _ackDb(dbId: string, by: string): void {
-    this.prisma.alert
-      .updateMany({
-        where: { id: dbId, status: 'OPEN' },
-        data: { status: 'ACK', acknowledgedBy: by, acknowledgedAt: new Date() },
-      })
-      .catch(err => this.logger.warn(`Alert ACK 영속화 실패: ${err.message}`))
+    return this.prisma.alert.findUnique({ where: { id } })
   }
 }

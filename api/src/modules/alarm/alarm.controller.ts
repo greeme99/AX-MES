@@ -1,8 +1,12 @@
 import {
-  Controller, Get, Patch, Param, Query,
+  Controller, Get, Patch, Param, Query, Req,
 } from '@nestjs/common'
 import { ApiTags, ApiOperation } from '@nestjs/swagger'
 import { AlarmService, AlarmSeverity, AlarmCategory } from './alarm.service'
+import { WritePermission } from '../auth/guards/access-policy'
+
+type AlarmRequest = { user?: { sub?: string; username?: string } }
+const actor = (req: AlarmRequest) => req.user?.username || req.user?.sub || 'system'
 
 @ApiTags('Alarm – 알람/예외')
 @Controller('alarms')
@@ -31,22 +35,24 @@ export class AlarmController {
   // GET /api/alarms/count
   @Get('count')
   @ApiOperation({ summary: '미확인 알람 수' })
-  getCount() {
-    return { unackCount: this.alarmService.getUnackCount() }
+  async getCount() {
+    return { unackCount: await this.alarmService.getUnackCount() }
   }
 
   // PATCH /api/alarms/:id/acknowledge
   @Patch(':id/acknowledge')
   @ApiOperation({ summary: '알람 확인 처리' })
-  acknowledge(@Param('id') id: string) {
-    return this.alarmService.acknowledge(id)
+  @WritePermission('alarm:ack')
+  acknowledge(@Param('id') id: string, @Req() req: AlarmRequest) {
+    return this.alarmService.acknowledge(id, actor(req))
   }
 
   // PATCH /api/alarms/acknowledge-all
   @Patch('acknowledge-all')
   @ApiOperation({ summary: '전체 알람 확인 처리' })
-  acknowledgeAll() {
-    const count = this.alarmService.acknowledgeAll()
+  @WritePermission('alarm:ack')
+  async acknowledgeAll(@Req() req: AlarmRequest) {
+    const count = await this.alarmService.acknowledgeAll(actor(req))
     return { acknowledged: count }
   }
 }
@@ -67,7 +73,8 @@ export class AlertController {
   // PATCH /api/alerts/:id/ack
   @Patch(':id/ack')
   @ApiOperation({ summary: '알람 확인 처리 (DB, OPEN→ACK)' })
-  ack(@Param('id') id: string) {
-    return this.alarmService.ackAlert(id)
+  @WritePermission('alarm:ack')
+  ack(@Param('id') id: string, @Req() req: AlarmRequest) {
+    return this.alarmService.ackAlert(id, actor(req))
   }
 }
