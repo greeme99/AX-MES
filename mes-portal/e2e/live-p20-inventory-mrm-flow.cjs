@@ -39,7 +39,7 @@ async function check(id,fn){try{await fn();results.push({id,pass:true});console.
   await page.goto(web.origin+menu('MRM','mrm-032'));await page.getByRole('heading',{name:'BOM 설계'}).waitFor({timeout:8000});const bomRow=page.getByRole('button').filter({hasText:'P20-PROD-'+suffix});await bomRow.waitFor({timeout:7000});await bomRow.click();await page.getByText('P20-COMP-'+suffix).waitFor({timeout:7000});await page.getByText('2.500',{exact:true}).waitFor({timeout:5000});
  });
  await check('P20-03 standard time uses RoutingStep values, not planned logistics dates',async()=>{
-  await page.goto(web.origin+menu('MRM','mrm-033'));await page.getByRole('heading',{name:'작업표준시간'}).waitFor({timeout:8000});await page.getByText('P20-CUT').waitFor({timeout:7000});await page.getByText('3.5',{exact:true}).waitFor({timeout:5000});await page.getByText('P20-ASSY').waitFor({timeout:7000});await page.getByText('7',{exact:true}).waitFor({timeout:5000});
+  await page.goto(web.origin+menu('MRM','mrm-033'));await page.getByRole('heading',{name:'작업표준시간'}).waitFor({timeout:8000});await page.getByText('P20-CUT').waitFor({timeout:7000});await page.getByText('3.5',{exact:true}).waitFor({timeout:5000});await page.getByText('P20-ASSY').waitFor({timeout:7000});await page.getByText('7.0',{exact:true}).waitFor({timeout:5000});
  });
  await check('P20-04 viewer reads all four screens without mutation requests',async()=>{
   await page.context().close();await login('p20-viewer',menu('물류','log-090'));let writes=0;page.on('request',r=>{if(r.url().includes('/api/')&&['POST','PATCH','DELETE'].includes(r.method()))writes++});
