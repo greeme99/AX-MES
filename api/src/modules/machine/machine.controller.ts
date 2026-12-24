@@ -62,7 +62,7 @@ export class MachineController {
   }
 
   @Get(':id/oee')
-  @ApiOperation({ summary: '설비 금일 OEE (가동률) 계산' })
+  @ApiOperation({ summary: '설비 금일 관측 상태시간 (계획/OEE가 아님)' })
   getOee(@Param('id') id: string) {
     return this.machineService.getOee(id)
   }
