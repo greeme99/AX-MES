@@ -84,24 +84,40 @@ export class MachineService {
     // WorkCenter 존재 확인
     const wc = await this.prisma.workCenter.findUnique({ where: { id: dto.workCenterId } })
     if (!wc) throw new MesNotFoundException('WorkCenter', dto.workCenterId)
+    if (!wc.isActive) throw new BadRequestException('비활성 작업장에는 설비를 등록할 수 없습니다.')
 
-    return this.prisma.$transaction(async (tx) => {
-      const machine = await tx.machine.create({
-        data: {
-          ...dto,
-          installDate: dto.installDate ? new Date(dto.installDate) : undefined,
-        },
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const machine = await tx.machine.create({
+          data: {
+            ...dto,
+            installDate: dto.installDate ? new Date(dto.installDate) : undefined,
+          },
+        })
+        // 초기 상태: IDLE
+        await tx.machineStatusLog.create({
+          data: { machineId: machine.id, status: MachineStatusType.IDLE },
+        })
+        return machine
       })
-      // 초기 상태: IDLE
-      await tx.machineStatusLog.create({
-        data: { machineId: machine.id, status: MachineStatusType.IDLE },
-      })
-      return machine
-    })
+    } catch (error) {
+      // A concurrent registration can pass the read-before-create check; keep
+      // the unique constraint as the arbiter and return the same domain conflict.
+      if ((error as { code?: string }).code === 'P2002') {
+        throw new ConflictException(`설비 코드 [${dto.machineCode}] 가 이미 존재합니다.`)
+      }
+      throw error
+    }
   }
 
   async update(id: string, dto: UpdateMachineDto): Promise<Machine> {
-    await this.findOne(id)
+    const current = await this.findOne(id)
+    const nextWorkCenterId = dto.workCenterId ?? current.workCenterId
+    if (dto.workCenterId || dto.isActive === true) {
+      const wc = await this.prisma.workCenter.findUnique({ where: { id: nextWorkCenterId } })
+      if (!wc) throw new MesNotFoundException('WorkCenter', nextWorkCenterId)
+      if (!wc.isActive) throw new BadRequestException('비활성 작업장으로 설비를 이동할 수 없습니다.')
+    }
     return this.prisma.machine.update({
       where: { id },
       data: {
@@ -112,38 +128,45 @@ export class MachineService {
   }
 
   async remove(id: string): Promise<Machine> {
-    const machine = await this.findOne(id)
-
-    // 진행 중 Operation 확인
-    const activeOps = await this.prisma.operation.count({
-      where: { machineId: id, status: 'IN_PROGRESS' },
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Machine" WHERE "id" = ${id} FOR UPDATE`
+      if (!locked.length) throw new MesNotFoundException('Machine', id)
+      const machine = await tx.machine.findUnique({ where: { id } })
+      if (!machine) throw new MesNotFoundException('Machine', id)
+      const latest = await tx.machineStatusLog.findFirst({ where: { machineId: id }, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }] })
+      if (latest?.status === MachineStatusType.RUNNING || latest?.status === MachineStatusType.SETUP) {
+        throw new ConflictException('가동 또는 준비 중인 설비는 비활성화할 수 없습니다.')
+      }
+      const activeOps = await tx.operation.count({ where: { machineId: id, status: 'IN_PROGRESS' } })
+      if (activeOps > 0) throw new ConflictException('진행 중인 공정이 있어 비활성화할 수 없습니다.')
+      return tx.machine.update({ where: { id }, data: { isActive: false } })
     })
-    if (activeOps > 0) throw new ConflictException(`진행 중인 공정이 있어 비활성화할 수 없습니다.`)
-
-    return this.prisma.machine.update({ where: { id }, data: { isActive: false } })
   }
 
   // ── 상태 변경 (상태머신) ───────────────────────
   async changeStatus(id: string, dto: ChangeMachineStatusDto) {
-    await this.findOne(id)
-
-    // 현재 상태 조회
-    const latest = await this.prisma.machineStatusLog.findFirst({
-      where: { machineId: id },
-      orderBy: { startedAt: 'desc' },
-    })
-
-    const currentStatus = latest?.status ?? MachineStatusType.IDLE
-
-    // 전이 허용 검사
-    const allowed = ALLOWED_TRANSITIONS[currentStatus]
-    if (!allowed.includes(dto.status)) {
-      throw new BadRequestException(
-        `[${currentStatus}] → [${dto.status}] 전이는 허용되지 않습니다. 허용: ${allowed.join(', ')}`,
-      )
-    }
-
     return this.prisma.$transaction(async (tx) => {
+      // Serialize state transitions per equipment and read the current state
+      // only after acquiring the lock, so concurrent requests cannot both use
+      // the same stale status as their transition source.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Machine" WHERE "id" = ${id} FOR UPDATE`
+      if (!locked.length) throw new MesNotFoundException('Machine', id)
+      const machine = await tx.machine.findUnique({ where: { id }, select: { machineCode: true, name: true, isActive: true } })
+      if (!machine) throw new MesNotFoundException('Machine', id)
+      if (!machine.isActive) throw new BadRequestException('비활성 설비는 상태를 변경할 수 없습니다.')
+
+      const latest = await tx.machineStatusLog.findFirst({
+        where: { machineId: id },
+        orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      })
+      const currentStatus = latest?.status ?? MachineStatusType.IDLE
+      const allowed = ALLOWED_TRANSITIONS[currentStatus]
+      if (!allowed.includes(dto.status)) {
+        throw new BadRequestException(
+          `[${currentStatus}] → [${dto.status}] 전이는 허용되지 않습니다. 허용: ${allowed.join(', ')}`,
+        )
+      }
+
       // 이전 로그 종료 처리
       if (latest && !latest.endedAt) {
         await tx.machineStatusLog.update({
@@ -172,7 +195,6 @@ export class MachineService {
 
       // DOWN 전이 → 즉시 알람
       if (dto.status === MachineStatusType.DOWN && this.alarmService) {
-        const machine = await tx.machine.findUnique({ where: { id } })
         const alarm = this.alarmService.create({
           severity:   'CRITICAL',
           category:   'MACHINE',

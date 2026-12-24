@@ -11,6 +11,8 @@ import DetailPlaceholder from '@/components/DetailPlaceholder'
 const WorkOrderScreen     = lazy(() => import('@/components/screens/WorkOrderScreen'))
 const OperationScreen     = lazy(() => import('@/components/screens/OperationScreen'))
 const MachineScreen       = lazy(() => import('@/components/screens/MachineScreen'))
+const EquipmentMasterScreen = lazy(() => import('@/components/screens/EquipmentMasterScreen'))
+const MachineEventScreen = lazy(() => import('@/components/screens/MachineEventScreen'))
 const ObservedRuntimeScreen = lazy(() => import('@/components/screens/ObservedRuntimeScreen'))
 const MachineDowntimeScreen = lazy(() => import('@/components/screens/MachineDowntimeScreen'))
 const ItemScreen          = lazy(() => import('@/components/screens/ItemScreen'))
@@ -51,6 +53,9 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
 
   // ── 설비 > 설비현황(MES) ───────────────────────
   'mes-mc-001':   MachineScreen,       // 설비 현황판
+  'eqp-050':      EquipmentMasterScreen, // 설비 기준정보
+  'mrm-010':      () => <EquipmentMasterScreen screenId="mrm-010" />, // 장비 기준정보 (Machine contract)
+  'prod-031':     MachineEventScreen, // 저장된 설비 이벤트만
 
   // ── MRM > 기준정보(MES) ────────────────────────
   'mes-item-001':  ItemScreen,          // 품목 마스터
