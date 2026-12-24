@@ -34,6 +34,7 @@ import { CodeMasterModule } from './modules/code-master/code-master.module'
 import { InspectionMappingModule } from './modules/inspection-mapping/inspection-mapping.module'
 import { QualityImprovementModule } from './modules/quality-improvement/quality-improvement.module'
 import { PlanningMasterModule } from './modules/planning-master/planning-master.module'
+import { PlanExceptionModule } from './modules/plan-exception/plan-exception.module'
 
 @Module({
   imports: [
@@ -107,6 +108,7 @@ import { PlanningMasterModule } from './modules/planning-master/planning-master.
     InspectionMappingModule,
     QualityImprovementModule,
     PlanningMasterModule,
+    PlanExceptionModule,
 
     // ── 실시간 KPI (Step 2 4순위) ─────────────
     KpiModule,

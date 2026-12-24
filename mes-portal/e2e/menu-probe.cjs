@@ -14,6 +14,7 @@ const required=['ai-quality-001','design-001','design-002','design-003','design-
 required.push('qa-002','qa-003','mfgq-031');
 required.push('mfgq-030','qa-020','qa-031','mrm-004','mrm-013');
 required.push('prod-050','prod-052','sys-cfg-002');
+required.push('prod-003','prod-004');
 required.push('qa-070','mfgq-021','mfgq-024','mrm-030','prod-002');
 const mappedIds=new Set(mapped.map(x=>x.id));
 assert.deepEqual(required.filter(id=>!mappedIds.has(id)),[],'Previously implemented menu route was lost');
@@ -34,6 +35,7 @@ try{const res=await page.goto((process.env.BASE_URL||'http://127.0.0.1:3101')+e.
 await screen.waitFor({state:'visible',timeout:15000});
 const expectedState=ids.has(e.id)?'implemented':'placeholder';const implementationState=await screen.getAttribute('data-screen-state');assert.equal(implementationState,expectedState,'Wrong screen rendering for '+e.id);
 if(expectedState==='implemented')await screen.getByText('화면 로딩 중…',{exact:true}).waitFor({state:'hidden',timeout:15000});
+if((e.id==='prod-003'||e.id==='prod-004')&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.match(await screen.innerText(),/생산계획·작업지시·수주를 변경하거나 확정하지 않습니다/,'P30 must state that proposed adjustments do not apply');assert.equal(mutations.length,0,'P30 demo must remain read-only');assert.equal(await screen.getByRole('button',{name:/예외 기록|초안 저장/}).count(),0,'P30 demo must expose no write action');}
 if(e.id==='mfgq-010'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true')assert.equal(await screen.getByRole('button',{name:'검사 등록',exact:true}).isEnabled(),false,'demo outgoing inspection must stay read-only');
 if(['qa-002','qa-003','mfgq-031'].includes(e.id)&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.equal(mutations.length,0,'P24 demo monitoring must not mutate data');assert.match(await screen.innerText(),/실제 검사 기록 조회는 데모 모드에서 제공하지 않습니다/,'demo quality monitoring must disclose unavailable real records');assert.equal(await screen.getByRole('button',{name:/등록|저장|판정|승인|출하|해제/}).count(),0,'demo quality monitoring must expose no write action');}
 if(e.id==='mfgq-012'){await screen.getByText(/LOT 검사결과 조회/).first().waitFor({state:'visible',timeout:5000});assert.match(await screen.innerText(),/LOT 검사결과 조회/,'LOT inquiry screen must use trace API');}
