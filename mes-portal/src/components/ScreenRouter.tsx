@@ -20,6 +20,7 @@ const ProductionDashboard = lazy(() => import('@/components/screens/ProductionDa
 const WorkCenterScreen         = lazy(() => import('@/components/screens/WorkCenterScreen'))
 const OperatorScreen           = lazy(() => import('@/components/screens/OperatorScreen'))
 const QualityInspectionScreen  = lazy(() => import('@/components/screens/QualityInspectionScreen'))
+const InspectionMonitoringScreen = lazy(() => import('@/components/screens/InspectionMonitoringScreen'))
 const TraceabilityScreen        = lazy(() => import('@/components/screens/TraceabilityScreen'))
 const AlarmScreen               = lazy(() => import('@/components/screens/AlarmScreen'))
 const NcrScreen                 = lazy(() => import('@/components/screens/NcrScreen'))
@@ -68,6 +69,9 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'mfgq-010':  () => <QualityInspectionScreen inspectionType="OUTGOING" />, // 출하검사 실시
   'mfgq-003':  () => <ProductionAnalysisScreen processQuality />, // 최종공정 불량률
   'mfgq-012':  () => <TraceabilityScreen inspectionOnly />, // LOT 검사결과 조회
+  'qa-002':    () => <InspectionMonitoringScreen screenId="qa-002" />,
+  'qa-003':    () => <InspectionMonitoringScreen screenId="qa-003" />,
+  'mfgq-031':  () => <InspectionMonitoringScreen screenId="mfgq-031" />, // 출하검사 집계, 출하 승인 아님
 
   // ── Step 2: 알람 & 예외 ────────────────────────────
   'mes-alarm-001': AlarmScreen,          // 알람 & 예외 현황

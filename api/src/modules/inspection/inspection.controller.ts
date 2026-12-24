@@ -22,6 +22,12 @@ export class InspectionController {
     return this.inspectionService.findAll(query)
   }
 
+  @Get('monitoring')
+  @ApiOperation({ summary: '기간별 공정/출하 검사 모니터링 (실제 검사 레코드 집계)' })
+  getMonitoring(@Query() query: { inspectionType?: string; from?: string; to?: string; groupBy?: string }) {
+    return this.inspectionService.getMonitoring(query)
+  }
+
   @Get('by-operation/:operationId')
   @ApiOperation({ summary: '공정별 검사 목록' })
   findByOperation(@Param('operationId') operationId: string) {
