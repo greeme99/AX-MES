@@ -1497,6 +1497,8 @@ export interface ProductionOrder {
   unit:         string
   planQty:      number
   completedQty: number
+  allocatedQty: number
+  remainingQty: number
   progressRate: number
   dueDate:      string
   isOverdue:    boolean

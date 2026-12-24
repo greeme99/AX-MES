@@ -148,11 +148,16 @@ function linkedWorkOrders(...ids: string[]): ProductionOrder['workOrders'] {
   )
 }
 
-export const MOCK_PRODUCTION_ORDERS: ProductionOrder[] = [
+const sampleProductionOrders: Omit<ProductionOrder, 'allocatedQty' | 'remainingQty'>[] = [
   { id:'po-1', erpOrderNo:'ERP-2026-001', itemId:'item-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', unit:'EA', planQty:500, completedQty:320, progressRate:64, dueDate:d(-1), isOverdue:true, priorityCode:'HIGH', status:'IN_PROGRESS', syncedAt:now, customer:'데모 고객 A', workOrders:linkedWorkOrders('wo-001') },
   { id:'po-2', erpOrderNo:'ERP-2026-002', itemId:'item-2', itemCode:'PA-2000', itemName:'센서 모듈 B', unit:'EA', planQty:200, completedQty:0, progressRate:0, dueDate:d(5), isOverdue:false, priorityCode:'NORMAL', status:'PLANNED', syncedAt:now, customer:'데모 고객 B', workOrders:linkedWorkOrders('wo-002') },
   { id:'po-3', erpOrderNo:'ERP-2026-003', itemId:'item-3', itemCode:'PA-3000', itemName:'배터리팩 C', unit:'EA', planQty:300, completedQty:298, progressRate:99, dueDate:d(-2), isOverdue:false, priorityCode:'URGENT', status:'COMPLETED', syncedAt:now, customer:'데모 고객 C', workOrders:linkedWorkOrders('wo-003') },
 ]
+
+export const MOCK_PRODUCTION_ORDERS: ProductionOrder[] = sampleProductionOrders.map(order => {
+  const allocatedQty = order.workOrders.filter(w => w.status !== 'CANCELLED').reduce((sum, w) => sum + w.plannedQty, 0)
+  return { ...order, allocatedQty, remainingQty: Math.max(0, order.planQty - allocatedQty) }
+})
 
 const demoOrdersByStatus = new Map<ProductionOrder['status'], number>()
 for (const order of MOCK_PRODUCTION_ORDERS) {

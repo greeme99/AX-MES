@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [operation, session, bootstrap-role, quality, material, logistics]
+        suite: [operation, session, bootstrap-role, quality, material, logistics, orders]
     services:
       postgres:
         image: postgres:16
@@ -89,10 +89,10 @@ jobs:
       OUTBOX_RELAY_MS: '3600000'
     steps:
       - uses: actions/checkout@v4
-      # Pin separately reviewed P6-A backend (#13) while portal and backend stacks are independent.
+      # Pin separately reviewed P7-A backend (#15) while portal and backend stacks are independent.
       - uses: actions/checkout@v4
         with:
-          ref: a1d4196f31a0b7fb636a7e19d559606850dade81
+          ref: 1cbc24501a2605570baadd74ddba94a79c5d88f7
           path: backend-snapshot
       - uses: actions/setup-node@v4
         with:

@@ -113,7 +113,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
 
   // ── Phase B: 생산오더 (ERP 수주) ────────────────────
   'scm-ord-001': ProductionOrderScreen, // 수주 현황 조회
-  'scm-ord-002': ProductionOrderScreen, // 수주 대비 납기 분석
+  'scm-ord-002': () => <ProductionOrderScreen analysisOnly />, // 수주 대비 납기 분석
 
   // ── Step 3-I: 제조설계 BOM / Routing ─────────────────────────
   'design-001': ItemScreen,           // 제품 기준정보 (품목 마스터 재활용)
