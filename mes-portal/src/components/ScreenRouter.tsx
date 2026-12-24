@@ -36,6 +36,7 @@ const BomDesignScreen           = lazy(() => import('@/components/screens/BomDes
 const ProcessStandardScreen     = lazy(() => import('@/components/screens/ProcessStandardScreen'))
 const DemandForecastScreen      = lazy(() => import('@/components/screens/DemandForecastScreen'))
 const InventoryScreen           = lazy(() => import('@/components/screens/InventoryScreen'))
+const SemiProductStockScreen      = lazy(() => import('@/components/screens/SemiProductStockScreen'))
 const ProductionOrderScreen     = lazy(() => import('@/components/screens/ProductionOrderScreen'))
 
 // screenId → 컴포넌트 매핑 테이블
@@ -123,6 +124,10 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'log-012': () => <LogisticsMoveScreen initialTab="history" />, // 이동지시 기록 조회 (전표 원문 아님)
   'log-062': () => <ShipmentScreen initialTab="pallet" />, // 실제 출하 Pallet/LOT 기록
   'log-060': InventoryScreen,       // 재고/WIP 현황 (Phase A)
+  'log-090': SemiProductStockScreen, // 반제품 재고 원장 집계 (조회 전용)
+  'mrm-031': ProcessStandardScreen, // 공정정보 (실제 Routing 조회)
+  'mrm-032': BomDesignScreen, // BOM 정보 (실제 BOM API)
+  'mrm-033': () => <TactTimeScreen title="작업표준시간" />, // RoutingStep standardTimeMin
 
   // ── Phase B: 생산오더 (ERP 수주) ────────────────────
   'scm-ord-001': ProductionOrderScreen, // 수주 현황 조회
