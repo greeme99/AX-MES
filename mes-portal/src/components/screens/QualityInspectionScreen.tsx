@@ -68,7 +68,7 @@ function KpiCard({ label, value, sub, color, icon: Icon }: {
 // ── 검사 등록 모달 ────────────────────────────────────────────
 function InspectionFormModal({
   workOrderId,
-  defaultInspectionType = 'IN_PROCESS',
+  defaultInspectionType,
   onSubmit,
   onClose,
 }: {
@@ -80,7 +80,7 @@ function InspectionFormModal({
   const [operations, setOperations] = useState<Operation[]>([])
   const [form, setForm] = useState<CreateInspectionDto>({
     operationId:    '',
-    inspectionType: defaultInspectionType,
+    inspectionType: defaultInspectionType ?? 'IN_PROCESS',
     inspectedQty:   0,
     passQty:        0,
     failQty:        0,
