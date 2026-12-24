@@ -2,8 +2,6 @@ import { Controller, Get, Query } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { ShipmentService } from './shipment.service'
 
-type ShipmentStatus = 'PLANNED' | 'IN_PROGRESS' | 'PARTIAL' | 'COMPLETED' | 'CANCELLED'
-
 @ApiTags('Shipment – 물류·출하')
 @Controller('shipments')
 export class ShipmentController {
@@ -13,7 +11,9 @@ export class ShipmentController {
   @Get()
   @ApiOperation({ summary: '출하 목록 조회' })
   list(
-    @Query('status')   status?:   ShipmentStatus,
+    @Query('status')   status?:   string,
+    @Query('q')        q?:        string,
+    @Query('scope')    scope?:    string,
     @Query('customer') customer?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo')   dateTo?:   string,
@@ -21,9 +21,7 @@ export class ShipmentController {
     @Query('limit')    limit?:    string,
   ) {
     return this.svc.listShipments({
-      status, customer, dateFrom, dateTo,
-      page:  page  ? parseInt(page,  10) : 1,
-      limit: limit ? parseInt(limit, 10) : 50,
+      status, customer, dateFrom, dateTo, q, scope, page, limit,
     })
   }
 
@@ -47,15 +45,15 @@ export class ShipmentController {
   listMoves(
     @Query('status')   status?:   string,
     @Query('moveType') moveType?: string,
+    @Query('q')        q?:        string,
+    @Query('scope')    scope?:    string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo')   dateTo?:   string,
     @Query('page')     page?:     string,
     @Query('limit')    limit?:    string,
   ) {
     return this.svc.listMoves({
-      status, moveType, dateFrom, dateTo,
-      page:  page  ? parseInt(page,  10) : 1,
-      limit: limit ? parseInt(limit, 10) : 50,
+      status, moveType, dateFrom, dateTo, q, scope, page, limit,
     })
   }
 
