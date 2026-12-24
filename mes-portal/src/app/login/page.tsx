@@ -2,17 +2,18 @@
 
 import { useState, useEffect, FormEvent, Suspense } from 'react'
 import { signIn } from 'next-auth/react'
+import { isDemoMode } from '@/lib/runtime-mode'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Factory, Lock, User, AlertCircle, CheckCircle, Settings, WifiOff, Eye, EyeOff } from 'lucide-react'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? ''
-const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !API_URL
+const IS_DEMO = isDemoMode()
 
 type Tab = 'login' | 'setup'
 
 // 규칙집 STD-AUTH-01. 개별 모듈 로그인도 SSO 와 같은 Keycloak 계정(아이디·비밀번호)을 사용한다.
 // 모듈 자체 계정 로그인은 NEXT_PUBLIC_LEGACY_LOGIN=true 일 때만 노출한다.
-const SSO_ONLY = process.env.NEXT_PUBLIC_LEGACY_LOGIN !== 'true'
+const SSO_ONLY = !IS_DEMO && process.env.NEXT_PUBLIC_LEGACY_LOGIN !== 'true'
 
 const OAUTH_ERRORS: Record<string, string> = {
   OAuthSignin: 'Keycloak SSO 로그인 요청을 시작할 수 없습니다. Keycloak(:8081) 및 ax-mes-web 클라이언트 등록 상태를 확인하세요.',
@@ -101,7 +102,7 @@ function Input({
 }
 
 function SetupForm({ onSuccess, apiReachable }: { onSuccess: () => void; apiReachable: boolean }) {
-  const [form, setForm] = useState({ username: 'admin', name: '시스템 관리자', email: 'admin@mes.local', password: '', confirm: '' })
+  const [form, setForm] = useState({ username: 'admin', name: '시스템 관리자', email: 'admin@mes.local', password: '', confirm: '', setupSecret: '' })
   const [loading, setLoading] = useState(false)
   const [error, setError]     = useState<string | null>(null)
   const [done, setDone]       = useState(false)
@@ -109,22 +110,26 @@ function SetupForm({ onSuccess, apiReachable }: { onSuccess: () => void; apiReac
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!form.username || !form.password || !form.email) { setError('모든 필드를 입력해주세요.'); return }
-    if (form.password.length < 6) { setError('비밀번호는 6자 이상이어야 합니다.'); return }
+    if (!form.username || !form.name || !form.password || !form.email || !form.setupSecret) { setError('모든 필드를 입력해주세요.'); return }
+    if (form.password.length < 12) { setError('비밀번호는 12자 이상이어야 합니다.'); return }
     if (form.password !== form.confirm) { setError('비밀번호가 일치하지 않습니다.'); return }
     setLoading(true); setError(null)
     try {
       const res  = await fetch(`${API_URL}/api/auth/setup`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-setup-admin-secret': form.setupSecret },
         body: JSON.stringify({ username: form.username, password: form.password, name: form.name, email: form.email }),
       })
       const body = await res.json()
       if (!res.ok) { setError(body?.message ?? '설정 실패'); return }
       setDone(true)
+      setForm(p => ({ ...p, password: '', confirm: '', setupSecret: '' }))
       setTimeout(onSuccess, 1500)
     } catch {
       setError('서버에 연결할 수 없습니다.')
-    } finally { setLoading(false) }
+    } finally {
+      setLoading(false)
+      setForm(p => ({ ...p, setupSecret: '' }))
+    }
   }
 
   if (!apiReachable) return (
@@ -155,8 +160,10 @@ function SetupForm({ onSuccess, apiReachable }: { onSuccess: () => void; apiReac
       <Input label="아이디 *"              value={form.username} onChange={f('username')} placeholder="admin"           icon={User} autoFocus />
       <Input label="이름 *"                value={form.name}     onChange={f('name')}     placeholder="시스템 관리자" />
       <Input label="이메일 *"              value={form.email}    onChange={f('email')}    placeholder="admin@mes.local" type="email" />
-      <Input label="비밀번호 * (6자 이상)" type="password"        value={form.password}    onChange={f('password')}      placeholder="••••••" icon={Lock} />
+      <Input label="비밀번호 * (12자 이상)" type="password"        value={form.password}    onChange={f('password')}      placeholder="••••••" icon={Lock} />
       <Input label="비밀번호 확인 *"        type="password"        value={form.confirm}     onChange={f('confirm')}       placeholder="••••••" icon={Lock} />
+      <Input label="운영 설정 인증키 *" type="password" value={form.setupSecret} onChange={f('setupSecret')} placeholder="운영 설정 인증키" icon={Lock} />
+      <p className="text-xs text-slate-400">운영 관리자에게 발급받은 설정 인증키를 입력하세요. 저장되지 않습니다.</p>
       <button type="submit" disabled={loading}
         className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-medium py-2.5 rounded-lg text-sm transition-colors"
       >
@@ -178,7 +185,7 @@ function LoginForm({ callbackUrl, apiReachable }: { callbackUrl: string; apiReac
     if (!username || !password) { setError('이메일 또는 아이디와 비밀번호를 입력해주세요.'); return }
     setLoading(true); setError(null)
     const result = await signIn('credentials', { username, password, redirect: false, callbackUrl })
-    if (result?.error) {
+    if (!result?.ok || result.error) {
       setError('아이디 또는 비밀번호가 올바르지 않습니다.')
       setLoading(false)
     } else {
@@ -260,7 +267,7 @@ function LoginPageInner() {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 5000)
     fetch(`${API_URL}/api/auth/setup/status`, { signal: controller.signal })
-      .then(r => r.json())
+      .then(r => { if (!r.ok) throw new Error('setup status'); return r.json() })
       .then(b => {
         clearTimeout(timer)
         setApiReachable(true)
@@ -284,7 +291,7 @@ function LoginPageInner() {
         </div>
 
         <div className="bg-white/5 backdrop-blur border border-white/10 rounded-2xl shadow-2xl overflow-hidden">
-          {!IS_DEMO && (
+          {!IS_DEMO && needsSetup === true && (
             <div className="flex border-b border-white/10">
               <button onClick={() => setTab('login')}
                 className={`flex-1 py-3.5 text-sm font-medium transition-colors ${tab === 'login' ? 'text-white bg-white/5 border-b-2 border-blue-500' : 'text-slate-400 hover:text-slate-200'}`}
@@ -307,7 +314,7 @@ function LoginPageInner() {
                 <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
                 <p className="text-xs text-slate-500">API 서버 확인 중...</p>
               </div>
-            ) : (IS_DEMO || tab === 'login') ? (
+            ) : (IS_DEMO || needsSetup !== true || tab === 'login') ? (
               <>
                 <LoginForm callbackUrl={callbackUrl} apiReachable={apiReachable === true} />
                 {apiReachable && needsSetup && !IS_DEMO && (
@@ -321,14 +328,6 @@ function LoginPageInner() {
               </>
             ) : (
               <>
-                {apiReachable === true && needsSetup === false && (
-                  <div className="mb-4 p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg">
-                    <p className="text-xs text-blue-300">
-                      이미 등록된 사용자가 있습니다.{' '}
-                      <button onClick={() => setTab('login')} className="underline hover:text-blue-200">로그인</button>하거나 관리자에게 계정을 요청하세요.
-                    </p>
-                  </div>
-                )}
                 <SetupForm onSuccess={() => { setNeedsSetup(false); setTab('login') }} apiReachable={apiReachable === true} />
               </>
             )}

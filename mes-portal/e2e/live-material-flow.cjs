@@ -1,0 +1,105 @@
+/* Actual strict MES browser and fresh local synthetic PostgreSQL. */
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const db=new URL(process.env.DATABASE_URL||'postgresql://invalid.invalid/invalid'),api=new URL(process.env.NEXT_PUBLIC_API_URL||'http://127.0.0.1:4000'),web=new URL(process.env.BASE_URL||'http://127.0.0.1:3101');
+for(const u of [db,api,web])assert.ok(['localhost','127.0.0.1'].includes(u.hostname));
+assert.equal(db.pathname,'/mes_e2e');assert.equal(process.env.MES_E2E,'1');const setupSecret=process.env.SETUP_ADMIN_SECRET;assert.ok(setupSecret);
+const {PrismaClient}=require(path.join(process.env.MES_API_DIR,'node_modules/@prisma/client'));
+const prisma=new PrismaClient();let browser,page,admin,operator;
+const password=randomUUID(),results=[];
+const route='/menu/'+encodeURIComponent('생산')+'?screen=mes-mat-001';
+async function req(method,p,body,token=admin,headers={}){
+ const r=await fetch(api.origin+'/api'+p,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ return {status:r.status,data:await r.json()};
+}
+async function good(method,p,body,token,headers){const r=await req(method,p,body,token,headers);assert.ok(r.status>=200&&r.status<300,JSON.stringify({path:p,status:r.status,message:r.data.message}));return r.data?.statusCode&&r.data?.data?r.data.data:r.data;}
+async function check(id,fn){try{await fn();results.push({id,pass:true});console.log('PASS',id)}catch(e){results.push({id,pass:false});console.log('FAIL',id,String(e).slice(0,500))}}
+async function makeWo(label){
+ const product=await prisma.item.create({data:{itemCode:'P-'+label,name:'Synthetic '+label,itemType:'PRODUCT'}});
+ return prisma.workOrder.create({data:{woNumber:'WO-MAT-'+label,itemId:product.id,plannedQty:10,plannedStart:new Date(),plannedEnd:new Date(Date.now()+86400000),status:'RELEASED'}});
+}
+async function material(code){return prisma.item.create({data:{itemCode:code,name:'Synthetic '+code,itemType:'RAW_MATERIAL',unit:'KG'}})}
+async function login(user){
+ await page.goto(web.origin+'/login?callbackUrl='+encodeURIComponent(route));
+ await page.getByPlaceholder('email@example.com').fill(user);await page.locator('form input[type=password]').fill(password);
+ await page.locator('form').getByRole('button',{name:'로그인',exact:true}).click();await page.waitForURL(u=>u.pathname.startsWith('/menu/'),{timeout:20000});
+}
+async function fresh(){if(page)await page.context().close();page=await browser.newPage({viewport:{width:1365,height:900}})}
+async function selectWo(wo){
+ const sel=page.locator('main select').first();await sel.locator('option[value="'+wo.id+'"]').waitFor({state:'attached',timeout:8000});await sel.selectOption(wo.id);
+}
+const row=code=>page.getByRole('row').filter({hasText:code});
+(async()=>{
+ assert.equal((await req('GET','/material-inputs')).status,401);
+ admin=(await good('POST','/auth/setup',{username:'material-admin',password,name:'Synthetic admin',email:'material-admin@example.invalid'},null,{'x-setup-admin-secret':setupSecret})).token;
+ const roles=await good('GET','/roles');
+ for(const code of ['OPERATOR','VIEWER','MANAGER'])await good('POST','/users',{username:code.toLowerCase(),name:code,email:code.toLowerCase()+'@example.invalid',password,roleId:roles.find(r=>r.code===code).id});
+ operator=(await good('POST','/auth/login',{username:'operator',password},null)).token;
+ const target=await makeWo('TARGET'),other=await makeWo('OTHER');
+ const a=await material('MAT-PARTIAL'),b=await material('MAT-DECIMAL'),c=await material('MAT-OTHER');
+ const receipt=await good('POST','/inventory/movements',{itemId:a.id,locationCode:'WH-A',lotNo:'MAT-L1',movementType:'RECEIPT',qty:100});
+ await good('POST','/material-inputs',{workOrderId:target.id,materialId:b.id,plannedQty:0.123456,actualQty:0.123456,lotNo:'MAT-L2'},operator);
+ await good('POST','/material-inputs',{workOrderId:other.id,materialId:c.id,plannedQty:7,actualQty:0},operator);
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ await fresh();page.setDefaultTimeout(8000);await login('operator');await selectWo(target);await row('MAT-DECIMAL').waitFor({timeout:8000});
+ await check('MAT-UI-01 operator registers partial actual; progress not labeled unissued',async()=>{
+  await page.getByRole('button',{name:'자재 추가'}).click();
+  await page.locator('select').last().locator('option[value="'+a.id+'"]').waitFor({state:'attached',timeout:8000});await page.locator('select').last().selectOption(a.id);
+  const inputs=page.locator('input[type=number]');await inputs.nth(0).fill('10');await inputs.nth(1).fill('2.5');await page.getByPlaceholder('예: MAT-LOT-2025-001').fill('MAT-L1');
+  const saved=page.waitForResponse(r=>r.url().endsWith('/api/material-inputs')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'등록',exact:true}).click();assert.equal((await saved).status(),201);
+  await row('MAT-PARTIAL').waitFor({timeout:8000});
+  const actual=await prisma.materialInput.findFirst({where:{workOrderId:target.id,materialId:a.id}});assert.equal(Number(actual.actualQty),2.5);
+  assert.match(await row('MAT-PARTIAL').innerText(),/진행 \(25%\)/);
+  await page.getByText('1/2 완료 (50%)',{exact:true}).waitFor({timeout:6000});
+ });
+ let record=await prisma.materialInput.findFirst({where:{workOrderId:target.id,materialId:a.id}});
+ if(!record){const result=await good('POST','/material-inputs',{workOrderId:target.id,materialId:a.id,plannedQty:10,actualQty:2.5,lotNo:'MAT-L1'},operator);record=result;}
+ await page.goto(web.origin+route);await selectWo(target);await row('MAT-PARTIAL').waitFor({timeout:8000});
+ await check('MAT-UI-02 six-decimal quantity displayed losslessly',async()=>{
+  await row('MAT-DECIMAL').waitFor();const cells=await row('MAT-DECIMAL').locator('td').allTextContents();
+  assert.equal(cells[2],'0.123456');assert.equal(cells[3],'0.123456');
+ });
+ await check('MAT-UI-03 blank edit cannot silently clear existing actual quantity',async()=>{
+  await row('MAT-PARTIAL').getByRole('button',{name:'투입',exact:true}).click();
+  await row('MAT-PARTIAL').locator('input[type=number]').fill('');
+  let writes=0;const watch=r=>{if(r.url().includes('/api/material-inputs/')&&r.method()==='PATCH')writes++};page.on('request',watch);
+  try{await row('MAT-PARTIAL').getByRole('button',{name:'저장',exact:true}).click();await page.getByText('실투입량을 정확히 입력하세요(0 이상, 소수점 이하 최대 6자리).',{exact:true}).waitFor({timeout:3000});assert.equal(writes,0);assert.equal(Number((await prisma.materialInput.findUnique({where:{id:record.id}})).actualQty),2.5)}
+  finally{page.off('request',watch)}
+ });
+ // Independent following case: reset baseline test mutation if any, reload.
+ await good('PATCH','/material-inputs/'+record.id,{actualQty:2.5,lotNo:'MAT-L1'},operator);
+ await page.goto(web.origin+route);await selectWo(target);await row('MAT-PARTIAL').waitFor({timeout:8000});
+ await check('MAT-UI-04 complete kitting and explicit LOT correction persist',async()=>{
+  await row('MAT-PARTIAL').getByRole('button',{name:'투입',exact:true}).click();
+  await row('MAT-PARTIAL').locator('input[type=number]').fill('10');await row('MAT-PARTIAL').getByPlaceholder('LOT 번호').fill('');
+  const saved=page.waitForResponse(r=>r.url().endsWith('/material-inputs/'+record.id)&&r.request().method()==='PATCH');
+  await row('MAT-PARTIAL').getByRole('button',{name:'저장',exact:true}).click();assert.equal((await saved).status(),200);
+  await page.getByText('2/2 완료 (100%)',{exact:true}).waitFor({timeout:8000});
+  const actual=await prisma.materialInput.findUnique({where:{id:record.id}});assert.equal(Number(actual.actualQty),10);assert.equal(actual.lotNo,null);
+ });
+ await check('MAT-UI-05 faster WO selection cannot be overwritten by delayed prior data',async()=>{
+  await selectWo(other);await row('MAT-OTHER').waitFor({timeout:8000});
+  await page.route(u=>u.pathname.includes('/material-inputs')&&(u.searchParams.get('workOrderId')===target.id||u.pathname.endsWith('/kitting-status/'+target.id)),async r=>{await new Promise(resolve=>setTimeout(resolve,900));await r.continue()});
+  const request=page.waitForRequest(r=>r.url().includes('/material-inputs?workOrderId='+target.id));
+  await selectWo(target);await request;await selectWo(other);await row('MAT-OTHER').waitFor({timeout:8000});await page.waitForTimeout(1400);
+  assert.equal(await row('MAT-PARTIAL').count(),0);assert.equal(await row('MAT-OTHER').count(),1);
+ });
+ await check('MAT-UI-06 explicit warehouse boundary, stock balance unchanged',async()=>{
+  await page.getByText('자재투입 기록이며 재고 차감은 별도 입출고 처리입니다.',{exact:true}).waitFor({timeout:3000});
+  assert.equal(Number((await prisma.inventoryStock.findUnique({where:{id:receipt.id}})).qtyOnHand),100);
+  assert.equal(await prisma.stockMovement.count({where:{stockId:receipt.id}}),1);
+ });
+ await check('MAT-UI-07 viewer and manager without material permission cannot mutate',async()=>{
+  for(const user of ['viewer','manager']){
+   await fresh();await login(user);await selectWo(target);await row('MAT-PARTIAL').waitFor({timeout:8000});
+   assert.equal(await page.getByRole('button',{name:'자재 추가'}).isEnabled(),false);
+   assert.equal(await row('MAT-PARTIAL').getByRole('button',{name:'투입',exact:true}).isEnabled(),false);
+   const tok=(await good('POST','/auth/login',{username:user,password},null)).token;
+   assert.equal((await req('PATCH','/material-inputs/'+record.id,{actualQty:0},tok)).status,403);
+  }
+ });
+ console.log(JSON.stringify(results));if(results.some(x=>!x.pass))process.exitCode=1;
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await prisma.$disconnect()});

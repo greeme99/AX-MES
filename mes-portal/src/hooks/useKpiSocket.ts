@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { io, Socket } from 'socket.io-client'
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 
 // ── KPI 타입 (api/kpi.service.ts와 동기화) ─────────────────
 export interface KpiValue {
@@ -43,10 +44,11 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 export function useKpiSocket(): UseKpiSocketReturn {
   const socketRef = useRef<Socket | null>(null)
   const [kpi, setKpi]               = useState<DashboardKpi | null>(null)
-  const [status, setStatus]         = useState<ConnectionStatus>('connecting')
+  const [status, setStatus]         = useState<ConnectionStatus>(DESIGN_DEMO_MODE ? 'disconnected' : 'connecting')
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
 
   useEffect(() => {
+    if (DESIGN_DEMO_MODE) return
     const socket = io(`${API_URL}/kpi`, {
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 10,

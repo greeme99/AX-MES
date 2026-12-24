@@ -3,19 +3,30 @@
 // 모든 API 호출은 이 모듈을 통해 일원화한다.
 // ─────────────────────────────────────────────────────────────
 
+import { demoRead } from './demo-read-model'
+import { isDemoMode } from './runtime-mode'
 import { MOCK_ITEMS, MOCK_BOMS, MOCK_ROUTINGS, MOCK_WORK_ORDERS, MOCK_WORK_ORDER_OPERATIONS, MOCK_LOGISTICS, MOCK_MOVE_SUMMARY, MOCK_PRODUCTION_ORDERS, MOCK_PO_SUMMARY } from './mock-data'
 
-export const DESIGN_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
+export const DESIGN_DEMO_MODE = isDemoMode()
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL
 const API_PREFIX = `${BASE_URL}/api`
 
 // ── 인증 토큰 (클라이언트 전역) ──────────────────────────────
 let _authToken: string | null = null
+const tokenListeners = new Set<() => void>()
+export const SESSION_REJECTED = 'mes:session-rejected'
 
 /** useAuth 또는 SessionProvider에서 accessToken 주입 */
 export function setAuthToken(token: string | null) {
+  if (_authToken === token) return
   _authToken = token
+  tokenListeners.forEach(listener => listener())
+}
+
+export function subscribeAuthToken(listener: () => void) {
+  tokenListeners.add(listener)
+  return () => { tokenListeners.delete(listener) }
 }
 
 export function getAuthToken(): string | null {
@@ -54,17 +65,31 @@ async function request<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
+  if (DESIGN_DEMO_MODE) {
+    if ((init?.method ?? 'GET') !== 'GET') return demoReadOnly<T>()
+    const result = demoRead(path)
+    if (result === undefined) throw new ApiError(404, '지원되지 않는 데모 조회 또는 데이터 없음: ' + path)
+    return result as T
+  }
+  if (!BASE_URL) throw new ApiError(503, 'MES API 주소가 구성되지 않았습니다.')
+  const token = getAuthToken()
+  if (!token) throw new ApiError(401, '로그인 세션이 필요합니다.')
   const url = `${API_PREFIX}${path}`
 
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(init?.headers as Record<string, string>),
   }
-  if (_authToken) headers['Authorization'] = `Bearer ${_authToken}`
+  headers['Authorization'] = `Bearer ${token}`
 
   const res = await fetch(url, { ...init, headers })
 
   if (!res.ok) {
+    // Do not revoke a newer session because an old request failed. Never retry a write.
+    if (res.status === 401 && getAuthToken() === token) {
+      setAuthToken(null)
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_REJECTED))
+    }
     let detail: unknown
     try { detail = await res.json() } catch { /* empty */ }
     throw new ApiError(res.status, `API Error ${res.status}: ${path}`, detail)
@@ -163,22 +188,44 @@ export interface CreateWorkOrderDto {
   note?:        string
 }
 
+export interface WorkOrderListParams {
+  status?: WoStatus
+  plannedStartFrom?: string
+  plannedStartTo?: string
+  planScope?: 'all' | 'components'
+  search?: string
+  page?: number
+  limit?: number
+}
+export interface WorkOrderPlanSummary {
+  total: number; activeTotal: number; completed: number; inProgress: number; cancelled: number; delayed: number; completionRate: number
+  byUnit: { unit: string; plannedQty: number | string; completedQty: number | string }[]
+}
+function demoPlanRows(params?: WorkOrderListParams) {
+  const q = params?.search?.trim().toLowerCase()
+  return MOCK_WORK_ORDERS.filter(wo =>
+    (!params?.status || wo.status === params.status) &&
+    (params?.planScope !== 'components' || ['COMPONENT','SEMI_PRODUCT','SEMI'].includes(wo.item.itemType)) &&
+    (!q || [wo.woNumber,wo.lotNo,wo.item.itemCode,wo.item.name].some(v=>v?.toLowerCase().includes(q))) &&
+    demoDateMatches(wo.plannedStart, params?.plannedStartFrom, params?.plannedStartTo))
+}
 export const workOrderApi = {
-  list(params?: {
-    status?: WoStatus
-    plannedStartFrom?: string
-    plannedStartTo?: string
-    page?: number
-    limit?: number
-  }) {
-    if (DESIGN_DEMO_MODE) {
-      const rows = MOCK_WORK_ORDERS.filter(wo =>
-        (!params?.status || wo.status === params.status) &&
-        demoDateMatches(wo.plannedStart, params?.plannedStartFrom, params?.plannedStartTo)
-      )
-      return Promise.resolve(designPage(rows, params?.page, params?.limit))
+  list(params?: WorkOrderListParams) {
+    if (DESIGN_DEMO_MODE) return Promise.resolve(designPage(demoPlanRows(params), params?.page, params?.limit))
+    return api.get<PaginatedResponse<WorkOrder>>('/work-orders', params ? {...params} : undefined)
+  },
+  planSummary(params?: WorkOrderListParams) {
+    if (!DESIGN_DEMO_MODE) return api.get<WorkOrderPlanSummary>('/work-orders/plan-summary', params ? {...params} : undefined)
+    const rows=demoPlanRows(params), active=rows.filter(w=>w.status!=='CANCELLED')
+    const completed=active.filter(w=>['COMPLETED','CLOSED'].includes(w.status)).length
+    const byUnit=new Map<string,{unit:string;plannedQty:number;completedQty:number}>()
+    for(const w of active) {
+      const r=byUnit.get(w.item.unit)??{unit:w.item.unit,plannedQty:0,completedQty:0}
+      r.plannedQty+=Number(w.plannedQty);r.completedQty+=Number(w.completedQty);byUnit.set(r.unit,r)
     }
-    return api.get<PaginatedResponse<WorkOrder>>('/work-orders', params)
+    return Promise.resolve({total:rows.length,activeTotal:active.length,completed,inProgress:active.filter(w=>w.status==='IN_PROGRESS').length,
+      cancelled:rows.length-active.length,delayed:active.filter(w=>!['COMPLETED','CLOSED'].includes(w.status)&&new Date(w.plannedEnd)<new Date()).length,
+      completionRate:active.length?Math.round(completed/active.length*1000)/10:0,byUnit:[...byUnit.values()]})
   },
 
   get(id: string) {
@@ -205,32 +252,33 @@ export interface Operation {
   id:           string
   sequence:     number
   status:       OpStatus
-  plannedQty:   number
-  completedQty: number
-  defectQty:    number
+  plannedQty:   number | string
+  actualQty:    number | string
+  defectQty:    number | string
   startedAt?:   string
   completedAt?: string
   workOrderId:  string
   workOrder?:   { woNumber: string; status: WoStatus }
-  routingStep?: { stepName: string; workCenter?: { name: string } }
+  routingStep?: { operationName: string } | null
+  workCenter?:  { id?: string; code?: string; name: string }
   machine?:     { id: string; machineCode: string; name: string } | null
   operator?:    { id: string; name: string } | null
-  results?:     ProductionResult[]
+  productionResults?: ProductionResult[]
 }
 
 export interface ProductionResult {
   id:           string
-  goodQty:      number
-  defectQty:    number
+  goodQty:      number | string
+  defectQty:    number | string
   reportedAt:   string
   operatorId?:  string
-  defectReason?: string
+  defectCode?: string
 }
 
 export interface ReportResultDto {
   goodQty:       number
   defectQty:     number
-  defectReason?: string
+  defectCode?: string
   operatorId?:   string
 }
 
@@ -625,7 +673,6 @@ export interface LotTraceOperation {
   sequence:     number
   status:       OpStatus
   plannedQty:   number
-  completedQty: number
   defectQty:    number
   actualQty:    number
   startedAt?:   string
@@ -762,7 +809,7 @@ export interface CreateMaterialInputDto {
 
 export interface UpdateMaterialInputDto {
   actualQty?:  number
-  lotNo?:      string
+  lotNo?:      string | null
   operatorId?: string
 }
 
@@ -1026,14 +1073,10 @@ export const documentApi = {
   },
   /** 파일 업로드 — FormData 직접 사용 */
   uploadFile(id: string, file: File): Promise<Document> {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<Document>()
     const form = new FormData()
     form.append('file', file)
-    const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
-    return fetch(`${BASE}/api/documents/${id}/upload`, {
-      method: 'POST',
-      headers: _authToken ? { Authorization: `Bearer ${_authToken}` } : {},
-      body: form,
-    }).then(r => r.json()).then(j => ('data' in j ? j.data : j))
+    return request<Document>(`/documents/${id}/upload`, { method: 'POST', body: form })
   },
 }
 
@@ -1057,6 +1100,7 @@ export interface TactTimeRow {
 export interface ProductionAnalysisRow {
   itemCode:    string
   itemName:    string
+  unit:        string
   goodQty:     number
   defectQty:   number
   totalQty:    number
@@ -1103,13 +1147,18 @@ export interface ShipmentSummary {
   partial:         number
   completed:       number
   cancelled:       number
+  businessDate: string
+  todayCount: number
+  todayPlanned: number
   todayShipped:    number
+  todayByUnit: { unit: string; plannedQty: number; shippedQty: number; planAchieveRate: number }[]
   planAchieveRate: number
 }
 
 export interface ShipmentByItem {
   itemCode:    string
   itemName:    string
+  unit: string
   plannedQty:  number
   shippedQty:  number
   achieveRate: number
@@ -1129,6 +1178,8 @@ export interface LogisticsMove {
   qty:            number
   uom:            string
   moveType:       string
+  sourceStatus?: string
+  sourceMoveType?: string
   deviceId?:      string
   automationFlag: boolean
   status:         string
@@ -1148,6 +1199,7 @@ export interface MoveSummary {
 export const shipmentApi = {
   list(params?: {
     status?: ShipmentStatus; customer?: string
+    q?: string; scope?: 'plan' | 'result' | 'pallet'
     dateFrom?: string; dateTo?: string
     page?: number; limit?: number
   }) {
@@ -1161,11 +1213,16 @@ export const shipmentApi = {
   },
   listMoves(params?: {
     status?: string; moveType?: string
+    q?: string; scope?: 'processing' | 'inout' | 'history'
     dateFrom?: string; dateTo?: string
     page?: number; limit?: number
   }) {
     if (DESIGN_DEMO_MODE) {
+      const q = params?.q?.trim().toLowerCase()
       const rows = MOCK_LOGISTICS.filter(move =>
+        (params?.scope !== 'processing' || ['PENDING','ASSIGNED','IN_TRANSIT','DELAYED'].includes(move.status)) &&
+        (params?.scope !== 'inout' || ['INBOUND','OUTBOUND'].includes(move.moveType)) &&
+        (!q || [move.moveId,move.item.itemCode,move.item.name,move.sourceLocation,move.targetLocation,move.lotId].some(v=>v?.toLowerCase().includes(q))) &&
         (!params?.status || move.status === params.status) &&
         (!params?.moveType || move.moveType === params.moveType) &&
         demoDateMatches(move.moveDate, params?.dateFrom, params?.dateTo)
@@ -1463,6 +1520,8 @@ export interface ProductionOrder {
   unit:         string
   planQty:      number
   completedQty: number
+  allocatedQty: number
+  remainingQty: number
   progressRate: number
   dueDate:      string
   isOverdue:    boolean

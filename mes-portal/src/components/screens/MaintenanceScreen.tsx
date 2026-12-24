@@ -1,4 +1,6 @@
 'use client'
+
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 // ─────────────────────────────────────────────────────────────
 // Step 3-A: 유지보수 관리 (PM) 화면
 // 설비별 PM 요청 목록 + 등록 + 상태전이(REQUESTED→IN_PROGRESS→COMPLETED)
@@ -144,7 +146,7 @@ function PmRow({
         <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
           {nextAction && !completing && (
             <button
-              onClick={handleNext}
+              disabled={DESIGN_DEMO_MODE} onClick={handleNext}
               className="px-2 py-0.5 text-[10px] rounded bg-blue-500 text-white hover:bg-blue-600"
             >
               {nextAction.label}
@@ -210,7 +212,7 @@ function PmRow({
                   </div>
                 </div>
                 <div className="flex gap-2 mt-2">
-                  <button onClick={handleComplete} className="px-3 py-1 text-[11px] bg-green-500 text-white rounded hover:bg-green-600">완료 확정</button>
+                  <button disabled={DESIGN_DEMO_MODE} onClick={handleComplete} className="px-3 py-1 text-[11px] bg-green-500 text-white rounded hover:bg-green-600">완료 확정</button>
                   <button onClick={() => setCompleting(false)} className="px-3 py-1 text-[11px] bg-gray-100 text-gray-600 rounded hover:bg-gray-200">취소</button>
                 </div>
               </div>
@@ -470,7 +472,7 @@ export default function MaintenanceScreen() {
           <button onClick={load} disabled={loading} className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg">
             <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> 새로고침
           </button>
-          <button onClick={() => setShowCreate(true)} className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] text-white bg-blue-500 hover:bg-blue-600 rounded-lg">
+          <button disabled={DESIGN_DEMO_MODE} onClick={() => setShowCreate(true)} className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] text-white bg-blue-500 hover:bg-blue-600 rounded-lg">
             <Plus size={12} /> PM 등록
           </button>
         </div>

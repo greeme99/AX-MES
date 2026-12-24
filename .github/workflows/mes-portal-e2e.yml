@@ -1,0 +1,157 @@
+name: MES portal E2E
+on:
+  pull_request:
+    paths:
+      - 'mes-portal/**'
+      - '.github/workflows/mes-portal-e2e.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mes-portal
+    env:
+      NEXT_PUBLIC_DEMO_MODE: 'true'
+      NEXTAUTH_URL: http://127.0.0.1:3101
+      NEXTAUTH_SECRET: isolated-ci-test-secret-only
+      BASE_URL: http://127.0.0.1:3101
+      ALL_MENUS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mes-portal/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:contract
+      - run: node --test tests/auth-contract.test.cjs
+      - run: npm run build
+      - name: Browser paths and field playbooks
+        run: |
+          npm run start -- -H 127.0.0.1 -p 3101 > /tmp/mes-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS "$BASE_URL" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS "$BASE_URL" >/dev/null
+          npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mes-e2e-evidence
+          path: |
+            /tmp/ax-mes-probe.json
+            /tmp/ax-field-flows.json
+            /tmp/mes-server.log
+  live-operation:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [operation, session, bootstrap-role, quality, material, logistics, orders, planning]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mes_test
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: mes_e2e
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U mes_test -d mes_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://mes_test:ci_test_only@127.0.0.1:55432/mes_e2e
+      MES_E2E: '1'
+      TZ: Asia/Seoul # synthetic business-day boundary test only
+      AUTH_MODE: legacy
+      JWT_SECRET: isolated-ci-jwt-secret-only-at-least-32-characters
+      SETUP_ADMIN_SECRET: isolated-ci-setup-only
+      ARCHIVE_URL: http://127.0.0.1:1
+      NEXTAUTH_SECRET: isolated-ci-nextauth-secret-only-at-least-32-characters
+      NEXT_PUBLIC_DEMO_MODE: 'false'
+      NEXT_PUBLIC_LEGACY_LOGIN: 'true'
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:4000
+      FRONTEND_URL: http://127.0.0.1:3101
+      NEXTAUTH_URL: http://127.0.0.1:3101
+      BASE_URL: http://127.0.0.1:3101
+      EVENT_RELAY_MAP: '{}'
+      OUTBOX_RELAY_MS: '3600000'
+    steps:
+      - uses: actions/checkout@v4
+      # Pin separately reviewed P8-A backend (#17) while portal and backend stacks are independent.
+      - uses: actions/checkout@v4
+        with:
+          ref: ad31d4d1f37ecba1e4405380f77265f330cf2450
+          path: backend-snapshot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            mes-portal/package-lock.json
+            backend-snapshot/api/package-lock.json
+      - working-directory: backend-snapshot/api
+        run: |
+          npm ci
+          npm run db:generate
+          npm run build
+          npx prisma db push --skip-generate
+      - working-directory: mes-portal
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: Actual browser and isolated MES API
+        run: |
+          export MES_API_DIR="$GITHUB_WORKSPACE/backend-snapshot/api"
+          backend_env=test
+          if [[ "${{ matrix.suite }}" != operation ]]; then backend_env=production; fi
+          # Archive URL is loopback-only with no service credentials, so relay remains disabled.
+          (cd "$MES_API_DIR" && NODE_ENV="$backend_env" PORT=4000 node dist/src/main) > /tmp/mes-live-api.log 2>&1 &
+          api_pid=$!
+          (cd mes-portal && node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3101) > /tmp/mes-live-web.log 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS "$NEXT_PUBLIC_API_URL/api/health/ping" >/dev/null && curl -fsS "$BASE_URL/api/auth/providers" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS "$NEXT_PUBLIC_API_URL/api/health/ping" >/dev/null
+          curl -fsS "$BASE_URL/api/auth/providers" >/dev/null
+          cd mes-portal
+          set -o pipefail
+          node e2e/live-${{ matrix.suite }}-flow.cjs | tee /tmp/mes-live-operation.log
+      - name: Fail-closed real-mode configuration
+        if: matrix.suite == 'session'
+        working-directory: mes-portal
+        shell: bash
+        run: |
+          for mode in missing published-demo; do
+            if [[ "$mode" == missing ]]; then unset NEXTAUTH_SECRET; else export NEXTAUTH_SECRET=AX-MES-DEMO-SECRET-KEY-2026-FIXED; fi
+            node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3102 >/tmp/mes-config-guard.log 2>&1 &
+            pid=$!
+            trap 'kill "$pid" 2>/dev/null || true' EXIT
+            for i in $(seq 1 30); do
+              if [[ $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3102/api/auth/providers) == 503 ]]; then break; fi
+              sleep 1
+            done
+            [[ $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3102/api/auth/providers) == 503 ]]
+            [[ $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3102/) == 503 ]]
+            kill "$pid"; wait "$pid" 2>/dev/null || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mes-live-${{ matrix.suite }}-evidence
+          path: /tmp/mes-live-operation.log

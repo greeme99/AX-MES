@@ -3,8 +3,11 @@
 // ─────────────────────────────────────────────────────────────
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 import { useState, useRef } from 'react'
 import { useWorkOrders } from '@/hooks/useWorkOrders'
+import { useAuth } from '@/hooks/useAuth'
 import { useOperations } from '@/hooks/useOperations'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Modal, { Btn } from '@/components/ui/Modal'
@@ -60,7 +63,7 @@ function ResultForm({
   return (
     <div className="space-y-3">
       <div className="bg-gray-50 rounded p-3 text-[12px] space-y-1">
-        <div><span className="text-gray-400">공정:</span> <span className="font-medium">{op.routingStep?.stepName ?? `공정 ${op.sequence}`}</span></div>
+        <div><span className="text-gray-400">공정:</span> <span className="font-medium">{op.routingStep?.operationName ?? `공정 ${op.sequence}`}</span></div>
         <div><span className="text-gray-400">계획수량:</span> {Number(op.plannedQty)} EA</div>
       </div>
 
@@ -109,7 +112,7 @@ function ResultForm({
 
       <div className="flex justify-end gap-2 pt-1">
         <Btn variant="secondary" onClick={onClose}>취소</Btn>
-        <Btn onClick={handleSubmit} disabled={busy}>
+        <Btn onClick={handleSubmit} disabled={busy || DESIGN_DEMO_MODE}>
           {busy ? '보고 중…' : <><ClipboardCheck className="w-3.5 h-3.5" /> 실적 보고</>}
         </Btn>
       </div>
@@ -119,9 +122,11 @@ function ResultForm({
 
 // ── 공정 카드 ─────────────────────────────────────────────────
 function OpCard({
-  op, onStatusChange, onReport,
+  op, onStatusChange, onReport, canStatus, canReport,
 }: {
   op: Operation
+  canStatus: boolean
+  canReport: boolean
   onStatusChange: (id: string, status: OpStatus) => Promise<void>
   onReport:       (op: Operation) => void
 }) {
@@ -129,13 +134,15 @@ function OpCard({
   const nexts = OP_NEXT[op.status] ?? []
 
   async function handleStatus(s: OpStatus) {
+    if (!canStatus) return
     setBusy(true)
     try { await onStatusChange(op.id, s) }
     finally { setBusy(false) }
   }
 
-  const totalGood   = op.results?.reduce((s, r) => s + Number(r.goodQty), 0)   ?? 0
-  const totalDefect = op.results?.reduce((s, r) => s + Number(r.defectQty), 0) ?? 0
+  // List API exposes only the latest three result rows. Use DB cumulative quantities.
+  const totalGood   = Number(op.actualQty)
+  const totalDefect = Number(op.defectQty)
 
   return (
     <div className={cn(
@@ -157,10 +164,10 @@ function OpCard({
           </div>
           <div>
             <div className="text-[12px] font-semibold text-gray-800">
-              {op.routingStep?.stepName ?? `공정 ${op.sequence}`}
+              {op.routingStep?.operationName ?? `공정 ${op.sequence}`}
             </div>
-            {op.routingStep?.workCenter && (
-              <div className="text-[10px] text-gray-400">{op.routingStep.workCenter.name}</div>
+            {op.workCenter && (
+              <div className="text-[10px] text-gray-400">{op.workCenter.name}</div>
             )}
           </div>
         </div>
@@ -191,12 +198,12 @@ function OpCard({
       {(nexts.length > 0 || op.status === 'IN_PROGRESS') && (
         <div className="flex gap-1.5 flex-wrap">
           {nexts.map(s => (
-            <Btn key={s} size="xs" onClick={() => handleStatus(s)} disabled={busy}>
+            <Btn key={s} size="xs" onClick={() => handleStatus(s)} disabled={busy || !canStatus}>
               {OP_LABEL[s]}
             </Btn>
           ))}
           {op.status === 'IN_PROGRESS' && (
-            <Btn size="xs" variant="secondary" onClick={() => onReport(op)}>
+            <Btn size="xs" variant="secondary" disabled={!canReport} onClick={() => { if (canReport) onReport(op) }}>
               <ClipboardCheck className="w-3 h-3" /> 실적입력
             </Btn>
           )}
@@ -217,9 +224,11 @@ function WoSelector({
   const [search, setSearch] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const { data, loading, setFilter } = useWorkOrders({
-    status: 'IN_PROGRESS', limit: 30,
-  })
+  const active = useWorkOrders({ status: 'IN_PROGRESS', limit: 30 })
+  const released = useWorkOrders({ status: 'RELEASED', limit: 30 })
+  const data = [...active.data, ...released.data]
+  const loading = active.loading || released.loading
+  const loadError = active.error || released.error
 
   function handleSearch(v: string) {
     setSearch(v)
@@ -263,8 +272,10 @@ function WoSelector({
           <div className="max-h-60 overflow-y-auto py-1">
             {loading ? (
               <div className="px-3 py-4 text-[12px] text-gray-400 text-center">불러오는 중…</div>
+            ) : loadError ? (
+              <div className="px-3 py-4 text-[12px] text-red-600 text-center">{loadError}</div>
             ) : filtered.length === 0 ? (
-              <div className="px-3 py-4 text-[12px] text-gray-400 text-center">진행 중인 작업지시 없음</div>
+              <div className="px-3 py-4 text-[12px] text-gray-400 text-center">지시 또는 진행 중인 작업지시 없음</div>
             ) : (
               filtered.map(wo => (
                 <button
@@ -286,6 +297,9 @@ function WoSelector({
 
 // ── 메인 컴포넌트 ─────────────────────────────────────────────
 export default function OperationScreen() {
+  const { can } = useAuth()
+  const canStatus = !DESIGN_DEMO_MODE && can('op:*')
+  const canReport = !DESIGN_DEMO_MODE && can('op:result')
   const [selectedWo,    setSelectedWo]    = useState<WorkOrder | null>(null)
   const [reportTarget,  setReportTarget]  = useState<Operation | null>(null)
 
@@ -293,8 +307,8 @@ export default function OperationScreen() {
     useOperations(selectedWo?.id ?? null)
 
   async function handleReport(goodQty: number, defectQty: number, reason: string) {
-    if (!reportTarget) return
-    await reportResult(reportTarget.id, { goodQty, defectQty, defectReason: reason || undefined })
+    if (!reportTarget || !canReport) return
+    await reportResult(reportTarget.id, { goodQty, defectQty, defectCode: reason || undefined })
     setReportTarget(null)
   }
 
@@ -345,6 +359,8 @@ export default function OperationScreen() {
               <OpCard
                 key={op.id}
                 op={op}
+                canStatus={canStatus}
+                canReport={canReport}
                 onStatusChange={changeStatus}
                 onReport={setReportTarget}
               />
@@ -355,7 +371,7 @@ export default function OperationScreen() {
 
       {/* 실적 보고 모달 */}
       <Modal
-        open={!!reportTarget}
+        open={canReport && !!reportTarget}
         onClose={() => setReportTarget(null)}
         title="생산 실적 보고"
         size="sm"

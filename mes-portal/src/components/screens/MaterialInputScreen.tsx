@@ -1,12 +1,15 @@
 'use client'
+
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 // ─────────────────────────────────────────────────────────────
 // Step 2 마무리: 자재투입 관리 화면
 // WO 선택 → 자재 목록 + Full-kitting 달성률 + 실투입 등록/수정
 // ─────────────────────────────────────────────────────────────
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { useAuth } from '@/hooks/useAuth'
 import {
   materialInputApi,
-  workOrderApi,
+  workOrderApi, itemApi,
   type MaterialInput,
   type KittingStatus,
   type WorkOrder,
@@ -15,6 +18,10 @@ import {
   type UpdateMaterialInputDto,
 } from '@/lib/api-client'
 import { Package, CheckCircle2, AlertTriangle, RefreshCw, Plus, Edit2, X, Save } from 'lucide-react'
+
+const formatQty = (qty: number) => qty.toLocaleString('ko-KR', { maximumFractionDigits: 6 })
+const validQty = (qty: number) => Number.isFinite(qty) && qty >= 0 &&
+  qty <= 999999999.999999 && Number(qty.toFixed(6)) === qty
 
 // ── KPI 카드 ─────────────────────────────────────────────────
 function KpiCard({ label, value, sub, color }: {
@@ -48,13 +55,13 @@ function KittingBar({ rate, kitted, total }: { rate: number; kitted: number; tot
 }
 
 // ── 투입 상태 배지 ─────────────────────────────────────────
-function KittingBadge({ isKitted, rate }: { isKitted: boolean; rate: number }) {
+function KittingBadge({ isKitted, rate, actualQty }: { isKitted: boolean; rate: number; actualQty: number }) {
   if (isKitted) return (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-green-50 text-green-700">
       <CheckCircle2 size={10} /> 완료 ({rate}%)
     </span>
   )
-  if (rate >= 50) return (
+  if (actualQty > 0) return (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-yellow-50 text-yellow-700">
       <AlertTriangle size={10} /> 진행 ({rate}%)
     </span>
@@ -79,14 +86,22 @@ function InlineEditRow({
   const [actualQty, setActualQty] = useState(String(input.actualQty))
   const [lotNo,     setLotNo]     = useState(input.lotNo ?? '')
   const [saving,    setSaving]    = useState(false)
+  const [error, setError] = useState('')
 
   async function handleSave() {
-    setSaving(true)
+    const qty = Number(actualQty)
+    if (!actualQty.trim() || !validQty(qty)) {
+      setError('실투입량을 정확히 입력하세요(0 이상, 소수점 이하 최대 6자리).')
+      return
+    }
+    setSaving(true); setError('')
     try {
       await onSave(input.id, {
-        actualQty: parseFloat(actualQty) || 0,
-        lotNo:     lotNo || undefined,
+        actualQty: qty,
+        lotNo:     lotNo.trim() || null,
       })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '투입 수정 실패')
     } finally {
       setSaving(false)
     }
@@ -96,15 +111,16 @@ function InlineEditRow({
     <tr className="bg-blue-50">
       <td className="px-3 py-2 text-[11px] font-mono">{input.material.itemCode}</td>
       <td className="px-3 py-2 text-[11px]">{input.material.name}</td>
-      <td className="px-3 py-2 text-[11px] text-right">{input.plannedQty.toLocaleString()}</td>
+      <td className="px-3 py-2 text-[11px] text-right">{formatQty(input.plannedQty)}</td>
       <td className="px-3 py-2">
         <input
           type="number"
           value={actualQty}
           onChange={(e) => setActualQty(e.target.value)}
           className="w-24 border border-blue-300 rounded px-2 py-0.5 text-[11px] text-right focus:outline-none focus:ring-1 focus:ring-blue-400"
-          min={0}
+          min={0} step="0.000001"
         />
+        {error && <p role="alert" className="text-[10px] text-red-600 mt-1">{error}</p>}
       </td>
       <td className="px-3 py-2 text-[11px] text-center">{input.material.unit}</td>
       <td className="px-3 py-2">
@@ -147,22 +163,30 @@ interface CreateModalProps {
 
 function CreateModal({ workOrderId, onClose, onCreated }: CreateModalProps) {
   const [items, setItems]       = useState<Item[]>([])
+  const [query, setQuery] = useState('')
+  const [itemsLoading, setItemsLoading] = useState(true)
   const [form,  setForm]        = useState<Partial<CreateMaterialInputDto>>({ workOrderId })
   const [saving, setSaving]     = useState(false)
   const [error,  setError]      = useState('')
 
   useEffect(() => {
-    // 전체 품목 목록 (간단히 workOrderApi 대신 item API 직접 — api-client itemApi 사용)
-    import('@/lib/api-client').then(({ itemApi }) => {
-      itemApi.list({ limit: 200 }).then((res) => {
-        setItems(res.data)
-      })
-    })
-  }, [])
+    let cancelled = false
+    const timer = setTimeout(() => {
+      itemApi.list({ limit: 100, search: query.trim() || undefined })
+        .then(res => { if (!cancelled) setItems(res.data ?? []) })
+        .catch(() => { if (!cancelled) setError('자재 품목을 불러오지 못했습니다.') })
+        .finally(() => { if (!cancelled) setItemsLoading(false) })
+    }, 200)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [query])
 
   async function handleSubmit() {
-    if (!form.materialId || !form.plannedQty) {
-      setError('자재와 계획 투입량은 필수입니다.')
+    if (!form.materialId || form.plannedQty === undefined || !validQty(form.plannedQty) || form.plannedQty <= 0) {
+      setError('자재와 양수 계획 투입량(소수점 이하 최대 6자리)이 필요합니다.')
+      return
+    }
+    if (form.actualQty !== undefined && !validQty(form.actualQty)) {
+      setError('실투입량을 정확히 입력하세요(0 이상, 소수점 이하 최대 6자리).')
       return
     }
     setSaving(true)
@@ -194,12 +218,16 @@ function CreateModal({ workOrderId, onClose, onCreated }: CreateModalProps) {
           {/* 자재 선택 */}
           <div>
             <label className="block text-[11px] font-medium text-gray-600 mb-1">자재 품목 *</label>
+            <input type="search" placeholder="자재 품목코드 또는 품목명 검색" value={query}
+              onChange={e => { setQuery(e.target.value); setItemsLoading(true); setError(''); setForm(f => ({ ...f, materialId: undefined })) }}
+              className="w-full mb-2 border border-gray-200 rounded px-2 py-1 text-[11px]" />
             <select
+              disabled={itemsLoading}
               value={form.materialId ?? ''}
               onChange={(e) => setForm({ ...form, materialId: e.target.value })}
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-[12px] focus:outline-none focus:ring-2 focus:ring-blue-400"
             >
-              <option value="">— 선택 —</option>
+              <option value="">{itemsLoading ? "품목 조회 중…" : "— 선택 —"}</option>
               {items.map((item) => (
                 <option key={item.id} value={item.id}>
                   [{item.itemCode}] {item.name}
@@ -214,9 +242,9 @@ function CreateModal({ workOrderId, onClose, onCreated }: CreateModalProps) {
             <input
               type="number"
               value={form.plannedQty ?? ''}
-              onChange={(e) => setForm({ ...form, plannedQty: parseFloat(e.target.value) || 0 })}
+              onChange={(e) => setForm({ ...form, plannedQty: e.target.value === '' ? undefined : Number(e.target.value) })}
               min={0}
-              step="0.001"
+              step="0.000001"
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-[12px] focus:outline-none focus:ring-2 focus:ring-blue-400"
               placeholder="0"
             />
@@ -228,9 +256,9 @@ function CreateModal({ workOrderId, onClose, onCreated }: CreateModalProps) {
             <input
               type="number"
               value={form.actualQty ?? ''}
-              onChange={(e) => setForm({ ...form, actualQty: parseFloat(e.target.value) || 0 })}
+              onChange={(e) => setForm({ ...form, actualQty: e.target.value === '' ? undefined : Number(e.target.value) })}
               min={0}
-              step="0.001"
+              step="0.000001"
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-[12px] focus:outline-none focus:ring-2 focus:ring-blue-400"
               placeholder="0 (미입력 시 나중에 등록)"
             />
@@ -278,6 +306,11 @@ function CreateModal({ workOrderId, onClose, onCreated }: CreateModalProps) {
 // 메인 화면
 // ─────────────────────────────────────────────────────────────
 export default function MaterialInputScreen() {
+  const { can } = useAuth()
+  const canManage = !DESIGN_DEMO_MODE && can('material:*')
+  const currentWo = useRef('')
+  const requestId = useRef(0)
+  const [error, setError] = useState('')
   const [workOrders, setWorkOrders]       = useState<WorkOrder[]>([])
   const [selectedWoId, setSelectedWoId]   = useState<string>('')
   const [inputs,       setInputs]         = useState<MaterialInput[]>([])
@@ -288,46 +321,71 @@ export default function MaterialInputScreen() {
 
   // WO 목록 초기 로드
   useEffect(() => {
-    workOrderApi.list({ limit: 100 }).then((res) => {
+    let cancelled = false
+    workOrderApi.list({ limit: 100 }).then(res => {
+      if (cancelled) return
       const list = res.data ?? []
       setWorkOrders(list)
-      if (list.length > 0) setSelectedWoId(list[0].id)
-    })
+      if (list.length > 0) {
+        currentWo.current = list[0].id
+        setSelectedWoId(list[0].id)
+      }
+    }).catch(() => { if (!cancelled) setError('작업지시를 불러오지 못했습니다.') })
+    return () => { cancelled = true; currentWo.current = '' }
   }, [])
 
-  // WO 변경 시 자재투입 로드
   const loadInputs = useCallback(async (woId: string) => {
-    if (!woId) return
-    setLoading(true)
+    if (!woId || currentWo.current !== woId) return
+    const id = ++requestId.current
+    setLoading(true); setError('')
     try {
       const [inputData, kittingData] = await Promise.all([
         materialInputApi.list(woId),
         materialInputApi.kittingStatus(woId),
       ])
+      if (requestId.current !== id || currentWo.current !== woId) return
       setInputs(Array.isArray(inputData) ? inputData : [])
       setKitting(kittingData)
     } catch {
-      setInputs([])
-      setKitting(null)
+      if (requestId.current === id && currentWo.current === woId) {
+        setInputs([]); setKitting(null); setError('자재투입 데이터를 불러오지 못했습니다.')
+      }
     } finally {
-      setLoading(false)
+      if (requestId.current === id && currentWo.current === woId) setLoading(false)
     }
   }, [])
+
+  function selectWo(woId: string) {
+    if (woId === currentWo.current) return
+    currentWo.current = woId; requestId.current++
+    setSelectedWoId(woId); setInputs([]); setKitting(null)
+    setEditingId(null); setShowCreate(false); setError(''); setLoading(true)
+  }
 
   useEffect(() => {
     if (selectedWoId) loadInputs(selectedWoId)
   }, [selectedWoId, loadInputs])
 
   async function handleUpdate(id: string, dto: UpdateMaterialInputDto) {
+    if (!canManage || !inputs.some(input => input.id === id && input.workOrderId === selectedWoId)) {
+      throw new Error('자재투입 변경 권한 또는 작업지시를 확인하세요.')
+    }
     await materialInputApi.update(id, dto)
-    setEditingId(null)
-    await loadInputs(selectedWoId)
+    if (currentWo.current === selectedWoId) {
+      setEditingId(null)
+      await loadInputs(selectedWoId)
+    }
   }
 
   async function handleDelete(id: string) {
+    if (!canManage || !inputs.some(input => input.id === id && input.workOrderId === selectedWoId)) return
     if (!confirm('이 자재투입 항목을 삭제하시겠습니까?')) return
-    await materialInputApi.remove(id)
-    await loadInputs(selectedWoId)
+    try {
+      await materialInputApi.remove(id)
+      await loadInputs(selectedWoId)
+    } catch (e) {
+      if (currentWo.current === selectedWoId) setError(e instanceof Error ? e.message : '삭제 실패')
+    }
   }
 
   const selectedWo = workOrders.find((w) => w.id === selectedWoId)
@@ -350,7 +408,7 @@ export default function MaterialInputScreen() {
           <span className="text-[11px] text-gray-500">작업지시:</span>
           <select
             value={selectedWoId}
-            onChange={(e) => setSelectedWoId(e.target.value)}
+            onChange={(e) => selectWo(e.target.value)}
             className="border border-gray-200 rounded-lg px-3 py-1.5 text-[12px] focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white min-w-[200px]"
           >
             {workOrders.map((wo) => (
@@ -371,14 +429,17 @@ export default function MaterialInputScreen() {
             새로고침
           </button>
           <button
-            onClick={() => setShowCreate(true)}
-            disabled={!selectedWoId}
+            onClick={() => { if (canManage) setShowCreate(true) }}
+            disabled={!canManage || !selectedWoId}
             className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] text-white bg-blue-500 hover:bg-blue-600 disabled:opacity-40 rounded-lg"
           >
             <Plus size={12} /> 자재 추가
           </button>
         </div>
       </div>
+
+      <div className="px-4 py-1 text-[10px] text-gray-500">자재투입 기록이며 재고 차감은 별도 입출고 처리입니다.</div>
+      {error && <div role="alert" className="mx-4 my-1 text-[11px] text-red-600">{error}</div>}
 
       {/* ── KPI 행 ───────────────────────────────────────────── */}
       <div className="flex items-center gap-3 px-4 py-3 shrink-0 overflow-x-auto">
@@ -465,7 +526,7 @@ export default function MaterialInputScreen() {
               )}
 
               {!loading && inputs.map((input) => (
-                editingId === input.id ? (
+                canManage && editingId === input.id ? (
                   <InlineEditRow
                     key={input.id}
                     input={input}
@@ -486,7 +547,7 @@ export default function MaterialInputScreen() {
                       {input.material.name}
                     </td>
                     <td className="px-3 py-2 text-[11px] text-right text-gray-700">
-                      {input.plannedQty.toLocaleString()}
+                      {formatQty(input.plannedQty)}
                     </td>
                     <td className="px-3 py-2 text-[11px] text-right font-medium">
                       <span className={
@@ -496,7 +557,7 @@ export default function MaterialInputScreen() {
                           ? 'text-yellow-600'
                           : 'text-red-400'
                       }>
-                        {input.actualQty.toLocaleString()}
+                        {formatQty(input.actualQty)}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-[11px] text-center text-gray-500">
@@ -506,18 +567,18 @@ export default function MaterialInputScreen() {
                       {input.lotNo ?? <span className="text-gray-300 italic">미등록</span>}
                     </td>
                     <td className="px-3 py-2">
-                      <KittingBadge isKitted={input.isKitted} rate={input.kittingRate} />
+                      <KittingBadge isKitted={input.isKitted} rate={input.kittingRate} actualQty={input.actualQty} />
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-1">
                         <button
-                          onClick={() => setEditingId(input.id)}
+                          disabled={!canManage} onClick={() => { if (canManage) setEditingId(input.id) }}
                           className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[10px] bg-blue-50 text-blue-600 hover:bg-blue-100"
                         >
                           <Edit2 size={9} /> 투입
                         </button>
                         <button
-                          onClick={() => handleDelete(input.id)}
+                          disabled={!canManage} onClick={() => handleDelete(input.id)} aria-label="자재투입 삭제"
                           className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[10px] bg-red-50 text-red-400 hover:bg-red-100"
                         >
                           <X size={9} />
@@ -533,7 +594,7 @@ export default function MaterialInputScreen() {
       </div>
 
       {/* ── 투입 등록 모달 ─────────────────────────────────── */}
-      {showCreate && selectedWoId && (
+      {showCreate && canManage && selectedWoId && (
         <CreateModal
           workOrderId={selectedWoId}
           onClose={() => setShowCreate(false)}

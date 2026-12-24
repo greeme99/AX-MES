@@ -4,23 +4,27 @@
 // ─────────────────────────────────────────────────────────────
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
+import LogisticsPager from '@/components/ui/LogisticsPager'
 import { shipmentApi, DESIGN_DEMO_MODE, type LogisticsMove, type MoveSummary } from '@/lib/api-client'
 import {
   ArrowLeftRight, RefreshCw, CheckCircle2, Zap, AlertTriangle, Search, Filter,
 } from 'lucide-react'
 
-type TabId = 'processing' | 'inout'
+type TabId = 'processing' | 'inout' | 'history'
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'processing', label: '이동지시 처리현황' },
   { id: 'inout',      label: '입출고 현황' },
+  { id: 'history',    label: '이동지시 이력' },
 ]
 
-type MoveStatus = 'PENDING' | 'IN_TRANSIT' | 'COMPLETED' | 'CANCELLED'
+type MoveStatus = 'PENDING' | 'ASSIGNED' | 'IN_TRANSIT' | 'DELAYED' | 'COMPLETED' | 'CANCELLED'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   PENDING:    { label: '대기',   color: 'text-gray-600  bg-gray-50  border-gray-200'  },
+  ASSIGNED:   { label: '배정', color: 'text-amber-700 bg-amber-50 border-amber-200' },
+  DELAYED:    { label: '지연', color: 'text-red-600 bg-red-50 border-red-200' },
   IN_TRANSIT: { label: '이동중', color: 'text-blue-700  bg-blue-50  border-blue-200'  },
   COMPLETED:  { label: '완료',   color: 'text-green-700 bg-green-50 border-green-200' },
   CANCELLED:  { label: '취소',   color: 'text-red-600   bg-red-50   border-red-200'   },
@@ -31,52 +35,47 @@ const MOVE_TYPE_MAP: Record<string, { label: string; inIcon: boolean }> = {
   OUTBOUND:     { label: '출고',   inIcon: false },
   INTERNAL:     { label: '내부이동', inIcon: true  },
   WIP_TRANSFER: { label: 'WIP이동', inIcon: true  },
+  PICKING:      { label: '출하피킹', inIcon: false },
 }
 
-export default function LogisticsMoveScreen() {
-  const [tab, setTab]       = useState<TabId>('processing')
-  const [summary, setSummary] = useState<MoveSummary | null>(null)
-  const [rows, setRows]     = useState<LogisticsMove[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError]   = useState<string | null>(null)
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<MoveStatus | 'ALL'>('ALL')
-  const [typeFilter, setTypeFilter] = useState<string>('ALL')
+export default function LogisticsMoveScreen({ initialTab = "processing" }: { initialTab?: TabId }) {
+  const [tab,setTab] = useState<TabId>(initialTab)
+  const [summary,setSummary] = useState<MoveSummary|null>(null)
+  const [rows,setRows] = useState<LogisticsMove[]>([])
+  const [loading,setLoading] = useState(true)
+  const [error,setError] = useState<string|null>(null)
+  const [summaryError,setSummaryError] = useState<string|null>(null)
+  const [search,setSearch] = useState('')
+  const [statusFilter,setStatusFilter] = useState<MoveStatus|'ALL'>('ALL')
+  const [typeFilter,setTypeFilter] = useState('ALL')
+  const [dateFrom,setDateFrom] = useState('')
+  const [dateTo,setDateTo] = useState('')
+  const [page,setPage] = useState(1)
+  const [total,setTotal] = useState(0)
+  const [tick,setTick] = useState(0)
+  const limit=50
 
-  const loadAll = useCallback(async () => {
-    setLoading(true); setError(null)
-    try {
-      const [sumData, listData] = await Promise.all([
-        shipmentApi.moveSummary(),
-        shipmentApi.listMoves({ limit: 300 }),
-      ])
-      setSummary(sumData)
-      setRows(listData.data ?? [])
-    } catch {
-      setError('이동지시 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  useEffect(()=>{
+    let cancelled=false
+    shipmentApi.moveSummary().then(s=>{if(!cancelled){setSummary(s);setSummaryError(null)}})
+      .catch(()=>{if(!cancelled)setSummaryError('이동지시 요약 조회 실패')})
+    return ()=>{cancelled=true}
+  },[tick])
 
-  useEffect(() => { loadAll() }, [loadAll])
+  useEffect(()=>{
+    let cancelled=false
+    const timer=setTimeout(()=>{
+      setLoading(true);setError(null)
+      shipmentApi.listMoves({scope:tab,page,limit,q:search.trim()||undefined,status:statusFilter==='ALL'?undefined:statusFilter,moveType:typeFilter==='ALL'?undefined:typeFilter,dateFrom:dateFrom||undefined,dateTo:dateTo||undefined})
+        .then(r=>{if(!cancelled){setRows(r.data??[]);setTotal(r.total)}})
+        .catch(e=>{if(!cancelled){setRows([]);setTotal(0);setError(e instanceof Error?e.message:'이동지시 조회 실패')}})
+        .finally(()=>{if(!cancelled)setLoading(false)})
+    },180)
+    return ()=>{cancelled=true;clearTimeout(timer)}
+  },[tab,page,search,statusFilter,typeFilter,dateFrom,dateTo,tick])
 
-  const filtered = rows.filter(r => {
-    if (statusFilter !== 'ALL' && r.status !== statusFilter) return false
-    if (typeFilter !== 'ALL' && r.moveType !== typeFilter) return false
-    if (search && !r.moveId.toLowerCase().includes(search.toLowerCase()) &&
-        !r.item.itemCode.toLowerCase().includes(search.toLowerCase()) &&
-        !(r.item.name ?? '').toLowerCase().includes(search.toLowerCase()) &&
-        !r.sourceLocation.toLowerCase().includes(search.toLowerCase()) &&
-        !r.targetLocation.toLowerCase().includes(search.toLowerCase())) return false
-    return true
-  })
-
-  // 탭별 분리: processing = 미완료, inout = 입/출고 타입만
-  const processingRows = filtered.filter(r => ['PENDING', 'IN_TRANSIT'].includes(r.status))
-  const inoutRows      = filtered.filter(r => ['INBOUND', 'OUTBOUND'].includes(r.moveType))
-
-  const displayRows = tab === 'processing' ? processingRows : inoutRows
+  function resetPage(){setPage(1);setLoading(true)}
+  function changeTab(next:TabId){setTab(next);setRows([]);setSearch('');setStatusFilter('ALL');setTypeFilter('ALL');setDateFrom('');setDateTo('');resetPage()}
 
   return (
     <div className="flex flex-col h-full bg-gray-50 overflow-hidden">
@@ -90,7 +89,7 @@ export default function LogisticsMoveScreen() {
             {DESIGN_DEMO_MODE && <span className="text-[11px] text-indigo-700">데모 데이터 · 조회 전용</span>}
             <span className="text-[11px] text-gray-400 hidden md:block">처리현황·입출고</span>
           </div>
-          <button onClick={loadAll} className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded text-gray-600">
+          <button onClick={()=>{setTick(t=>t+1);setLoading(true)}} className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded text-gray-600">
             <RefreshCw className="w-3 h-3" /> 새로고침
           </button>
         </div>
@@ -152,7 +151,7 @@ export default function LogisticsMoveScreen() {
           {TABS.map(t => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => changeTab(t.id)}
               className={`px-4 py-2 border-b-2 font-medium transition-colors ${
                 tab === t.id
                   ? 'border-indigo-600 text-indigo-700'
@@ -161,7 +160,7 @@ export default function LogisticsMoveScreen() {
             >
               {t.label}
               <span className="ml-1 text-[10px] text-gray-400">
-                ({tab === t.id ? displayRows.length : t.id === 'processing' ? processingRows.length : inoutRows.length})
+                {tab===t.id ? "("+total+")" : ""}
               </span>
             </button>
           ))}
@@ -176,7 +175,7 @@ export default function LogisticsMoveScreen() {
             type="text"
             placeholder="이동번호·품목코드·위치"
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={e => {setSearch(e.target.value);resetPage()}}
             className="pl-8 text-[12px] border border-gray-200 rounded px-3 py-1.5 bg-white w-48"
           />
         </div>
@@ -184,7 +183,7 @@ export default function LogisticsMoveScreen() {
           <Filter className="w-3.5 h-3.5 text-gray-400" />
           <select
             value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value as MoveStatus | 'ALL')}
+            aria-label="이동 상태" onChange={e => {setStatusFilter(e.target.value as MoveStatus | 'ALL');resetPage()}}
             className="border border-gray-200 rounded px-2 py-1.5 bg-white text-gray-700"
           >
             <option value="ALL">전체 상태</option>
@@ -194,7 +193,7 @@ export default function LogisticsMoveScreen() {
           </select>
           <select
             value={typeFilter}
-            onChange={e => setTypeFilter(e.target.value)}
+            aria-label="이동 유형" onChange={e => {setTypeFilter(e.target.value);resetPage()}}
             className="border border-gray-200 rounded px-2 py-1.5 bg-white text-gray-700"
           >
             <option value="ALL">전체 유형</option>
@@ -203,10 +202,14 @@ export default function LogisticsMoveScreen() {
             ))}
           </select>
         </div>
+        <input type="date" aria-label="시작일" value={dateFrom} onChange={e=>{setDateFrom(e.target.value);resetPage()}} className="border rounded px-2 py-1 text-[11px]" />
+        <input type="date" aria-label="종료일" value={dateTo} onChange={e=>{setDateTo(e.target.value);resetPage()}} className="border rounded px-2 py-1 text-[11px]" />
       </div>
+      {tab==='history' && <div className="px-4 py-1 text-[11px] text-gray-600">저장된 이동지시 이력 조회 · 전표/물류표 원문 미연동</div>}
 
       {/* 본문 */}
       <div className="flex-1 overflow-auto px-4 py-3 min-h-0">
+        {summaryError && <p role="alert" className="text-red-600 text-[11px]">{summaryError}</p>}
         {error && (
           <div className="flex items-center gap-2 text-[12px] text-red-500 bg-red-50 border border-red-200 rounded p-3 mb-3">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -219,7 +222,10 @@ export default function LogisticsMoveScreen() {
             로딩 중…
           </div>
         ) : (
-          <MoveTable rows={displayRows} tab={tab} />
+          <>
+            <MoveTable rows={rows} tab={tab} total={total} />
+            <LogisticsPager total={total} page={page} limit={limit} busy={loading} onPage={p=>{setPage(p);setLoading(true)}} />
+          </>
         )}
       </div>
     </div>
@@ -227,13 +233,15 @@ export default function LogisticsMoveScreen() {
 }
 
 // ── 이동지시 테이블 ───────────────────────────────────────────
-function MoveTable({ rows, tab }: { rows: LogisticsMove[]; tab: TabId }) {
-  const title = tab === 'processing' ? '이동지시 처리 현황' : '입출고 현황'
+function MoveTable({ rows, tab, total }: { rows: LogisticsMove[]; tab: TabId; total:number }) {
+  const title = tab === 'processing' ? '이동지시 처리 현황' : tab==='history'?'이동지시 이력':'입출고 현황'
+  const quantities=new Map<string,number>()
+  for(const row of rows)quantities.set(row.uom,(quantities.get(row.uom)??0)+Number(row.qty))
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
       <div className="px-3 py-2 border-b border-gray-100 text-[12px] font-medium text-gray-700 bg-gray-50 flex items-center justify-between">
-        <span>{title} ({rows.length}건)</span>
+        <span>{title} ({total}건)</span>
         {tab === 'processing' && (
           <span className="text-[11px] text-gray-400">미완료 이동지시 목록</span>
         )}
@@ -272,7 +280,7 @@ function MoveTable({ rows, tab }: { rows: LogisticsMove[]; tab: TabId }) {
                 <td className="px-3 py-2 font-mono text-indigo-700">{r.moveId}</td>
                 <td className="px-3 py-2 text-gray-500 hidden md:table-cell">{r.moveDate?.slice(0, 10)}</td>
                 <td className="px-3 py-2">
-                  <span className={`text-[10px] font-medium px-2 py-0.5 rounded border ${
+                  <span title={r.sourceMoveType ?? r.moveType} className={`text-[10px] font-medium px-2 py-0.5 rounded border ${
                     typeCfg.inIcon
                       ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
                       : 'text-orange-700 bg-orange-50 border-orange-200'
@@ -297,7 +305,7 @@ function MoveTable({ rows, tab }: { rows: LogisticsMove[]; tab: TabId }) {
                   )}
                 </td>
                 <td className="px-3 py-2">
-                  <span className={`text-[10px] font-medium px-2 py-0.5 rounded border ${statusCfg.color}`}>
+                  <span title={r.sourceStatus ?? r.status} className={`text-[10px] font-medium px-2 py-0.5 rounded border ${statusCfg.color}`}>
                     {statusCfg.label}
                   </span>
                 </td>
@@ -313,9 +321,9 @@ function MoveTable({ rows, tab }: { rows: LogisticsMove[]; tab: TabId }) {
       {/* 집계 푸터 */}
       {rows.length > 0 && (
         <div className="border-t border-gray-200 px-3 py-2 bg-gray-50 flex items-center gap-6 text-[11px] text-gray-500">
-          <span>총 {rows.length}건</span>
+          <span>현재 페이지 {rows.length}건</span>
           <span>자동화 {rows.filter(r => r.automationFlag).length}건 ({rows.length > 0 ? Math.round(rows.filter(r => r.automationFlag).length / rows.length * 100) : 0}%)</span>
-          <span>총 수량 {rows.reduce((s, r) => s + Number(r.qty), 0).toLocaleString()} EA</span>
+          <span>페이지 수량 {Array.from(quantities,([unit,qty])=>qty.toLocaleString("ko-KR",{maximumFractionDigits:3})+" "+unit).join(" · ")}</span>
         </div>
       )}
     </div>

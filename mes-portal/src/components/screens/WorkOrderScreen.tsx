@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from 'react'
 import { useWorkOrders } from '@/hooks/useWorkOrders'
+import { useAuth } from '@/hooks/useAuth'
 import { useItems } from '@/hooks/useItems'
 import DataTable, { type ColumnDef } from '@/components/ui/DataTable'
 import StatusBadge from '@/components/ui/StatusBadge'
@@ -69,6 +70,7 @@ function ProgressBar({ completed, planned }: { completed: number; planned: numbe
 function buildColumns(
   onSelect: (wo: WorkOrder) => void,
   onQuickStatus: (wo: WorkOrder, s: WoStatus) => void,
+  canChange: boolean,
 ): ColumnDef<WorkOrder>[] {
   return [
     {
@@ -128,7 +130,7 @@ function buildColumns(
     {
       key: 'actions', header: '',  width: 'w-28',
       render: wo => {
-        const nexts = DESIGN_DEMO_MODE ? [] : NEXT_STATUSES[wo.status] ?? []
+        const nexts = canChange ? NEXT_STATUSES[wo.status] ?? [] : []
         if (nexts.length === 0) return null
         return (
           <div className="flex gap-1" onClick={e => e.stopPropagation()}>
@@ -310,9 +312,10 @@ function CreateWoModal({ onClose, onCreate }: { onClose: () => void; onCreate: (
 
 // ── 상세 패널 (WorkOrder 공정 목록) ───────────────────────────
 function WoDetailPanel({
-  wo, onClose, onStatusChanged,
+  wo, onClose, onStatusChanged, canChange,
 }: {
   wo: WorkOrder
+  canChange: boolean
   onClose: () => void
   onStatusChanged: () => void
 }) {
@@ -332,10 +335,10 @@ function WoDetailPanel({
     return () => { cancelled = true }
   }, [wo.id])
 
-  const nexts = DESIGN_DEMO_MODE ? [] : NEXT_STATUSES[wo.status] ?? []
+  const nexts = canChange ? NEXT_STATUSES[wo.status] ?? [] : []
 
   async function doChangeStatus() {
-    if (!confirm) return
+    if (!confirm || !canChange) return
     setBusy(true); setErr(null)
     try {
       await workOrderApi.changeStatus(wo.id, confirm.status)
@@ -394,10 +397,10 @@ function WoDetailPanel({
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-[12px] font-medium text-gray-700 truncate">
-                    {op.routingStep?.stepName ?? `공정 ${op.sequence}`}
+                    {op.routingStep?.operationName ?? `공정 ${op.sequence}`}
                   </div>
-                  {op.routingStep?.workCenter && (
-                    <div className="text-[10px] text-gray-400">{op.routingStep.workCenter.name}</div>
+                  {op.workCenter && (
+                    <div className="text-[10px] text-gray-400">{op.workCenter.name}</div>
                   )}
                 </div>
                 <StatusBadge status={op.status} size="xs" />
@@ -458,6 +461,8 @@ const STATUS_FILTERS: { label: string; value: WoStatus | '' }[] = [
 
 // ── 메인 컴포넌트 ─────────────────────────────────────────────
 export default function WorkOrderScreen() {
+  const { can } = useAuth()
+  const canChange = !DESIGN_DEMO_MODE && can('wo:*')
   const [statusFilter, setStatusFilter] = useState<WoStatus | ''>('')
   const [selectedWo,   setSelectedWo]   = useState<WorkOrder | null>(null)
   const [createOpen,   setCreateOpen]   = useState(false)
@@ -476,11 +481,12 @@ export default function WorkOrderScreen() {
 
   const columns = buildColumns(
     setSelectedWo,
-    (wo, status) => setConfirmState({ wo, status }),
+    (wo, status) => { if (canChange) setConfirmState({ wo, status }) },
+    canChange,
   )
 
   async function doQuickStatus() {
-    if (!confirmState) return
+    if (!confirmState || !canChange) return
     setBusy(true)
     try {
       await changeStatus(confirmState.wo.id, confirmState.status)
@@ -529,7 +535,7 @@ export default function WorkOrderScreen() {
           >
             <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
           </button>
-          <Btn size="xs" onClick={() => setCreateOpen(true)} disabled={DESIGN_DEMO_MODE}>
+          <Btn size="xs" onClick={() => setCreateOpen(true)} disabled={!canChange}>
             <Plus className="w-3 h-3" /> 작업지시 생성
           </Btn>
         </div>
@@ -565,6 +571,7 @@ export default function WorkOrderScreen() {
           <WoDetailPanel
             key={selectedWo.id}
               wo={selectedWo}
+            canChange={canChange}
             onClose={() => setSelectedWo(null)}
             onStatusChanged={refresh}
           />
@@ -573,7 +580,7 @@ export default function WorkOrderScreen() {
 
       {/* 퀵 상태 변경 확인 */}
       <ConfirmDialog
-        open={!!confirmState}
+        open={canChange && !!confirmState}
         onClose={() => setConfirmState(null)}
         onConfirm={doQuickStatus}
         title="상태 변경"
@@ -587,8 +594,8 @@ export default function WorkOrderScreen() {
       />
 
       {/* 작업지시 생성 모달 */}
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="작업지시 생성" size="md">
-        <CreateWoModal onClose={() => setCreateOpen(false)} onCreate={async (dto) => { await create(dto) }} />
+      <Modal open={canChange && createOpen} onClose={() => setCreateOpen(false)} title="작업지시 생성" size="md">
+        <CreateWoModal onClose={() => setCreateOpen(false)} onCreate={async (dto) => { if (!canChange) throw new Error('작업지시 변경 권한이 없습니다.'); await create(dto) }} />
       </Modal>
     </div>
   )

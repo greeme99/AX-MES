@@ -1,0 +1,12 @@
+case_id,reference,metric,expected,unit
+MES-P01,ERP-2026-001,planned_qty,500,EA
+MES-P01,ERP-2026-001,completed_qty,320,EA
+MES-P01,ERP-2026-001,progress_rate,64,percent
+MES-P02,LOT-DEMO-001,inspection_qty,80,EA
+MES-P02,LOT-DEMO-001,rejected_qty,8,EA
+MES-P03,WO-2026-001,kitting_rate,50,percent
+MES-P03,MT-2001,available_qty,-5000,EA
+MES-P04,MCH-C01,status,DOWN,state
+MES-P05,SH-003,planned_qty,100,EA
+MES-P05,SH-003,shipped_qty,60,EA
+MES-P05,SH-003,remaining_qty,40,EA

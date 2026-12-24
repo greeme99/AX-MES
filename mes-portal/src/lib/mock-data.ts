@@ -23,9 +23,9 @@ const d = (offset: number) => new Date(Date.now() + offset * 86400_000).toISOStr
 
 // ── WorkOrders ────────────────────────────────────────────────
 export const MOCK_WORK_ORDERS: WorkOrder[] = [
-  { id: id('wo',1), woNumber:'WO-2026-001', status:'IN_PROGRESS', plannedQty:500, completedQty:320, defectQty:8,  plannedStart:d(-5), plannedEnd:d(2),  actualStart:d(-5), priority:1, createdAt:now, updatedAt:now, item:{id:'item-1',itemCode:'PA-1000',name:'전자제어모듈 A',unit:'EA',itemType:'PRODUCT'} },
+  { id: id('wo',1), lotNo:'LOT-DEMO-001', woNumber:'WO-2026-001', status:'IN_PROGRESS', plannedQty:500, completedQty:320, defectQty:8,  plannedStart:d(-5), plannedEnd:d(2),  actualStart:d(-5), priority:1, createdAt:now, updatedAt:now, item:{id:'item-1',itemCode:'PA-1000',name:'전자제어모듈 A',unit:'EA',itemType:'PRODUCT'} },
   { id: id('wo',2), woNumber:'WO-2026-002', status:'PLANNED',     plannedQty:200, completedQty:0,   defectQty:0,  plannedStart:d(1),  plannedEnd:d(5),  priority:2, createdAt:now, updatedAt:now, item:{id:'item-2',itemCode:'PA-2000',name:'센서 모듈 B',unit:'EA',itemType:'PRODUCT'} },
-  { id: id('wo',3), woNumber:'WO-2026-003', status:'COMPLETED',   plannedQty:300, completedQty:298, defectQty:2,  plannedStart:d(-10),plannedEnd:d(-3), actualStart:d(-10), actualEnd:d(-4), priority:1, createdAt:now, updatedAt:now, item:{id:'item-3',itemCode:'PA-3000',name:'배터리팩 C',unit:'EA',itemType:'PRODUCT'} },
+  { id: id('wo',3), lotNo:'LOT-DEMO-003', woNumber:'WO-2026-003', status:'COMPLETED',   plannedQty:300, completedQty:298, defectQty:2,  plannedStart:d(-10),plannedEnd:d(-3), actualStart:d(-10), actualEnd:d(-4), priority:1, createdAt:now, updatedAt:now, item:{id:'item-3',itemCode:'PA-3000',name:'배터리팩 C',unit:'EA',itemType:'PRODUCT'} },
   { id: id('wo',4), woNumber:'WO-2026-004', status:'RELEASED',    plannedQty:150, completedQty:0,   defectQty:0,  plannedStart:d(0),  plannedEnd:d(4),  priority:3, createdAt:now, updatedAt:now, item:{id:'item-1',itemCode:'PA-1000',name:'전자제어모듈 A',unit:'EA',itemType:'PRODUCT'} },
   { id: id('wo',5), woNumber:'WO-2026-005', status:'ON_HOLD',     plannedQty:400, completedQty:180, defectQty:15, plannedStart:d(-3), plannedEnd:d(3),  actualStart:d(-3), priority:2, createdAt:now, updatedAt:now, item:{id:'item-4',itemCode:'PA-4000',name:'PCB 기판 D',unit:'EA',itemType:'SEMI'} },
   { id: id('wo',6), woNumber:'WO-2026-006', status:'IN_PROGRESS', plannedQty:250, completedQty:90,  defectQty:3,  plannedStart:d(-2), plannedEnd:d(6),  actualStart:d(-2), priority:1, createdAt:now, updatedAt:now, item:{id:'item-5',itemCode:'PA-5000',name:'하우징 E',unit:'EA',itemType:'PRODUCT'} },
@@ -63,11 +63,11 @@ export const MOCK_WORK_CENTERS: WorkCenter[] = [
 
 // ── Inspections ───────────────────────────────────────────────
 export const MOCK_INSPECTIONS: Inspection[] = [
-  { id:'ins-1', operationId:'op-1', inspectionType:'IN_PROCESS', inspectedAt:now, inspectedQty:100, passQty:98, failQty:2, result:'PASS' },
-  { id:'ins-2', operationId:'op-2', inspectionType:'FINAL',      inspectedAt:now, inspectedQty:50,  passQty:50, failQty:0, result:'PASS' },
-  { id:'ins-3', operationId:'op-3', inspectionType:'INCOMING',   inspectedAt:now, inspectedQty:200, passQty:195,failQty:5, result:'CONDITIONAL' },
-  { id:'ins-4', operationId:'op-4', inspectionType:'IN_PROCESS', inspectedAt:now, inspectedQty:80,  passQty:72, failQty:8, result:'FAIL' },
-  { id:'ins-5', operationId:'op-5', inspectionType:'FINAL',      inspectedAt:now, inspectedQty:150, passQty:149,failQty:1, result:'PASS' },
+  { id:'ins-1', operationId:'wo-001-step-1', inspectionType:'IN_PROCESS', inspectedAt:now, inspectedQty:100, passQty:98, failQty:2, result:'PASS' },
+  { id:'ins-2', operationId:'wo-001-step-1', inspectionType:'IN_PROCESS',      inspectedAt:now, inspectedQty:50,  passQty:50, failQty:0, result:'PASS' },
+  { id:'ins-3', operationId:'wo-004-step-1', inspectionType:'INCOMING',   inspectedAt:now, inspectedQty:200, passQty:195,failQty:5, result:'CONDITIONAL' },
+  { id:'ins-4', operationId:'wo-001-step-2', inspectionType:'IN_PROCESS', inspectedAt:now, inspectedQty:80,  passQty:72, failQty:8, result:'FAIL' },
+  { id:'ins-5', operationId:'wo-004-step-2', inspectionType:'INCOMING',      inspectedAt:now, inspectedQty:150, passQty:149,failQty:1, result:'PASS' },
 ]
 
 // ── Alarms ────────────────────────────────────────────────────
@@ -97,13 +97,13 @@ export const MOCK_MAINTENANCE: MaintenanceRequest[] = [
 
 // ── Shipments ─────────────────────────────────────────────────
 export const MOCK_SHIPMENTS: Shipment[] = [
-  { id:'shp-1', shipmentId:'SH-001', shipDate:d(1), customer:'삼성전자', itemId:'item-1', item:{itemCode:'PA-1000',name:'전자제어모듈 A',unit:'EA'}, plannedQty:200, shippedQty:0,   progressRate:0,   carrier:'대한통운', status:'PLANNED',     createdAt:now, updatedAt:now },
-  { id:'shp-2', shipmentId:'SH-002', shipDate:d(0), customer:'LG이노텍', itemId:'item-2', item:{itemCode:'PA-2000',name:'센서 모듈 B',unit:'EA'},   plannedQty:150, shippedQty:150, progressRate:100, carrier:'CJ물류',   status:'COMPLETED',   createdAt:now, updatedAt:now },
-  { id:'shp-3', shipmentId:'SH-003', shipDate:d(2), customer:'현대모비스',itemId:'item-3', item:{itemCode:'PA-3000',name:'배터리팩 C',unit:'EA'},    plannedQty:100, shippedQty:60,  progressRate:60,  carrier:'롯데글로벌', status:'PARTIAL',   createdAt:now, updatedAt:now },
+  { id:'shp-1', shipmentId:'SH-001', shipDate:d(1), customer:'데모 고객 A', itemId:'item-1', item:{itemCode:'PA-1000',name:'전자제어모듈 A',unit:'EA'}, plannedQty:200, shippedQty:0,   progressRate:0,   carrier:'대한통운', status:'PLANNED',     createdAt:now, updatedAt:now },
+  { id:'shp-2', shipmentId:'SH-002', shipDate:d(0), customer:'데모 고객 B', itemId:'item-2', item:{itemCode:'PA-2000',name:'센서 모듈 B',unit:'EA'},   plannedQty:150, shippedQty:150, progressRate:100, carrier:'CJ물류',   status:'COMPLETED',   createdAt:now, updatedAt:now },
+  { id:'shp-3', shipmentId:'SH-003', shipDate:d(2), customer:'데모 고객 C',itemId:'item-3', item:{itemCode:'PA-3000',name:'배터리팩 C',unit:'EA'},    plannedQty:100, shippedQty:60,  progressRate:60,  palletId:'PAL-DEMO-003', lotId:'LOT-DEMO-003', carrier:'롯데글로벌', status:'PARTIAL',   createdAt:now, updatedAt:now },
 ]
 
 export const MOCK_SHIPMENT_SUMMARY: ShipmentSummary = {
-  total:14, planned:5, inProgress:2, partial:3, completed:4, cancelled:0, todayShipped:210, planAchieveRate:78.5,
+  total:3, planned:1, inProgress:0, partial:1, completed:1, cancelled:0, businessDate:now.slice(0,10), todayCount:1, todayPlanned:150, todayShipped:150, todayByUnit:[{unit:'EA',plannedQty:150,shippedQty:150,planAchieveRate:100}], planAchieveRate:100,
 }
 
 // ── LogisticsMoves ────────────────────────────────────────────
@@ -148,11 +148,16 @@ function linkedWorkOrders(...ids: string[]): ProductionOrder['workOrders'] {
   )
 }
 
-export const MOCK_PRODUCTION_ORDERS: ProductionOrder[] = [
+const sampleProductionOrders: Omit<ProductionOrder, 'allocatedQty' | 'remainingQty'>[] = [
   { id:'po-1', erpOrderNo:'ERP-2026-001', itemId:'item-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', unit:'EA', planQty:500, completedQty:320, progressRate:64, dueDate:d(-1), isOverdue:true, priorityCode:'HIGH', status:'IN_PROGRESS', syncedAt:now, customer:'데모 고객 A', workOrders:linkedWorkOrders('wo-001') },
   { id:'po-2', erpOrderNo:'ERP-2026-002', itemId:'item-2', itemCode:'PA-2000', itemName:'센서 모듈 B', unit:'EA', planQty:200, completedQty:0, progressRate:0, dueDate:d(5), isOverdue:false, priorityCode:'NORMAL', status:'PLANNED', syncedAt:now, customer:'데모 고객 B', workOrders:linkedWorkOrders('wo-002') },
   { id:'po-3', erpOrderNo:'ERP-2026-003', itemId:'item-3', itemCode:'PA-3000', itemName:'배터리팩 C', unit:'EA', planQty:300, completedQty:298, progressRate:99, dueDate:d(-2), isOverdue:false, priorityCode:'URGENT', status:'COMPLETED', syncedAt:now, customer:'데모 고객 C', workOrders:linkedWorkOrders('wo-003') },
 ]
+
+export const MOCK_PRODUCTION_ORDERS: ProductionOrder[] = sampleProductionOrders.map(order => {
+  const allocatedQty = order.workOrders.filter(w => w.status !== 'CANCELLED').reduce((sum, w) => sum + w.plannedQty, 0)
+  return { ...order, allocatedQty, remainingQty: Math.max(0, order.planQty - allocatedQty) }
+})
 
 const demoOrdersByStatus = new Map<ProductionOrder['status'], number>()
 for (const order of MOCK_PRODUCTION_ORDERS) {
@@ -167,21 +172,21 @@ export const MOCK_PO_SUMMARY: PoSummary = {
 
 // ── KPI Analysis ──────────────────────────────────────────────
 export const MOCK_TACT_TIME: TactTimeRow[] = [
-  { stepId:'step-1', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:1, operationCode:'SMT-01', operationName:'SMT 장착',  workCenterName:'SMT 공정',  standardTimeMin:12, actualAvgMin:11.5, sampleCount:320, achieveRatio:1.04, status:'normal' },
-  { stepId:'step-2', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:2, operationCode:'AOI-01', operationName:'AOI 검사',  workCenterName:'AOI 검사',  standardTimeMin:5,  actualAvgMin:6.2,  sampleCount:318, achieveRatio:0.81, status:'warning' },
-  { stepId:'step-3', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:3, operationCode:'ASM-01', operationName:'조립',      workCenterName:'조립',      standardTimeMin:20, actualAvgMin:19.8, sampleCount:310, achieveRatio:1.01, status:'normal' },
-  { stepId:'step-4', routingId:'rt-2', itemCode:'PA-2000', itemName:'센서 모듈 B',   sequence:1, operationCode:'SMT-02', operationName:'SMT 장착',  workCenterName:'SMT 공정',  standardTimeMin:8,  actualAvgMin:9.5,  sampleCount:42,  achieveRatio:0.84, status:'warning' },
+  { stepId:'step-1', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:1, operationCode:'SMT-01', operationName:'SMT 장착',  workCenterName:'SMT 공정',  standardTimeMin:12, actualAvgMin:11.5, sampleCount:320, achieveRatio:95.8, status:'normal' },
+  { stepId:'step-2', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:2, operationCode:'AOI-01', operationName:'AOI 검사',  workCenterName:'AOI 검사',  standardTimeMin:5,  actualAvgMin:6.2,  sampleCount:318, achieveRatio:124, status:'danger' },
+  { stepId:'step-3', routingId:'rt-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', sequence:3, operationCode:'ASM-01', operationName:'조립',      workCenterName:'조립',      standardTimeMin:20, actualAvgMin:19.8, sampleCount:310, achieveRatio:99, status:'normal' },
+  { stepId:'step-4', routingId:'rt-2', itemCode:'PA-2000', itemName:'센서 모듈 B',   sequence:1, operationCode:'SMT-02', operationName:'SMT 장착',  workCenterName:'SMT 공정',  standardTimeMin:8,  actualAvgMin:9.5,  sampleCount:42,  achieveRatio:118.8, status:'warning' },
 ]
 
 export const MOCK_PROD_ANALYSIS: ProductionAnalysisRow[] = [
-  { itemCode:'PA-1000', itemName:'전자제어모듈 A', goodQty:312, defectQty:8,  totalQty:320, defectRate:2.5,  reportCount:45 },
-  { itemCode:'PA-3000', itemName:'배터리팩 C',     goodQty:296, defectQty:2,  totalQty:298, defectRate:0.67, reportCount:28 },
-  { itemCode:'PA-5000', itemName:'하우징 E',       goodQty:87,  defectQty:3,  totalQty:90,  defectRate:3.33, reportCount:12 },
+  { itemCode:'PA-1000', itemName:'전자제어모듈 A', unit:'EA', goodQty:312, defectQty:8,  totalQty:320, defectRate:2.5,  reportCount:45 },
+  { itemCode:'PA-3000', itemName:'배터리팩 C',     unit:'EA', goodQty:296, defectQty:2,  totalQty:298, defectRate:0.67, reportCount:28 },
+  { itemCode:'PA-5000', itemName:'하우징 E',       unit:'EA', goodQty:87,  defectQty:3,  totalQty:90,  defectRate:3.33, reportCount:12 },
 ]
 
 // ── NCR ───────────────────────────────────────────────────────
 export const MOCK_NCRS: Ncr[] = [
-  { id:'ncr-1', ncrNumber:'NCR-001', workOrderId:'wo-001', defectType:'PROCESS', defectQty:8, description:'SMT 공정 솔더 브릿지 발생', disposition:'REWORK', status:'REWORK_IN_PROGRESS', createdAt:now, updatedAt:now, workOrder:{woNumber:'WO-2026-001',item:{name:'전자제어모듈 A',itemCode:'PA-1000'}} },
+  { id:'ncr-1', ncrNumber:'NCR-001', workOrderId:'wo-001', operationId:'wo-001-step-2', defectType:'PROCESS', defectQty:8, description:'SMT 공정 솔더 브릿지 발생', disposition:'REWORK', status:'REWORK_IN_PROGRESS', createdAt:now, updatedAt:now, workOrder:{woNumber:'WO-2026-001',item:{name:'전자제어모듈 A',itemCode:'PA-1000'}} },
   { id:'ncr-2', ncrNumber:'NCR-002', workOrderId:'wo-005', defectType:'MATERIAL',defectQty:15,description:'자재 치수 불량',             disposition:'SCRAP',  status:'OPEN',                createdAt:now, updatedAt:now, workOrder:{woNumber:'WO-2026-005',item:{name:'PCB 기판 D',    itemCode:'PA-4000'}} },
 ]
 
@@ -246,9 +251,10 @@ export const MOCK_WORK_ORDER_OPERATIONS: Operation[] = MOCK_WORK_ORDERS.flatMap(
     return {
       id: wo.id + '-step-' + step.sequence, workOrderId: wo.id, sequence: step.sequence,
       workOrder: { woNumber: wo.woNumber, status: wo.status },
-      routingStep: { stepName: step.operationName, workCenter: { name: step.workCenter.name } },
+      routingStep: { operationName: step.operationName },
+      workCenter: { name: step.workCenter.name },
       status: finished ? 'COMPLETED' : running ? 'IN_PROGRESS' : 'WAITING',
-      plannedQty: wo.plannedQty, completedQty: finished ? wo.completedQty : 0,
+      plannedQty: wo.plannedQty, actualQty: finished ? wo.completedQty : 0,
       defectQty: finished ? wo.defectQty : 0,
     }
   })

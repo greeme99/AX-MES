@@ -20,7 +20,7 @@ export default function RootLayout({
         <SessionProvider>
           <LayoutShell>{children}</LayoutShell>
         </SessionProvider>
-      <Script src="http://localhost:3010/ax-common.js" strategy="afterInteractive" /></body>
+      {process.env.NEXT_PUBLIC_DEMO_MODE !== "true" && process.env.NEXT_PUBLIC_API_URL && <Script src="http://localhost:3010/ax-common.js" strategy="afterInteractive" />}</body>
     </html>
   )
 }

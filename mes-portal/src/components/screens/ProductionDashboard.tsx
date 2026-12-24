@@ -168,7 +168,8 @@ export default function ProductionDashboard() {
   const runningPct  = totalMc > 0 ? Math.round((runningMc / totalMc) * 100) : 0
 
   // 금일 총 완료수량 (completed WO들의 completedQty 합산)
-  const todayCompleted = completedWo.reduce((s, w) => s + Number(w.completedQty), 0)
+  const todayWo = completedWo.filter(w => w.actualEnd && new Date(w.actualEnd).toDateString() === new Date().toDateString())
+  const todayCompleted = todayWo.reduce((s, w) => s + Number(w.completedQty), 0)
 
   // IN_PROGRESS WO 진척률 평균
   const avgProgress = inProgressWo.length > 0
@@ -212,7 +213,7 @@ export default function ProductionDashboard() {
           />
           <KpiBox
             label="금일 완료"
-            value={completedWo.length}
+            value={todayWo.length}
             unit="건"
             color="bg-green-500"
             icon={CheckSquare}
@@ -293,15 +294,15 @@ export default function ProductionDashboard() {
         </div>
 
         {/* ── 금일 완료 WO 목록 ── */}
-        {completedWo.length > 0 && (
+        {todayWo.length > 0 && (
           <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
             <div className="flex items-center gap-2 px-4 py-2.5 border-b border-gray-100">
               <CheckSquare className="w-3.5 h-3.5 text-green-600" />
               <h3 className="text-[12px] font-bold text-gray-700">금일 완료 WO</h3>
-              <span className="text-[10px] text-gray-400">{completedWo.length}건</span>
+              <span className="text-[10px] text-gray-400">{todayWo.length}건</span>
             </div>
             <div className="p-3 flex flex-wrap gap-2">
-              {completedWo.slice(0, 20).map(wo => (
+              {todayWo.slice(0, 20).map(wo => (
                 <div key={wo.id} className="flex items-center gap-1.5 bg-green-50 border border-green-200 rounded px-2 py-1">
                   <span className="font-mono text-[10px] text-green-700">{wo.woNumber}</span>
                   <span className="text-[10px] text-green-600">

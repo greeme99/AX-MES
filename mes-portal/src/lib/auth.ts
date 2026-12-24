@@ -1,10 +1,12 @@
 import type { NextAuthOptions } from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import KeycloakProvider from 'next-auth/providers/keycloak'
+import { isDemoMode } from './runtime-mode'
+import { authConfigReady, getAuthSecret } from './auth-config'
 import { toLegacyRoleCode, mapRolesToPermissions, MES_ROLE_PERMISSIONS, type AxRole } from '@ax/auth'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
-const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
+const API_URL = process.env.NEXT_PUBLIC_API_URL
+const IS_DEMO = isDemoMode()
 
 // ── Keycloak SSO (WP2-b 3단계 — 08_IAM 설계서) ────────────────
 const KEYCLOAK_ISSUER = process.env.KEYCLOAK_ISSUER ?? 'http://localhost:8081/realms/ax-enterprise'
@@ -63,7 +65,7 @@ export const authOptions: NextAuthOptions = {
         password: { label: '비밀번호', type: 'password' },
       },
       async authorize(credentials) {
-        if (!credentials?.username || !credentials?.password) return null
+        if (!credentials?.username || !credentials?.password || !authConfigReady()) return null
 
         // ── Demo Mode: 백엔드 없이 로그인 ─────────────────────
         if (IS_DEMO) {
@@ -85,7 +87,8 @@ export const authOptions: NextAuthOptions = {
           return null
         }
 
-        // ── Real Mode: 백엔드 API 인증 ─────────────────────────
+        // ── Real Mode: legacy login only when explicitly enabled.
+        if (!API_URL || process.env.NEXT_PUBLIC_LEGACY_LOGIN !== 'true') return null
         try {
           const res = await fetch(`${API_URL}/api/auth/login`, {
             method:  'POST',
@@ -100,6 +103,7 @@ export const authOptions: NextAuthOptions = {
 
           const body = await res.json()
           const data = body.data ?? body  // ApiResponse 래퍼 대응
+          if (typeof data.token !== 'string' || !data.token) return null
 
           return {
             id:          data.user.id,
@@ -173,23 +177,36 @@ export const authOptions: NextAuthOptions = {
         token.department  = (user as any).department
         token.accessToken = (user as any).accessToken
         token.authSource  = 'legacy'
+        token.expiresAt   = Date.now() + 8 * 60 * 60 * 1000
       }
 
-      // ── Keycloak 토큰 만료 60초 전 자동 갱신 (Access 15분 — 08 문서 §2) ──
-      if (
-        token.authSource === 'keycloak' &&
-        typeof token.expiresAt === 'number' &&
-        Date.now() > token.expiresAt - 60_000 &&
-        typeof token.refreshToken === 'string'
-      ) {
-        try {
-          const refreshed = await refreshKeycloakToken(token.refreshToken)
-          token.accessToken  = refreshed.access_token
-          token.refreshToken = refreshed.refresh_token
-          token.expiresAt    = Date.now() + refreshed.expires_in * 1000
-        } catch {
-          // 갱신 실패 — 세션 무효화 신호 (프론트는 재로그인 유도)
-          token.accessToken = undefined
+      const invalidate = () => {
+        token.accessToken = undefined
+        token.refreshToken = undefined
+        token.permissions = []
+      }
+
+      // NextAuth's rolling session must not outlive the backend's fixed token.
+      if (token.authSource === 'legacy' &&
+          (typeof token.expiresAt !== 'number' || Date.now() >= token.expiresAt)) {
+        invalidate()
+      }
+
+      // Refresh before OIDC expiry; a missing or failed refresh requires login.
+      if (token.authSource === 'keycloak' &&
+          (typeof token.expiresAt !== 'number' || Date.now() > token.expiresAt - 60_000)) {
+        if (typeof token.refreshToken !== 'string' || !token.refreshToken) {
+          if (typeof token.expiresAt !== 'number' || Date.now() >= token.expiresAt) invalidate()
+        } else {
+          try {
+            const refreshed = await refreshKeycloakToken(token.refreshToken)
+            if (!refreshed.access_token || !Number.isFinite(refreshed.expires_in) || refreshed.expires_in <= 0) throw new Error('invalid refresh')
+            token.accessToken = refreshed.access_token
+            token.refreshToken = refreshed.refresh_token || token.refreshToken
+            token.expiresAt = Date.now() + refreshed.expires_in * 1000
+          } catch {
+            invalidate()
+          }
         }
       }
       return token
@@ -214,7 +231,7 @@ export const authOptions: NextAuthOptions = {
     error:  '/login',
   },
 
-  secret: process.env.NEXTAUTH_SECRET ?? 'AX-MES-DEMO-SECRET-KEY-2026-FIXED',
+  secret: getAuthSecret(),
 
   // debug: process.env.NODE_ENV === 'development',
 }

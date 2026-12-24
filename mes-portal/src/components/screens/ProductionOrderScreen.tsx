@@ -1,14 +1,16 @@
 // ─────────────────────────────────────────────────────────────
 // ProductionOrderScreen – 생산오더(ERP 수주) 관리 (Phase B)
 // scm-ord-001 수주 현황 조회 / scm-ord-002 수주 대비 납기 분석
-// 오더 목록 + WO 진척 + 상태머신 전이 + ERP 동기화 시뮬레이션
+// 오더 목록 + WO 배분/진척 + 상태머신 전이 (실제 ERP 연계 별도)
 // ─────────────────────────────────────────────────────────────
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
+import { useAuth } from '@/hooks/useAuth'
+import LogisticsPager from '@/components/ui/LogisticsPager'
 import {
-  productionOrderApi, integrationApi, DESIGN_DEMO_MODE,
-  type ProductionOrder, type ProductionOrderStatus, type PoSummary, type ErpSyncResult,
+  productionOrderApi, DESIGN_DEMO_MODE,
+  type ProductionOrder, type ProductionOrderStatus, type PoSummary,
 } from '@/lib/api-client'
 import {
   ClipboardList, RefreshCw, AlertTriangle, Search, Zap, ChevronRight, Factory,
@@ -33,99 +35,93 @@ const NEXT_STATUS: Record<ProductionOrderStatus, ProductionOrderStatus[]> = {
   CANCELLED:   [],
 }
 
-export default function ProductionOrderScreen() {
+export default function ProductionOrderScreen({ analysisOnly = false }: { analysisOnly?: boolean }) {
+  const { can } = useAuth()
+  const canWrite = !DESIGN_DEMO_MODE && !analysisOnly && can('wo:*')
   const [orders, setOrders] = useState<ProductionOrder[]>([])
   const [summary, setSummary] = useState<PoSummary | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selected, setSelected] = useState<ProductionOrder | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [detailLoading, setDetailLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [summaryError, setSummaryError] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<ProductionOrderStatus | 'ALL'>('ALL')
-  const [syncResult, setSyncResult] = useState<ErpSyncResult | null>(null)
-  const [syncing, setSyncing] = useState(false)
+  const [dueFrom, setDueFrom] = useState('')
+  const [dueTo, setDueTo] = useState('')
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [tick, setTick] = useState(0)
   const [acting, setActing] = useState(false)
+  const [qty, setQty] = useState('')
+  const [plannedStart, setPlannedStart] = useState('')
+  const [plannedEnd, setPlannedEnd] = useState('')
+  const limit = 50
+  const q = search.trim()
 
-  const loadAll = useCallback(async () => {
-    setLoading(true); setError(null)
-    try {
-      const [sum, list] = await Promise.all([
-        productionOrderApi.summary(),
-        productionOrderApi.list({ limit: 200 }),
-      ])
-      setSummary(sum)
-      setOrders(list.data ?? [])
-    } catch {
-      setError('수주 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  useEffect(() => {
+    let cancelled = false
+    productionOrderApi.summary().then(s => { if (!cancelled) { setSummary(s); setSummaryError(false) } })
+      .catch(() => { if (!cancelled) { setSummary(null); setSummaryError(true) } })
+    return () => { cancelled = true }
+  }, [tick])
+  useEffect(() => {
+    let cancelled = false
+    const timer = setTimeout(() => {
+      setLoading(true); setError(null)
+      productionOrderApi.list({ page, limit, q: q || undefined, status: statusFilter === 'ALL' ? undefined : statusFilter, dueFrom: dueFrom || undefined, dueTo: dueTo || undefined })
+        .then(list => { if (!cancelled) { setOrders(list.data); setTotal(list.total) } })
+        .catch(e => { if (!cancelled) { setOrders([]); setTotal(0); setError(e instanceof Error ? e.message : '수주 조회 실패') } })
+        .finally(() => { if (!cancelled) setLoading(false) })
+    }, 160)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [page, q, statusFilter, dueFrom, dueTo, tick])
+  useEffect(() => {
+    if (!selectedId) return
+    let cancelled = false
+    productionOrderApi.get(selectedId).then(order => { if (!cancelled) setSelected(order) })
+      .catch(e => { if (!cancelled) { setSelected(null); setActionError(e instanceof Error ? e.message : '상세 조회 실패') } })
+      .finally(() => { if (!cancelled) setDetailLoading(false) })
+    return () => { cancelled = true }
+  }, [selectedId, tick])
 
-  useEffect(() => { loadAll() }, [loadAll])
-
-  // ERP 동기화 시뮬레이션 — 현재 품목으로 신규 오더 1건 페이로드 생성
-  const simulateSync = async () => {
-    if (orders.length === 0 && !confirm('오더가 없습니다. 샘플 오더로 시뮬레이션할까요?')) return
-    setSyncing(true); setSyncResult(null); setError(null)
-    try {
-      const now = new Date()
-      const stamp = now.toISOString().slice(0, 10).replace(/-/g, '')
-      const seq = String(Math.floor(Math.random() * 900) + 100)
-      const base = orders[0]
-      const result = await integrationApi.syncErpOrders({
-        requestId: `ERP-SYNC-${stamp}-${seq}`,
-        orders: [{
-          erpOrderNo: `SO-${stamp}-${seq}`,
-          productCode: base?.itemCode ?? 'FG-CX500',
-          planQty: 500,
-          dueDate: new Date(now.getTime() + 7 * 86400000).toISOString().slice(0, 10),
-          priorityCode: 'HIGH',
-          customer: 'ERP-DEMO',
-        }],
-      })
-      setSyncResult(result)
-      await loadAll()
-    } catch (e: any) {
-      setError(e.message)
-    } finally {
-      setSyncing(false)
-    }
+  const refresh = () => { if (selectedId) setDetailLoading(true); setTick(n => n + 1) }
+  const resetPage = () => setPage(1)
+  const select = (order: ProductionOrder) => {
+    if (acting || selectedId === order.id) return
+    setDetailLoading(true); setSelected(order); setSelectedId(order.id); setQty(''); setPlannedStart(''); setPlannedEnd(''); setActionError(null)
   }
-
   const changeStatus = async (po: ProductionOrder, status: ProductionOrderStatus) => {
-    setActing(true); setError(null)
+    if (!canWrite || acting || detailLoading) return
+    setActing(true); setActionError(null)
     try {
-      const updated = await productionOrderApi.changeStatus(po.id, status)
-      setSelected(updated)
-      await loadAll()
-    } catch (e: any) {
-      setError(e.message)
-    } finally {
-      setActing(false)
-    }
+      setSelected(await productionOrderApi.changeStatus(po.id, status))
+      refresh()
+    } catch (e) { setActionError(e instanceof Error ? e.message : '상태 변경 실패') }
+    finally { setActing(false) }
   }
-
-  const createWo = async (po: ProductionOrder) => {
-    setActing(true); setError(null)
+  const createWo = async (po: ProductionOrder, remaining = false) => {
+    if (!canWrite || acting || detailLoading || po.remainingQty <= 0) return
+    if (!remaining && (!/^\d+(\.\d{1,3})?$/.test(qty) || Number(qty) <= 0 || Number(qty) > po.remainingQty)) {
+      setActionError('양수이며 잔량 이하인 수량을 입력하세요. (최대 소수 3자리)'); return
+    }
+    if (plannedStart && plannedEnd && new Date(plannedEnd) <= new Date(plannedStart)) {
+      setActionError('계획 종료는 시작 이후여야 합니다.'); return
+    }
+    setActing(true); setActionError(null)
     try {
-      const updated = await productionOrderApi.createWorkOrder(po.id)
-      setSelected(updated)
-      await loadAll()
-    } catch (e: any) {
-      setError(e.message)
-    } finally {
-      setActing(false)
-    }
+      setSelected(await productionOrderApi.createWorkOrder(po.id, {
+        qty: remaining ? undefined : Number(qty),
+        plannedStart: plannedStart ? new Date(plannedStart).toISOString() : undefined,
+        plannedEnd: plannedEnd ? new Date(plannedEnd).toISOString() : undefined,
+      }))
+      setQty(''); refresh()
+    } catch (e) { setActionError(e instanceof Error ? e.message : '작업지시 생성 실패') }
+    finally { setActing(false) }
   }
-
-  const q = search.trim().toLowerCase()
-  const filtered = orders.filter(o => {
-    if (statusFilter !== 'ALL' && o.status !== statusFilter) return false
-    if (q && !o.erpOrderNo.toLowerCase().includes(q) && !o.itemCode.toLowerCase().includes(q) &&
-        !o.itemName.toLowerCase().includes(q) && !(o.customer ?? '').toLowerCase().includes(q)) return false
-    return true
-  })
-
+  const filtered = orders
   const statusCount = (s: ProductionOrderStatus) =>
     summary?.byStatus.find(b => b.status === s)?.count ?? 0
 
@@ -137,16 +133,16 @@ export default function ProductionOrderScreen() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <ClipboardList className="w-4 h-4 text-indigo-600" />
-            <h1 className="text-[15px] font-bold text-gray-900">생산오더 관리 (ERP 수주)</h1>
+            <h1 className="text-[15px] font-bold text-gray-900">{analysisOnly ? '수주 대비 납기 분석' : '생산오더 관리 (ERP 수주)'}</h1>
             <span className="text-[11px] text-gray-400 hidden md:block">오더 ↔ 작업지시 연결</span>
             {DESIGN_DEMO_MODE && <span className="text-[11px] text-indigo-700">데모 데이터 · 조회 전용</span>}
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={simulateSync} disabled={DESIGN_DEMO_MODE || syncing}
+            <button disabled title="실제 ERP 연계 설정이 필요합니다. 운영 화면에서 임의 샘플 수주를 생성하지 않습니다."
               className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 rounded text-white disabled:opacity-50">
-              <Zap className="w-3 h-3" /> {syncing ? '동기화 중…' : 'ERP 동기화 시뮬레이션'}
+              <Zap className="w-3 h-3" /> ERP 동기화 (연계 설정 필요)
             </button>
-            <button onClick={loadAll}
+            <button onClick={refresh} disabled={acting}
               className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded text-gray-600">
               <RefreshCw className="w-3 h-3" /> 새로고침
             </button>
@@ -155,6 +151,7 @@ export default function ProductionOrderScreen() {
       </div>
 
       {/* KPI 카드 */}
+      {summaryError && <p role="alert" className="px-4 py-2 text-xs text-red-700">수주 요약 조회 실패 · 새로고침 후 다시 확인하세요.</p>}
       {summary && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4 shrink-0">
           <Kpi label="전체 오더" value={summary.total} unit="건" border="border-gray-200" valueColor="text-gray-900" />
@@ -166,19 +163,11 @@ export default function ProductionOrderScreen() {
         </div>
       )}
 
-      {/* 동기화 결과 */}
-      {syncResult && (
-        <div className="mx-4 mb-1 px-3 py-2 bg-indigo-50 border border-indigo-200 rounded text-[12px] text-indigo-800 shrink-0">
-          ERP 동기화 [{syncResult.requestId}] — 수신 {syncResult.received} / 생성 {syncResult.created} / 갱신 {syncResult.updated}
-          {syncResult.skipped.length > 0 && ` / 스킵 ${syncResult.skipped.length} (${syncResult.skipped[0].reason})`}
-        </div>
-      )}
-
       {/* 필터 */}
       <div className="px-4 py-1 flex items-center justify-between flex-wrap gap-2 shrink-0">
         <div className="flex gap-1 flex-wrap">
           {(['ALL', 'RECEIVED', 'PLANNED', 'RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const).map(s => (
-            <button key={s} onClick={() => setStatusFilter(s)}
+            <button key={s} onClick={() => { setStatusFilter(s); resetPage() }}
               className={`px-2.5 py-1 text-[11px] rounded border transition-colors ${
                 statusFilter === s
                   ? 'bg-gray-900 text-white border-gray-900'
@@ -187,21 +176,25 @@ export default function ProductionOrderScreen() {
             </button>
           ))}
         </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className="text-[11px]">납기 시작일 <input type="date" aria-label="납기 시작일" value={dueFrom} onChange={e => {setDueFrom(e.target.value);resetPage()}} className="border rounded p-1" /></label>
+          <label className="text-[11px]">납기 종료일 <input type="date" aria-label="납기 종료일" value={dueTo} onChange={e => {setDueTo(e.target.value);resetPage()}} className="border rounded p-1" /></label>
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="오더/품목/고객 검색"
+          <input value={search} onChange={e => {setSearch(e.target.value);resetPage()}} placeholder="오더/품목/고객 검색"
             className="pl-8 pr-3 py-1.5 text-[12px] border border-gray-200 rounded-md w-48 focus:outline-none focus:ring-1 focus:ring-indigo-400" />
-        </div>
+        </div></div>
       </div>
 
       {error && (
         <div className="mx-4 mt-2 px-3 py-2 bg-red-50 border border-red-200 rounded text-[12px] text-red-700 shrink-0">{error}</div>
       )}
 
+      {!selected && actionError && <p role="alert" className="px-4 text-xs text-red-700">{actionError}</p>}
       {/* 본문: 목록 + 상세 */}
-      <div className="flex-1 overflow-hidden p-4 flex gap-4">
+      <div className="flex-1 overflow-auto p-4 flex flex-col md:flex-row gap-4">
         {/* 목록 */}
-        <div className="flex-1 bg-white rounded-lg border border-gray-200 overflow-auto">
+        <div className="min-h-48 flex-1 bg-white rounded-lg border border-gray-200 overflow-auto">
           {loading ? (
             <div className="text-center text-[13px] text-gray-400 py-12">불러오는 중…</div>
           ) : filtered.length === 0 ? (
@@ -225,7 +218,7 @@ export default function ProductionOrderScreen() {
                 {filtered.map(o => {
                   const st = STATUS_MAP[o.status]
                   return (
-                    <tr key={o.id} onClick={() => setSelected(o)}
+                    <tr key={o.id} onClick={() => select(o)}
                       className={`border-b border-gray-100 cursor-pointer ${
                         selected?.id === o.id ? 'bg-indigo-50/60' : o.isOverdue ? 'bg-red-50/50 hover:bg-red-50' : 'hover:bg-gray-50'}`}>
                       <td className="px-3 py-2 font-medium text-gray-900">{o.erpOrderNo}</td>
@@ -242,7 +235,7 @@ export default function ProductionOrderScreen() {
                         </div>
                       </td>
                       <td className={`px-3 py-2 ${o.isOverdue ? 'text-red-600 font-semibold' : 'text-gray-500'}`}>
-                        {new Date(o.dueDate).toLocaleDateString('ko-KR', { month: '2-digit', day: '2-digit' })}
+                        {o.dueDate.slice(0,10)}
                         {o.isOverdue && <AlertTriangle className="w-3 h-3 inline ml-1" />}
                       </td>
                       <td className="px-3 py-2 text-center">
@@ -254,11 +247,12 @@ export default function ProductionOrderScreen() {
               </tbody>
             </table>
           )}
+          <LogisticsPager total={total} page={page} limit={limit} busy={loading} onPage={p => {setPage(p);setLoading(true)}} />
         </div>
 
         {/* 상세 패널 */}
         {selected && (
-          <div className="w-80 shrink-0 bg-white rounded-lg border border-gray-200 p-4 overflow-auto hidden md:block">
+          <div className="w-full md:w-80 shrink-0 bg-white rounded-lg border border-gray-200 p-4 overflow-auto">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-[13px] font-bold text-gray-900">{selected.erpOrderNo}</h2>
               <span className={`px-2 py-0.5 rounded border text-[11px] ${STATUS_MAP[selected.status].color}`}>
@@ -269,8 +263,10 @@ export default function ProductionOrderScreen() {
             <dl className="space-y-1.5 text-[12px]">
               <Row k="품목" v={`${selected.itemCode} ${selected.itemName}`} />
               <Row k="계획수량" v={`${selected.planQty.toLocaleString()} ${selected.unit}`} />
+              <Row k="배분수량" v={`${selected.allocatedQty.toLocaleString()} ${selected.unit}`} />
+              <Row k="미배분 잔량" v={`${selected.remainingQty.toLocaleString()} ${selected.unit}`} />
               <Row k="완료수량" v={`${selected.completedQty.toLocaleString()} (${selected.progressRate}%)`} />
-              <Row k="납기" v={new Date(selected.dueDate).toLocaleDateString('ko-KR')} />
+              <Row k="납기" v={selected.dueDate.slice(0,10)} />
               <Row k="우선순위" v={selected.priorityCode} />
               <Row k="고객" v={selected.customer ?? '-'} />
               <Row k="동기화" v={new Date(selected.syncedAt).toLocaleString('ko-KR')} />
@@ -294,16 +290,24 @@ export default function ProductionOrderScreen() {
             )}
 
             {/* 액션 */}
+            {actionError && <div role="alert" className="mt-2 text-red-700 text-xs">{actionError}</div>}
             <div className="mt-4 space-y-2">
+              {!canWrite && <p className="text-xs text-gray-500">조회 전용</p>}
               {!['COMPLETED', 'CANCELLED'].includes(selected.status) && (
-                <button onClick={() => createWo(selected)} disabled={DESIGN_DEMO_MODE || acting}
+                <div className="space-y-2">
+                <label className="block text-xs">작업지시 수량 <input type="number" aria-label="작업지시 수량" min="0.001" step="0.001" max={selected.remainingQty} value={qty} onChange={e => setQty(e.target.value)} disabled={!canWrite || acting || selected.remainingQty <= 0} className="w-full border rounded p-1" /></label>
+                <label className="block text-xs">계획 시작 (선택) <input type="datetime-local" value={plannedStart} onChange={e => setPlannedStart(e.target.value)} disabled={!canWrite || acting} className="w-full border rounded p-1" /></label>
+                <label className="block text-xs">계획 종료 (선택) <input type="datetime-local" value={plannedEnd} onChange={e => setPlannedEnd(e.target.value)} disabled={!canWrite || acting} className="w-full border rounded p-1" /></label>
+                <button onClick={() => createWo(selected)} disabled={!canWrite || acting || detailLoading || !qty || selected.remainingQty <= 0} className="w-full border rounded p-2 text-xs disabled:opacity-50">작업지시 생성</button>
+                <button onClick={() => createWo(selected, true)} disabled={!canWrite || acting || detailLoading || selected.remainingQty <= 0}
                   className="w-full flex items-center justify-center gap-1 text-[12px] px-3 py-2 bg-indigo-600 hover:bg-indigo-700 rounded text-white disabled:opacity-50">
                   <ChevronRight className="w-3.5 h-3.5" /> 잔량으로 작업지시 생성
                 </button>
+                </div>
               )}
               <div className="flex gap-2">
                 {NEXT_STATUS[selected.status].map(s => (
-                  <button key={s} onClick={() => changeStatus(selected, s)} disabled={DESIGN_DEMO_MODE || acting}
+                  <button key={s} onClick={() => changeStatus(selected, s)} disabled={!canWrite || acting || detailLoading || (s === 'CANCELLED' && selected.workOrders.some(w => w.status !== 'CANCELLED')) || (s === 'COMPLETED' && (selected.remainingQty > 0 || !selected.workOrders.some(w => w.status === 'COMPLETED') || selected.workOrders.some(w => !['CANCELLED','COMPLETED'].includes(w.status))))}
                     className={`flex-1 text-[12px] px-2 py-1.5 rounded border disabled:opacity-50 ${
                       s === 'CANCELLED'
                         ? 'border-red-200 text-red-600 hover:bg-red-50'

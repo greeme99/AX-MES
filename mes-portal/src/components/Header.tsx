@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { Search, Menu, X } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import { getAllMenuItems } from '@/data/menu-data'
@@ -115,6 +116,7 @@ export default function Header({
         </span>
       </button>
 
+      <nav aria-label="현장 가이드" className="flex gap-2 shrink-0 text-[11px] md:text-xs"><Link className="hover:underline" href="/playbooks">플레이북</Link><Link className="hover:underline" href="/manual">사용설명서</Link></nav>
       {/* Spacer */}
       <div className="flex-1" />
 
