@@ -3,6 +3,8 @@
 // ─────────────────────────────────────────────────────────────
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 import { useState, useCallback } from 'react'
 import { useOperators } from '@/hooks/useOperators'
 import { type Operator, type CreateOperatorDto } from '@/lib/api-client'
@@ -318,7 +320,7 @@ export default function OperatorScreen() {
       render: (op) => (
         <div className="flex items-center gap-1 justify-end">
           <button
-            onClick={e => { e.stopPropagation(); openEdit(op) }}
+            disabled={DESIGN_DEMO_MODE} onClick={e => { e.stopPropagation(); openEdit(op) }}
             className="p-1 rounded hover:bg-blue-50 text-blue-400 hover:text-blue-600 transition-colors"
             title="수정"
           >
@@ -368,7 +370,7 @@ export default function OperatorScreen() {
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
 
-          <Btn variant="primary" onClick={openCreate}>
+          <Btn variant="primary" disabled={DESIGN_DEMO_MODE} onClick={openCreate}>
             <Plus className="w-3.5 h-3.5" /> 등록
           </Btn>
         </div>
@@ -456,7 +458,7 @@ export default function OperatorScreen() {
 
             {/* 액션 */}
             <div className="flex gap-2">
-              <Btn variant="secondary" onClick={() => openEdit(selected)} className="flex-1">
+              <Btn variant="secondary" disabled={DESIGN_DEMO_MODE} onClick={() => openEdit(selected)} className="flex-1">
                 <Pencil className="w-3 h-3" /> 수정
               </Btn>
               <Btn variant="danger" onClick={() => setDelTarget(selected)} className="flex-1">

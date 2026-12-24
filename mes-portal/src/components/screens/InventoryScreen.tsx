@@ -4,6 +4,8 @@
 // ─────────────────────────────────────────────────────────────
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 import { useEffect, useState, useCallback } from 'react'
 import {
   inventoryApi, itemApi,
@@ -89,7 +91,7 @@ export default function InventoryScreen() {
             <span className="text-[11px] text-gray-400 hidden md:block">재고·재공품·입출고</span>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => setShowModal(true)}
+            <button disabled={DESIGN_DEMO_MODE} onClick={() => setShowModal(true)}
               className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 rounded text-white">
               <Plus className="w-3 h-3" /> 입출고 등록
             </button>

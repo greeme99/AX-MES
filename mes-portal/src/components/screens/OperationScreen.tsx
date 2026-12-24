@@ -3,6 +3,8 @@
 // ─────────────────────────────────────────────────────────────
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 import { useState, useRef } from 'react'
 import { useWorkOrders } from '@/hooks/useWorkOrders'
 import { useOperations } from '@/hooks/useOperations'
@@ -109,7 +111,7 @@ function ResultForm({
 
       <div className="flex justify-end gap-2 pt-1">
         <Btn variant="secondary" onClick={onClose}>취소</Btn>
-        <Btn onClick={handleSubmit} disabled={busy}>
+        <Btn onClick={handleSubmit} disabled={busy || DESIGN_DEMO_MODE}>
           {busy ? '보고 중…' : <><ClipboardCheck className="w-3.5 h-3.5" /> 실적 보고</>}
         </Btn>
       </div>
@@ -191,12 +193,12 @@ function OpCard({
       {(nexts.length > 0 || op.status === 'IN_PROGRESS') && (
         <div className="flex gap-1.5 flex-wrap">
           {nexts.map(s => (
-            <Btn key={s} size="xs" onClick={() => handleStatus(s)} disabled={busy}>
+            <Btn key={s} size="xs" onClick={() => handleStatus(s)} disabled={busy || DESIGN_DEMO_MODE}>
               {OP_LABEL[s]}
             </Btn>
           ))}
           {op.status === 'IN_PROGRESS' && (
-            <Btn size="xs" variant="secondary" onClick={() => onReport(op)}>
+            <Btn size="xs" variant="secondary" disabled={DESIGN_DEMO_MODE} onClick={() => onReport(op)}>
               <ClipboardCheck className="w-3 h-3" /> 실적입력
             </Btn>
           )}

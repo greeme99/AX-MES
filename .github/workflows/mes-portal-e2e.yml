@@ -1,0 +1,51 @@
+name: MES portal E2E
+on:
+  pull_request:
+    paths:
+      - 'mes-portal/**'
+      - '.github/workflows/mes-portal-e2e.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mes-portal
+    env:
+      NEXT_PUBLIC_DEMO_MODE: 'true'
+      NEXTAUTH_URL: http://127.0.0.1:3101
+      NEXTAUTH_SECRET: isolated-ci-test-secret-only
+      BASE_URL: http://127.0.0.1:3101
+      ALL_MENUS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mes-portal/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:contract
+      - run: npm run build
+      - name: Browser paths and field playbooks
+        run: |
+          npm run start -- -H 127.0.0.1 -p 3101 > /tmp/mes-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS "$BASE_URL" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS "$BASE_URL" >/dev/null
+          npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mes-e2e-evidence
+          path: |
+            /tmp/ax-mes-probe.json
+            /tmp/ax-field-flows.json
+            /tmp/mes-server.log

@@ -3,6 +3,8 @@
 // ─────────────────────────────────────────────────────────────
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 import { useState, useCallback } from 'react'
 import { useWorkCenters } from '@/hooks/useWorkCenters'
 import { type WorkCenter, type CreateWorkCenterDto } from '@/lib/api-client'
@@ -282,7 +284,7 @@ export default function WorkCenterScreen() {
       render: (wc) => (
         <div className="flex items-center gap-1 justify-end">
           <button
-            onClick={e => { e.stopPropagation(); openEdit(wc) }}
+            disabled={DESIGN_DEMO_MODE} onClick={e => { e.stopPropagation(); openEdit(wc) }}
             className="p-1 rounded hover:bg-blue-50 text-blue-400 hover:text-blue-600 transition-colors"
             title="수정"
           >
@@ -337,7 +339,7 @@ export default function WorkCenterScreen() {
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
 
-          <Btn variant="primary" onClick={openCreate}>
+          <Btn variant="primary" disabled={DESIGN_DEMO_MODE} onClick={openCreate}>
             <Plus className="w-3.5 h-3.5" />
             등록
           </Btn>
@@ -433,7 +435,7 @@ export default function WorkCenterScreen() {
 
             {/* 액션 버튼 */}
             <div className="flex gap-2">
-              <Btn variant="secondary" onClick={() => openEdit(selected)} className="flex-1">
+              <Btn variant="secondary" disabled={DESIGN_DEMO_MODE} onClick={() => openEdit(selected)} className="flex-1">
                 <Pencil className="w-3 h-3" /> 수정
               </Btn>
               <Btn variant="danger" onClick={() => setDelTarget(selected)} className="flex-1">

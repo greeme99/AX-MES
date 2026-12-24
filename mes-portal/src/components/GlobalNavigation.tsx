@@ -38,7 +38,7 @@ export default function GlobalNavigation({
   return (
     <>
       {/* ── 데스크탑 수평 탭바 ─────────────────────────── */}
-      <nav className="hidden md:flex bg-navy-800 shrink-0 items-stretch min-h-[52px] px-2 gap-0.5 border-b border-navy-700">
+      <nav className="hidden md:flex bg-navy-800 shrink-0 max-w-full overflow-x-auto items-stretch min-h-[52px] px-2 gap-0.5 border-b border-navy-700">
         <button
           onClick={handleHome}
           aria-current={pathname === '/' ? 'page' : undefined}

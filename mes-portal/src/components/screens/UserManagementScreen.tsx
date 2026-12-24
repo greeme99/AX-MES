@@ -1,5 +1,7 @@
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 import { useEffect, useState, useCallback } from 'react'
 import {
   authApi, MesUser, Role, CreateUserDto, UserStatus,
@@ -201,11 +203,11 @@ function RoleCard({ role }: { role: Role }) {
 }
 
 // ─── 메인 화면 ────────────────────────────────────────────────
-export default function UserManagementScreen() {
+export default function UserManagementScreen({ initialTab = "users" }: { initialTab?: "users" | "roles" }) {
   const [users, setUsers]       = useState<MesUser[]>([])
   const [roles, setRoles]       = useState<Role[]>([])
   const [loading, setLoading]   = useState(true)
-  const [activeTab, setTab]     = useState<'users' | 'roles'>('users')
+  const [activeTab, setTab]     = useState<'users' | 'roles'>(initialTab)
   const [filterStatus, setFS]   = useState<string>('')
   const [filterRole, setFR]     = useState<string>('')
   const [showCreate, setCreate] = useState(false)
@@ -263,7 +265,7 @@ export default function UserManagementScreen() {
             <RefreshCw className="w-4 h-4" /> 새로고침
           </button>
           <button
-            onClick={() => setCreate(true)}
+            disabled={DESIGN_DEMO_MODE} onClick={() => setCreate(true)}
             className="flex items-center gap-1.5 px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           >
             <Plus className="w-4 h-4" /> 사용자 추가
@@ -388,7 +390,7 @@ export default function UserManagementScreen() {
                           {user.status !== 'ACTIVE' && (
                             <button
                               onClick={() => handleStatusChange(user.id, 'ACTIVE')}
-                              disabled={actionId === user.id}
+                              disabled={DESIGN_DEMO_MODE || actionId === user.id}
                               title="활성화"
                               className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg disabled:opacity-50"
                             >
@@ -398,7 +400,7 @@ export default function UserManagementScreen() {
                           {user.status === 'ACTIVE' && (
                             <button
                               onClick={() => handleStatusChange(user.id, 'INACTIVE')}
-                              disabled={actionId === user.id}
+                              disabled={DESIGN_DEMO_MODE || actionId === user.id}
                               title="비활성화"
                               className="p-1.5 text-gray-500 hover:bg-gray-100 rounded-lg disabled:opacity-50"
                             >
@@ -408,7 +410,7 @@ export default function UserManagementScreen() {
                           {user.status !== 'LOCKED' ? (
                             <button
                               onClick={() => handleStatusChange(user.id, 'LOCKED')}
-                              disabled={actionId === user.id}
+                              disabled={DESIGN_DEMO_MODE || actionId === user.id}
                               title="잠금"
                               className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg disabled:opacity-50"
                             >
@@ -417,7 +419,7 @@ export default function UserManagementScreen() {
                           ) : (
                             <button
                               onClick={() => handleStatusChange(user.id, 'ACTIVE')}
-                              disabled={actionId === user.id}
+                              disabled={DESIGN_DEMO_MODE || actionId === user.id}
                               title="잠금 해제"
                               className="p-1.5 text-orange-500 hover:bg-orange-50 rounded-lg disabled:opacity-50"
                             >

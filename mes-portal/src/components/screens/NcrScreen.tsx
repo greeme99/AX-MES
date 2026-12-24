@@ -1,5 +1,7 @@
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 // ─────────────────────────────────────────────────────────────
 // NcrScreen – 부적합 보고서(NCR) & Hold/재작업 프로세스 화면
 // Step 2-D: WO ON_HOLD 연동, NCR 생성 → 재작업 지시 → 종결
@@ -302,7 +304,7 @@ export default function NcrScreen() {
     { key: 'actions', header: '', render: (r: Ncr) => (
       <div className="flex gap-1">
         {r.status !== 'CLOSED' && r.status !== 'SCRAPPED' && (
-          <button onClick={e => { e.stopPropagation(); setCloseTarget(r) }}
+          <button disabled={DESIGN_DEMO_MODE} onClick={e => { e.stopPropagation(); setCloseTarget(r) }}
             className="text-[10px] px-2 py-1 rounded border border-green-300 text-green-700 hover:bg-green-50">
             종결
           </button>
@@ -331,7 +333,7 @@ export default function NcrScreen() {
                 className="text-[11px] px-3 py-1.5 rounded border border-gray-300 text-gray-600 hover:bg-gray-50 flex items-center gap-1">
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> 새로고침
               </button>
-              <button onClick={() => setShowCreate(true)}
+              <button disabled={DESIGN_DEMO_MODE} onClick={() => setShowCreate(true)}
                 className="text-[11px] px-3 py-1.5 rounded bg-red-600 text-white hover:bg-red-700 flex items-center gap-1">
                 <Plus className="w-3.5 h-3.5" /> NCR 등록
               </button>
@@ -440,7 +442,7 @@ export default function NcrScreen() {
               {selected.closedAt && ` · 종결 ${fmt(selected.closedAt)}`}
             </div>
             {selected.status !== 'CLOSED' && selected.status !== 'SCRAPPED' && (
-              <button onClick={() => setCloseTarget(selected)}
+              <button disabled={DESIGN_DEMO_MODE} onClick={() => setCloseTarget(selected)}
                 className="w-full text-[11px] py-1.5 rounded bg-green-600 text-white hover:bg-green-700 flex items-center justify-center gap-1">
                 <CheckCircle className="w-3.5 h-3.5" /> NCR 종결
               </button>

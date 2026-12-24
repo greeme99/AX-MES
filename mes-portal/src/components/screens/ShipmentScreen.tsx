@@ -37,8 +37,8 @@ function progressColor(rate: number): string {
   return 'bg-red-400'
 }
 
-export default function ShipmentScreen() {
-  const [tab, setTab]         = useState<TabId>('today')
+export default function ShipmentScreen({ initialTab = "today" }: { initialTab?: TabId }) {
+  const [tab, setTab]         = useState<TabId>(initialTab)
   const [summary, setSummary] = useState<ShipmentSummary | null>(null)
   const [rows, setRows]       = useState<Shipment[]>([])
   const [byItem, setByItem]   = useState<ShipmentByItem[]>([])

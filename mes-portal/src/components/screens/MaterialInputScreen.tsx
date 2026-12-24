@@ -1,4 +1,6 @@
 'use client'
+
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 // ─────────────────────────────────────────────────────────────
 // Step 2 마무리: 자재투입 관리 화면
 // WO 선택 → 자재 목록 + Full-kitting 달성률 + 실투입 등록/수정
@@ -372,7 +374,7 @@ export default function MaterialInputScreen() {
           </button>
           <button
             onClick={() => setShowCreate(true)}
-            disabled={!selectedWoId}
+            disabled={DESIGN_DEMO_MODE || !selectedWoId}
             className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] text-white bg-blue-500 hover:bg-blue-600 disabled:opacity-40 rounded-lg"
           >
             <Plus size={12} /> 자재 추가
@@ -511,13 +513,13 @@ export default function MaterialInputScreen() {
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-1">
                         <button
-                          onClick={() => setEditingId(input.id)}
+                          disabled={DESIGN_DEMO_MODE} onClick={() => setEditingId(input.id)}
                           className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[10px] bg-blue-50 text-blue-600 hover:bg-blue-100"
                         >
                           <Edit2 size={9} /> 투입
                         </button>
                         <button
-                          onClick={() => handleDelete(input.id)}
+                          disabled={DESIGN_DEMO_MODE} onClick={() => handleDelete(input.id)}
                           className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[10px] bg-red-50 text-red-400 hover:bg-red-100"
                         >
                           <X size={9} />

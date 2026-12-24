@@ -1,5 +1,7 @@
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 import { useState, useEffect, useCallback } from 'react'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceLine,
@@ -170,6 +172,7 @@ export default function AiQualityScreen() {
 
   const load = useCallback(async () => {
     setLoading(true)
+    if (DESIGN_DEMO_MODE) { setAiOnline(false); setLoading(false); return }
     try {
       const [s, h, a] = await Promise.all([
         fetchAi<Summary>('/quality/summary').catch(() => null),
@@ -185,6 +188,7 @@ export default function AiQualityScreen() {
   }, [])
 
   const loadTrend = useCallback(async (wcId?: string, itemId?: string) => {
+    if (DESIGN_DEMO_MODE) return
     const params = new URLSearchParams({ days: '14' })
     if (wcId)   params.set('workCenterId', wcId)
     if (itemId) params.set('itemId',       itemId)
@@ -214,7 +218,7 @@ export default function AiQualityScreen() {
             <h1 className="text-lg font-bold text-white">AI 품질예측 대시보드</h1>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <span className={`w-1.5 h-1.5 rounded-full ${aiOnline ? 'bg-green-400' : 'bg-red-400'}`} />
-              {aiOnline === null ? '연결 중...' : aiOnline ? 'AI 서비스 연결됨' : 'AI 서비스 미기동 (시뮬레이션 모드)'}
+              {aiOnline === null ? '연결 중...' : aiOnline ? 'AI 서비스 연결됨' : DESIGN_DEMO_MODE ? '데모: AI 예측 서비스 미연결' : 'AI 서비스 미기동 (시뮬레이션 모드)'}
               {lastUpdated && <span>· {lastUpdated.toLocaleTimeString('ko-KR')}</span>}
             </div>
           </div>

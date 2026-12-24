@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:contract": "node --test tests/demo-contract.test.cjs",
+    "test:e2e": "node e2e/menu-probe.cjs && node e2e/field-flows.cjs"
   },
   "dependencies": {
     "@ax/auth": "file:vendor/ax-auth-0.1.0.tgz",
@@ -23,6 +25,7 @@
     "zustand": "^4.5.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

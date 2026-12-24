@@ -33,8 +33,8 @@ const MOVE_TYPE_MAP: Record<string, { label: string; inIcon: boolean }> = {
   WIP_TRANSFER: { label: 'WIP이동', inIcon: true  },
 }
 
-export default function LogisticsMoveScreen() {
-  const [tab, setTab]       = useState<TabId>('processing')
+export default function LogisticsMoveScreen({ initialTab = "processing" }: { initialTab?: TabId }) {
+  const [tab, setTab]       = useState<TabId>(initialTab)
   const [summary, setSummary] = useState<MoveSummary | null>(null)
   const [rows, setRows]     = useState<LogisticsMove[]>([])
   const [loading, setLoading] = useState(false)

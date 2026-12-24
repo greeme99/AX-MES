@@ -1,5 +1,7 @@
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 // ─────────────────────────────────────────────────────────────
 // AlarmScreen – 실시간 알람 & 예외 플로우 관리 화면
 // Step 2-C: WebSocket 실시간 수신 + REST 폴링 + 확인 처리
@@ -117,7 +119,7 @@ function AlarmRow({ alarm, onAck }: { alarm: Alarm; onAck: (id: string) => void 
       {/* 확인 버튼 */}
       {!isAcked && (
         <button
-          onClick={() => onAck(alarm.id)}
+          disabled={DESIGN_DEMO_MODE} onClick={() => onAck(alarm.id)}
           className="shrink-0 text-[10px] px-2 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-100 transition-colors whitespace-nowrap"
         >
           확인
@@ -185,7 +187,7 @@ export default function AlarmScreen() {
           <div className="flex items-center gap-2">
             {unackCount > 0 && (
               <button
-                onClick={acknowledgeAll}
+                disabled={DESIGN_DEMO_MODE} onClick={acknowledgeAll}
                 className="text-[11px] px-3 py-1.5 rounded border border-gray-300 text-gray-600 hover:bg-gray-50 flex items-center gap-1"
               >
                 <CheckCircle className="w-3.5 h-3.5" />

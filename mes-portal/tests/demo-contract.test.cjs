@@ -1,0 +1,76 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const ts=require('typescript');
+require.extensions['.ts']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);
+process.env.NEXT_PUBLIC_DEMO_MODE='true';
+process.env.NEXT_PUBLIC_API_URL='https://invalid.test';
+let network=0;
+global.fetch=async()=>{network++;throw Error('demo must not call backend')};
+const a=require('../src/lib/api-client.ts');
+test('ERP order -> WO -> routing and quality failure',async()=>{
+ const {data}=await a.productionOrderApi.list();
+ const wo=await a.workOrderApi.get(data[0].workOrders[0].id);
+ const ops=await a.operationApi.listByWorkOrder(wo.id);
+ assert.equal(ops.length,4);
+ const qc=await a.inspectionApi.list({workOrderId:wo.id,result:'FAIL'});
+ assert.equal(qc.total,1);
+ assert.equal(qc.data[0].failQty,8);
+ assert.ok(ops.some(op=>op.id===qc.data[0].operationId));
+});
+test('LOT trace follows same inspection',async()=>{
+ const results=await a.lotApi.search('WO-2026-001');
+ assert.equal(results.length,1);
+ const trace=await a.lotApi.trace(results[0].lotNo);
+ assert.equal(trace.woNumber,'WO-2026-001');
+ assert.equal(trace.operations.length,4);
+ assert.ok(trace.operations.some(op=>op.inspections.some(q=>q.failQty===8)));
+});
+test('inventory shortage and kitting are consistent',async()=>{
+ const stocks=await a.inventoryApi.stocks({shortageOnly:true});
+ assert.ok(stocks.length>0);
+ assert.ok(stocks.every(s=>s.isShortage));
+ assert.equal((await a.inventoryApi.summary()).shortageCount,stocks.length);
+ const status=await a.materialInputApi.kittingStatus('wo-001');
+ assert.equal(status.total,2);
+ assert.equal(status.kitted,1);
+ assert.equal(status.rate,50);
+});
+test('maintenance and alarm refer to failed machine',async()=>{
+ const machines=await a.machineApi.list();
+ const down=machines.data.find(m=>m.currentStatus?.status==='DOWN');
+ assert.equal(down.machineCode,'MCH-C01');
+ const pm=await a.maintenanceApi.list({machineId:down.id});
+ assert.equal(pm.length,1);
+ const alarms=await a.alarmApi.list({severity:'CRITICAL'});
+ assert.ok(alarms.data.some(x=>x.title.includes(down.machineCode)));
+});
+test('demo mutation must reject before network',async()=>{
+ await assert.rejects(a.inspectionApi.create({}),e=>e.status===403);
+ await assert.rejects(a.inventoryApi.createMovement({}),e=>e.status===403);
+ await assert.rejects(a.documentApi.uploadFile('demo',new File(['x'],'x.txt')),e=>e.status===403);
+ assert.equal(network,0);
+});
+test('partial shipment and KPI count match sample list',async()=>{
+ const r=await a.shipmentApi.list();
+ const s=await a.shipmentApi.summary();
+ assert.equal(r.total,s.total);
+ const partial=r.data.find(x=>x.shipmentId==='SH-003');
+ assert.equal(partial.plannedQty-partial.shippedQty,40);
+ assert.equal((await a.shipmentApi.byItem()).find(x=>x.itemCode==='PA-3000').achieveRate,60);
+});
+test('guide IDs and all links match registered screens',()=>{
+ const {PLAYBOOKS,guideMenu}=require('../src/lib/guides/playbooks.ts');
+ const router=fs.readFileSync('src/components/ScreenRouter.tsx','utf8');
+ assert.equal(new Set(PLAYBOOKS.map(p=>p.id)).size,PLAYBOOKS.length);
+ for(const p of PLAYBOOKS)for(const s of p.steps){assert.ok(guideMenu(s.screen),s.screen);assert.ok(router.includes("'"+s.screen+"':"),s.screen)}
+});
+test('live mode uses the original API path and never sample fallback',async()=>{
+ delete require.cache[require.resolve('../src/lib/api-client.ts')];
+ process.env.NEXT_PUBLIC_DEMO_MODE='false';
+ const live=require('../src/lib/api-client.ts');
+ const calls=[];global.fetch=async(url,init)=>{calls.push([url,init.method]);return new Response(JSON.stringify({data:[],total:0,page:1,limit:20}),{status:200})};
+ await live.inspectionApi.list({result:'FAIL'});
+ await live.inventoryApi.createMovement({qty:1});
+ assert.deepEqual(calls,[['https://invalid.test/api/inspections?result=FAIL','GET'],['https://invalid.test/api/inventory/movements','POST']]);
+});

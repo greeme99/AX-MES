@@ -3,6 +3,7 @@
 // 모든 API 호출은 이 모듈을 통해 일원화한다.
 // ─────────────────────────────────────────────────────────────
 
+import { demoRead } from './demo-read-model'
 import { MOCK_ITEMS, MOCK_BOMS, MOCK_ROUTINGS, MOCK_WORK_ORDERS, MOCK_WORK_ORDER_OPERATIONS, MOCK_LOGISTICS, MOCK_MOVE_SUMMARY, MOCK_PRODUCTION_ORDERS, MOCK_PO_SUMMARY } from './mock-data'
 
 export const DESIGN_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
@@ -54,6 +55,12 @@ async function request<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
+  if (DESIGN_DEMO_MODE) {
+    if ((init?.method ?? 'GET') !== 'GET') return demoReadOnly<T>()
+    const result = demoRead(path)
+    if (result === undefined) throw new ApiError(404, '지원되지 않는 데모 조회 또는 데이터 없음: ' + path)
+    return result as T
+  }
   const url = `${API_PREFIX}${path}`
 
   const headers: Record<string, string> = {
@@ -1026,6 +1033,7 @@ export const documentApi = {
   },
   /** 파일 업로드 — FormData 직접 사용 */
   uploadFile(id: string, file: File): Promise<Document> {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<Document>()
     const form = new FormData()
     form.append('file', file)
     const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'

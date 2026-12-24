@@ -3,6 +3,8 @@
 // ─────────────────────────────────────────────────────────────
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 import { useState } from 'react'
 import { useMachines } from '@/hooks/useMachines'
 import StatusBadge from '@/components/ui/StatusBadge'
@@ -197,7 +199,7 @@ function MachineCard({
 
         {/* 상태 변경 버튼 */}
         <button
-          onClick={onChangeStatus}
+          disabled={DESIGN_DEMO_MODE} onClick={onChangeStatus}
           className="w-full text-[11px] py-1.5 border border-gray-200 rounded hover:border-blue-300 hover:text-blue-600 text-gray-500 transition-colors"
         >
           상태 변경

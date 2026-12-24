@@ -1,5 +1,7 @@
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 import { useState, useEffect, useRef } from 'react'
 import {
   FileText, FilePlus, Upload, CheckCircle, Archive,
@@ -293,7 +295,7 @@ export default function DocumentScreen() {
           <p className="text-sm text-gray-500 mt-0.5">SOP / 작업 표준 / 품질 계획 문서 관리</p>
         </div>
         <button
-          onClick={() => setShowCreate(true)}
+          disabled={DESIGN_DEMO_MODE} onClick={() => setShowCreate(true)}
           className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2 rounded-lg"
         >
           <FilePlus className="w-4 h-4" />
@@ -425,7 +427,7 @@ export default function DocumentScreen() {
                           onClick={e => e.stopPropagation()}
                         >
                           <button
-                            onClick={() => setUploadTarget(doc)}
+                            disabled={DESIGN_DEMO_MODE} onClick={() => setUploadTarget(doc)}
                             title="파일 첨부"
                             className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded"
                           >
@@ -433,7 +435,7 @@ export default function DocumentScreen() {
                           </button>
                           {doc.status === 'REVIEW' && (
                             <button
-                              onClick={() => handleApprove(doc)}
+                              disabled={DESIGN_DEMO_MODE} onClick={() => handleApprove(doc)}
                               title="승인"
                               className="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded"
                             >
@@ -442,7 +444,7 @@ export default function DocumentScreen() {
                           )}
                           {doc.status !== 'OBSOLETE' && (
                             <button
-                              onClick={() => handleObsolete(doc)}
+                              disabled={DESIGN_DEMO_MODE} onClick={() => handleObsolete(doc)}
                               title="폐기"
                               className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded"
                             >

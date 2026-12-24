@@ -4,6 +4,8 @@
 // ─────────────────────────────────────────────────────────────
 'use client'
 
+import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+
 import { useState, useCallback, useEffect } from 'react'
 import { useInspections } from '@/hooks/useInspections'
 import { useWorkOrders }  from '@/hooks/useWorkOrders'
@@ -304,7 +306,7 @@ export default function QualityInspectionScreen() {
         <button onClick={refresh} className="p-1.5 rounded hover:bg-gray-100 text-gray-500">
           <RefreshCw className="w-3.5 h-3.5" />
         </button>
-        <Btn variant="primary" onClick={() => setFormOpen(true)}>
+        <Btn variant="primary" disabled={DESIGN_DEMO_MODE} onClick={() => setFormOpen(true)}>
           <Plus className="w-3.5 h-3.5" /> 검사 등록
         </Btn>
       </div>
@@ -314,9 +316,9 @@ export default function QualityInspectionScreen() {
         {/* ── KPI 카드 ── */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <KpiCard label="총 검사건수"  value={total_}   color="bg-blue-500"   icon={ClipboardCheck} />
-          <KpiCard label="합격"        value={passed}   color="bg-green-500"  icon={CheckCircle}    sub={`합격률 ${passRate}%`} />
-          <KpiCard label="불합격"      value={failed}   color="bg-red-500"    icon={XCircle}        />
-          <KpiCard label="합격률"      value={`${passRate}%`} color={passRate >= 95 ? 'bg-green-500' : passRate >= 80 ? 'bg-amber-500' : 'bg-red-500'} icon={TrendingUp} />
+          <KpiCard label="현재 페이지 합격" value={passed}   color="bg-green-500"  icon={CheckCircle}    sub={`합격률 ${passRate}%`} />
+          <KpiCard label="현재 페이지 불합격" value={failed}   color="bg-red-500"    icon={XCircle}        />
+          <KpiCard label="현재 페이지 합격률" value={`${passRate}%`} color={passRate >= 95 ? 'bg-green-500' : passRate >= 80 ? 'bg-amber-500' : 'bg-red-500'} icon={TrendingUp} />
         </div>
 
         {/* ── 필터 ── */}

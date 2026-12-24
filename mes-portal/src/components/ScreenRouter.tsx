@@ -74,7 +74,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
 
   // ── Step 3: RBAC 사용자/권한 관리 ─────────────────────
   'sys-user-001': UserManagementScreen, // 시스템 > 사용자 관리
-  'sys-role-001': UserManagementScreen, // 시스템 > 역할/권한 관리
+  'sys-role-001': () => <UserManagementScreen initialTab="roles" />, // 시스템 > 역할/권한 관리
 
   // ── Step 3-E: 문서 관리 ────────────────────────────
   'sys-doc-001': DocumentScreen,  // 문서 관리 (SOP/작업표준)
@@ -100,13 +100,13 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'mrm-020':      ItemScreen,          // 자재정보
 
   // ── Step 3-H: 물류·출하 관리 ─────────────────────────────
-  'log-030': ShipmentScreen,        // 출하계획 조회
-  'log-031': ShipmentScreen,        // 출하계획 대비 진행현황
-  'log-040': ShipmentScreen,        // 출하실적 조회
-  'log-041': ShipmentScreen,        // 모델별 출하실적
-  'log-045': ShipmentScreen,        // 당일 출하 모수현황
+  'log-030': () => <ShipmentScreen initialTab="plan" />,        // 출하계획 조회
+  'log-031': () => <ShipmentScreen initialTab="today" />,        // 출하계획 대비 진행현황
+  'log-040': () => <ShipmentScreen initialTab="result" />,        // 출하실적 조회
+  'log-041': () => <ShipmentScreen initialTab="byItem" />,        // 모델별 출하실적
+  'log-045': () => <ShipmentScreen initialTab="today" />,        // 당일 출하 모수현황
   'log-010': LogisticsMoveScreen,   // 이동지시 처리현황
-  'log-011': LogisticsMoveScreen,   // 이동지시 입출고현황
+  'log-011': () => <LogisticsMoveScreen initialTab="inout" />,   // 이동지시 입출고현황
   'log-060': InventoryScreen,       // 재고/WIP 현황 (Phase A)
 
   // ── Phase B: 생산오더 (ERP 수주) ────────────────────
