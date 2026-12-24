@@ -1,6 +1,6 @@
 import {
   Controller, Get, Post, Patch,
-  Param, Body, Query, UseInterceptors, UploadedFile, BadRequestException,
+  Param, Body, Query, Req, UseInterceptors, UploadedFile, BadRequestException,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
 import { diskStorage } from 'multer'
@@ -64,8 +64,8 @@ export class DocumentController {
   @ApiOperation({ summary: '문서 승인' })
   approve(
     @Param('id') id: string,
-    @Body('approvedById') approvedById: string,
-  ) { return this.svc.approve(id, approvedById) }
+    @Req() req: { user: { sub: string } },
+  ) { return this.svc.approve(id, req.user.sub) }
 
   @Patch(':id/obsolete')
   @ApiOperation({ summary: '문서 폐기 처리' })
