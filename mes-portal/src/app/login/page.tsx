@@ -2,17 +2,18 @@
 
 import { useState, useEffect, FormEvent, Suspense } from 'react'
 import { signIn } from 'next-auth/react'
+import { isDemoMode } from '@/lib/runtime-mode'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Factory, Lock, User, AlertCircle, CheckCircle, Settings, WifiOff, Eye, EyeOff } from 'lucide-react'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? ''
-const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !API_URL
+const IS_DEMO = isDemoMode()
 
 type Tab = 'login' | 'setup'
 
 // 규칙집 STD-AUTH-01. 개별 모듈 로그인도 SSO 와 같은 Keycloak 계정(아이디·비밀번호)을 사용한다.
 // 모듈 자체 계정 로그인은 NEXT_PUBLIC_LEGACY_LOGIN=true 일 때만 노출한다.
-const SSO_ONLY = process.env.NEXT_PUBLIC_LEGACY_LOGIN !== 'true'
+const SSO_ONLY = !IS_DEMO && process.env.NEXT_PUBLIC_LEGACY_LOGIN !== 'true'
 
 const OAUTH_ERRORS: Record<string, string> = {
   OAuthSignin: 'Keycloak SSO 로그인 요청을 시작할 수 없습니다. Keycloak(:8081) 및 ax-mes-web 클라이언트 등록 상태를 확인하세요.',
@@ -178,7 +179,7 @@ function LoginForm({ callbackUrl, apiReachable }: { callbackUrl: string; apiReac
     if (!username || !password) { setError('이메일 또는 아이디와 비밀번호를 입력해주세요.'); return }
     setLoading(true); setError(null)
     const result = await signIn('credentials', { username, password, redirect: false, callbackUrl })
-    if (result?.error) {
+    if (!result?.ok || result.error) {
       setError('아이디 또는 비밀번호가 올바르지 않습니다.')
       setLoading(false)
     } else {

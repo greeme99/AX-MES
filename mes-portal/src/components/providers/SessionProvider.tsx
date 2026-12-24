@@ -1,26 +1,56 @@
 'use client'
 
-import { SessionProvider as NextAuthSessionProvider, useSession } from 'next-auth/react'
-import { useEffect } from 'react'
-import { setAuthToken } from '@/lib/api-client'
+import { SessionProvider as NextAuthSessionProvider, signOut, useSession } from 'next-auth/react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { usePathname } from 'next/navigation'
+import { DESIGN_DEMO_MODE, getAuthToken, SESSION_REJECTED, setAuthToken, subscribeAuthToken } from '@/lib/api-client'
 
-/** 세션 변경 시 api-client에 Bearer 토큰을 자동 주입하는 내부 컴포넌트 */
-function TokenInjector() {
-  const { data: session } = useSession()
+function SessionGate({ children }: { children: React.ReactNode }) {
+  const { data: session, status } = useSession()
+  const pathname = usePathname()
+  const onLogin = pathname === '/login'
+  const accessToken = status === 'authenticated'
+    ? (session?.user as { accessToken?: string } | undefined)?.accessToken || null
+    : null
+  const installedToken = useSyncExternalStore(subscribeAuthToken, getAuthToken, () => null)
+  const redirecting = useRef(false)
 
   useEffect(() => {
-    const token = (session?.user as any)?.accessToken ?? null
-    setAuthToken(token)
-  }, [session])
+    setAuthToken(accessToken)
+  }, [accessToken])
 
-  return null
+  useEffect(() => {
+    if (DESIGN_DEMO_MODE || onLogin) {
+      redirecting.current = false
+      return
+    }
+    const reauthenticate = () => {
+      if (redirecting.current) return
+      redirecting.current = true
+      setAuthToken(null)
+      const callback = '/login?callbackUrl=' + encodeURIComponent(window.location.pathname + window.location.search)
+      // Clear the HttpOnly NextAuth session; if that fails, still leave protected UI.
+      void signOut({ callbackUrl: callback }).catch(() => window.location.assign(callback))
+    }
+    window.addEventListener(SESSION_REJECTED, reauthenticate)
+    if (status !== 'loading' && !accessToken) reauthenticate()
+    return () => window.removeEventListener(SESSION_REJECTED, reauthenticate)
+  }, [status, accessToken, onLogin])
+
+  // Mounting business components before the session is hydrated fires anonymous
+  // GETs against production. Wait until the current bearer has been installed.
+  if (!DESIGN_DEMO_MODE && !onLogin &&
+      (status !== 'authenticated' || !accessToken || installedToken !== accessToken)) {
+    return <main role="status" className="flex-1 grid place-items-center text-sm text-gray-500">로그인 세션 확인 중…</main>
+  }
+
+  return <>{children}</>
 }
 
 export default function SessionProvider({ children }: { children: React.ReactNode }) {
   return (
-    <NextAuthSessionProvider>
-      <TokenInjector />
-      {children}
+    <NextAuthSessionProvider refetchInterval={60} refetchOnWindowFocus>
+      <SessionGate>{children}</SessionGate>
     </NextAuthSessionProvider>
   )
 }

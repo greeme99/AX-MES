@@ -73,7 +73,23 @@ test('live mode uses the original API path and never sample fallback',async()=>{
  process.env.NEXT_PUBLIC_DEMO_MODE='false';
  const live=require('../src/lib/api-client.ts');
  const calls=[];global.fetch=async(url,init)=>{calls.push([url,init.method]);return new Response(JSON.stringify({data:[],total:0,page:1,limit:20}),{status:200})};
+ await assert.rejects(live.inspectionApi.list({result:'FAIL'}),e=>e.status===401);
+ assert.equal(calls.length,0);
+ live.setAuthToken('synthetic-contract-token');
  await live.inspectionApi.list({result:'FAIL'});
  await live.inventoryApi.createMovement({qty:1});
  assert.deepEqual(calls,[['https://invalid.test/api/inspections?result=FAIL','GET'],['https://invalid.test/api/inventory/movements','POST']]);
+});
+test('live 401 invalidates bearer and never retries a write or upload',async()=>{
+ const live=require('../src/lib/api-client.ts');
+ let calls=0;global.fetch=async()=>{calls++;return new Response(JSON.stringify({message:'expired'}),{status:401})};
+ live.setAuthToken('synthetic-expired-token');
+ await assert.rejects(live.inventoryApi.createMovement({qty:1}),e=>e.status===401);
+ assert.equal(live.getAuthToken(),null);
+ assert.equal(calls,1);
+ await assert.rejects(live.inventoryApi.createMovement({qty:1}),e=>e.status===401);
+ assert.equal(calls,1);
+ live.setAuthToken('synthetic-upload-token');
+ await assert.rejects(live.documentApi.uploadFile('synthetic-doc',new File(['x'],'x.txt')),e=>e.status===401);
+ assert.equal(live.getAuthToken(),null);assert.equal(calls,2);
 });

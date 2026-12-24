@@ -29,6 +29,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:contract
+      - run: node --test tests/auth-contract.test.cjs
       - run: npm run build
       - name: Browser paths and field playbooks
         run: |
@@ -51,6 +52,10 @@ jobs:
             /tmp/mes-server.log
   live-operation:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [operation, session]
     services:
       postgres:
         image: postgres:16
@@ -70,6 +75,8 @@ jobs:
       MES_E2E: '1'
       AUTH_MODE: legacy
       JWT_SECRET: isolated-ci-jwt-secret-only-at-least-32-characters
+      SETUP_ADMIN_SECRET: isolated-ci-setup-only
+      ARCHIVE_URL: http://127.0.0.1:1
       NEXTAUTH_SECRET: isolated-ci-nextauth-secret-only-at-least-32-characters
       NEXT_PUBLIC_DEMO_MODE: 'false'
       NEXT_PUBLIC_LEGACY_LOGIN: 'true'
@@ -107,7 +114,10 @@ jobs:
       - name: Actual browser and isolated MES API
         run: |
           export MES_API_DIR="$GITHUB_WORKSPACE/backend-snapshot/api"
-          (cd "$MES_API_DIR" && NODE_ENV=test PORT=4000 node dist/src/main) > /tmp/mes-live-api.log 2>&1 &
+          backend_env=test
+          if [[ "${{ matrix.suite }}" == session ]]; then backend_env=production; fi
+          # Archive URL is loopback-only with no service credentials, so relay remains disabled.
+          (cd "$MES_API_DIR" && NODE_ENV="$backend_env" PORT=4000 node dist/src/main) > /tmp/mes-live-api.log 2>&1 &
           api_pid=$!
           (cd mes-portal && node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3101) > /tmp/mes-live-web.log 2>&1 &
           web_pid=$!
@@ -120,9 +130,27 @@ jobs:
           curl -fsS "$BASE_URL/api/auth/providers" >/dev/null
           cd mes-portal
           set -o pipefail
-          node e2e/live-operation-flow.cjs | tee /tmp/mes-live-operation.log
+          node e2e/live-${{ matrix.suite }}-flow.cjs | tee /tmp/mes-live-operation.log
+      - name: Fail-closed real-mode configuration
+        if: matrix.suite == 'session'
+        working-directory: mes-portal
+        shell: bash
+        run: |
+          for mode in missing published-demo; do
+            if [[ "$mode" == missing ]]; then unset NEXTAUTH_SECRET; else export NEXTAUTH_SECRET=AX-MES-DEMO-SECRET-KEY-2026-FIXED; fi
+            node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3102 >/tmp/mes-config-guard.log 2>&1 &
+            pid=$!
+            trap 'kill "$pid" 2>/dev/null || true' EXIT
+            for i in $(seq 1 30); do
+              if [[ $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3102/api/auth/providers) == 503 ]]; then break; fi
+              sleep 1
+            done
+            [[ $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3102/api/auth/providers) == 503 ]]
+            [[ $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3102/) == 503 ]]
+            kill "$pid"; wait "$pid" 2>/dev/null || true
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mes-live-operation-evidence
+          name: mes-live-${{ matrix.suite }}-evidence
           path: /tmp/mes-live-operation.log

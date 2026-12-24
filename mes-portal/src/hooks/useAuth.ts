@@ -18,12 +18,12 @@ export function useAuth() {
   const { data: session, status } = useSession()
 
   const user    = session?.user as AuthUser | undefined
-  const isAuth  = status === 'authenticated' && !!user
+  const isAuth  = status === 'authenticated' && !!user?.accessToken
   const loading = status === 'loading'
 
   /** 특정 권한 보유 여부 확인 */
   const can = (permission: string): boolean => {
-    if (!user?.permissions) return false
+    if (!isAuth || !user?.permissions) return false
     // '*' = 전체 권한 (ADMIN)
     if (user.permissions.includes('*')) return true
     // '*:read' = 전체 읽기

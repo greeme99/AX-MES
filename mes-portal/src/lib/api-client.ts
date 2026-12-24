@@ -4,19 +4,29 @@
 // ─────────────────────────────────────────────────────────────
 
 import { demoRead } from './demo-read-model'
+import { isDemoMode } from './runtime-mode'
 import { MOCK_ITEMS, MOCK_BOMS, MOCK_ROUTINGS, MOCK_WORK_ORDERS, MOCK_WORK_ORDER_OPERATIONS, MOCK_LOGISTICS, MOCK_MOVE_SUMMARY, MOCK_PRODUCTION_ORDERS, MOCK_PO_SUMMARY } from './mock-data'
 
-export const DESIGN_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL
+export const DESIGN_DEMO_MODE = isDemoMode()
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL
 const API_PREFIX = `${BASE_URL}/api`
 
 // ── 인증 토큰 (클라이언트 전역) ──────────────────────────────
 let _authToken: string | null = null
+const tokenListeners = new Set<() => void>()
+export const SESSION_REJECTED = 'mes:session-rejected'
 
 /** useAuth 또는 SessionProvider에서 accessToken 주입 */
 export function setAuthToken(token: string | null) {
+  if (_authToken === token) return
   _authToken = token
+  tokenListeners.forEach(listener => listener())
+}
+
+export function subscribeAuthToken(listener: () => void) {
+  tokenListeners.add(listener)
+  return () => { tokenListeners.delete(listener) }
 }
 
 export function getAuthToken(): string | null {
@@ -61,17 +71,25 @@ async function request<T>(
     if (result === undefined) throw new ApiError(404, '지원되지 않는 데모 조회 또는 데이터 없음: ' + path)
     return result as T
   }
+  if (!BASE_URL) throw new ApiError(503, 'MES API 주소가 구성되지 않았습니다.')
+  const token = getAuthToken()
+  if (!token) throw new ApiError(401, '로그인 세션이 필요합니다.')
   const url = `${API_PREFIX}${path}`
 
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(init?.headers as Record<string, string>),
   }
-  if (_authToken) headers['Authorization'] = `Bearer ${_authToken}`
+  headers['Authorization'] = `Bearer ${token}`
 
   const res = await fetch(url, { ...init, headers })
 
   if (!res.ok) {
+    // Do not revoke a newer session because an old request failed. Never retry a write.
+    if (res.status === 401 && getAuthToken() === token) {
+      setAuthToken(null)
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_REJECTED))
+    }
     let detail: unknown
     try { detail = await res.json() } catch { /* empty */ }
     throw new ApiError(res.status, `API Error ${res.status}: ${path}`, detail)
@@ -1036,12 +1054,7 @@ export const documentApi = {
     if (DESIGN_DEMO_MODE) return demoReadOnly<Document>()
     const form = new FormData()
     form.append('file', file)
-    const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
-    return fetch(`${BASE}/api/documents/${id}/upload`, {
-      method: 'POST',
-      headers: _authToken ? { Authorization: `Bearer ${_authToken}` } : {},
-      body: form,
-    }).then(r => r.json()).then(j => ('data' in j ? j.data : j))
+    return request<Document>(`/documents/${id}/upload`, { method: 'POST', body: form })
   },
 }
 
