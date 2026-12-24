@@ -1,3 +1,4 @@
+import { WritePermission } from '../auth/guards/access-policy'
 import {
   Controller, Get, Post, Patch,
   Param, Body, Query,
@@ -8,6 +9,7 @@ import { CreateMaintenanceDto } from './dto/create-maintenance.dto'
 import { UpdateMaintenanceDto } from './dto/update-maintenance.dto'
 
 @ApiTags('maintenance')
+@WritePermission('pm:*')
 @Controller('maintenance')
 export class MaintenanceController {
   constructor(private readonly svc: MaintenanceService) {}

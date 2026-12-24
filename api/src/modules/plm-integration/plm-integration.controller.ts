@@ -1,3 +1,4 @@
+import { InternalEvent } from '../auth/guards/access-policy'
 // PLM·PP/MRP Event 수신 Endpoint. 개발 단계에서는 도메인 Outbox/릴레이가 직접 호출한다.
 import { Body, Controller, Headers, HttpCode, Post, UnauthorizedException } from '@nestjs/common'
 import { ApiOperation, ApiTags } from '@nestjs/swagger'
@@ -6,6 +7,7 @@ import { PpmrpMpsConsumer, PPMRP_MPS_UPDATED, type MpsUpdatedEvent } from './ppm
 import { MdmSyncConsumer, type HrpEmployeeData, type MdmBomData, type MdmCloudEvent, type MdmItemData } from './mdm-sync.consumer'
 
 @ApiTags('internal-events')
+@InternalEvent()
 @Controller('internal/events')
 export class PlmIntegrationController {
   private readonly expectedSecret = process.env.INTERNAL_EVENT_SECRET?.trim() || ''
@@ -87,7 +89,7 @@ export class PlmIntegrationController {
   }
 
   private verifySecret(provided: string | undefined): void {
-    if (this.expectedSecret && provided !== this.expectedSecret) {
+    if (!this.expectedSecret || provided !== this.expectedSecret) {
       throw new UnauthorizedException('유효하지 않은 X-Internal-Event-Secret 헤더입니다')
     }
   }

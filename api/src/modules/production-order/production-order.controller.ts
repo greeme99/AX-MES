@@ -1,3 +1,4 @@
+import { WritePermission } from '../auth/guards/access-policy'
 // 생산오더 REST 컨트롤러 — /api/production-orders (MES_API_명세_상세본 §5)
 import { Controller, Get, Post, Patch, Param, Body, Query } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger'
@@ -5,6 +6,7 @@ import { ProductionOrderService } from './production-order.service'
 import { ChangePoStatusDto, CreateWoFromPoDto } from './dto/production-order.dto'
 
 @ApiTags('ProductionOrder – 생산오더 (ERP)')
+@WritePermission('wo:*')
 @Controller('production-orders')
 export class ProductionOrderController {
   constructor(private readonly svc: ProductionOrderService) {}

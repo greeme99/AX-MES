@@ -15,7 +15,8 @@
     "db:seed": "ts-node prisma/seed.ts",
     "db:seed-sample": "ts-node prisma/seed-sample.ts",
     "db:studio": "prisma studio",
-    "test:e2e": "node --test test/mes-workflow.test.cjs"
+    "test:e2e": "node --test test/mes-workflow.test.cjs",
+    "test:auth": "node --test test/mes-auth.test.cjs"
   },
   "dependencies": {
     "@ax/auth": "file:vendor/ax-auth-0.1.0.tgz",

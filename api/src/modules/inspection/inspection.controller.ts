@@ -1,9 +1,11 @@
+import { WritePermission } from '../auth/guards/access-policy'
 import { Controller, Get, Post, Param, Query, Body, HttpCode, HttpStatus } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { InspectionService, type InspectionQuery } from './inspection.service'
 import { CreateInspectionDto } from './dto/create-inspection.dto'
 
 @ApiTags('Inspection – 품질검사')
+@WritePermission('quality:*')
 @Controller('inspections')
 export class InspectionController {
   constructor(private readonly inspectionService: InspectionService) {}

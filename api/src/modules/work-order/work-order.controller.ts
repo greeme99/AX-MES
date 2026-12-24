@@ -1,3 +1,4 @@
+import { WritePermission } from '../auth/guards/access-policy'
 import {
   Controller, Get, Post, Patch,
   Param, Query, Body, HttpCode, HttpStatus,
@@ -9,6 +10,7 @@ import { QueryWorkOrderDto } from './dto/query-work-order.dto'
 import { ChangeWoStatusDto } from './dto/change-wo-status.dto'
 
 @ApiTags('WorkOrder – 작업지시')
+@WritePermission('wo:*')
 @Controller('work-orders')
 export class WorkOrderController {
   constructor(private readonly workOrderService: WorkOrderService) {}

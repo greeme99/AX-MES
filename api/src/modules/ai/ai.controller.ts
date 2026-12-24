@@ -15,21 +15,18 @@ export class AiController {
     return this.aiService.getHealth()
   }
 
-  @Public()
   @Get('quality/summary')
   @ApiOperation({ summary: 'AI 품질 KPI 요약' })
   summary() {
     return this.aiService.getQualitySummary()
   }
 
-  @Public()
   @Get('quality/heatmap')
   @ApiOperation({ summary: '작업장 × 품목 불량률 히트맵 + 이상탐지' })
   heatmap() {
     return this.aiService.getQualityHeatmap()
   }
 
-  @Public()
   @Get('quality/trend')
   @ApiOperation({ summary: '불량률 추이 + 선형회귀 예측선' })
   @ApiQuery({ name: 'workCenterId', required: false })
@@ -43,7 +40,6 @@ export class AiController {
     return this.aiService.getQualityTrend(workCenterId, itemId, days ? parseInt(days) : 14)
   }
 
-  @Public()
   @Get('quality/anomalies')
   @ApiOperation({ summary: '현재 이상탐지 알람 목록' })
   anomalies() {

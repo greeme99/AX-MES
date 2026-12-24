@@ -1,8 +1,10 @@
 import {
-  Controller, Post, Get, Patch, Body, Param, Query,
+  Controller, Post, Get, Patch, Body, Param, Query, Headers, UnauthorizedException,
 } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { AuthService } from './auth.service'
+import { timingSafeEqual } from 'node:crypto'
+import { SetupAdminDto } from './dto/setup-admin.dto'
 import { LoginDto } from './dto/login.dto'
 import { CreateUserDto } from './dto/create-user.dto'
 import { Public } from './guards/jwt-auth.guard'
@@ -23,7 +25,14 @@ export class AuthController {
   @Public()
   @Post('auth/setup')
   @ApiOperation({ summary: '최초 관리자 계정 생성 (사용자 0명일 때만 동작)' })
-  setupAdmin(@Body() dto: { username: string; password: string; name: string; email: string }) {
+  setupAdmin(@Body() dto: SetupAdminDto, @Headers('x-setup-admin-secret') provided?: string) {
+    if (process.env.NODE_ENV === 'production') {
+      const expected = process.env.SETUP_ADMIN_SECRET
+      if (!expected || typeof provided !== 'string' || Buffer.byteLength(provided) !== Buffer.byteLength(expected) ||
+        !timingSafeEqual(Buffer.from(provided), Buffer.from(expected))) {
+        throw new UnauthorizedException('초기 관리자 생성에는 별도의 설정 인증이 필요합니다.')
+      }
+    }
     return this.authService.setupAdmin(dto)
   }
 

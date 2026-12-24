@@ -1,3 +1,4 @@
+import { WritePermission } from '../auth/guards/access-policy'
 import {
   Controller, Get, Post, Patch, Delete,
   Param, Query, Body, HttpCode, HttpStatus,
@@ -20,6 +21,7 @@ class QueryMachineDto extends PaginationDto {
 }
 
 @ApiTags('Machine – 설비')
+@WritePermission('machine:*')
 @Controller('machines')
 export class MachineController {
   constructor(private readonly machineService: MachineService) {}

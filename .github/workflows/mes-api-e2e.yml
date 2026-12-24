@@ -10,6 +10,10 @@ permissions:
 jobs:
   postgres:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [workflow, auth]
     services:
       postgres:
         image: postgres:16
@@ -46,9 +50,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          npm run test:e2e | tee /tmp/mes-api-e2e.txt
+          node --test test/mes-${{ matrix.suite }}.test.cjs | tee /tmp/mes-api-e2e.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mes-api-e2e
+          name: mes-api-e2e-${{ matrix.suite }}
           path: /tmp/mes-api-e2e.txt

@@ -6,6 +6,9 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { LoginDto } from './dto/login.dto'
 import { CreateUserDto } from './dto/create-user.dto'
 import * as crypto from 'crypto'
+import { requireLegacySecret } from './legacy-secret'
+import { hashPassword, verifyPassword } from './password'
+import { serializable } from '../../common/db/serializable'
 
 // ─────────────────────────────────────────────────────────────
 // 기본 역할 코드 (시드 시 자동 생성)
@@ -56,27 +59,13 @@ export const DEFAULT_ROLES = [
 ]
 
 // ─────────────────────────────────────────────────────────────
-// 패스워드 해시 (SHA-256 + salt)
-// ⚠️ 운영에서는 bcrypt / argon2 로 교체 필요
-// ─────────────────────────────────────────────────────────────
-const SALT = 'MES_SALT_2025'
-
-function hashPassword(plain: string): string {
-  return crypto.createHash('sha256').update(plain + SALT).digest('hex')
-}
-
-function verifyPassword(plain: string, hash: string): boolean {
-  return hashPassword(plain) === hash
-}
-
-// ─────────────────────────────────────────────────────────────
 // 간단 세션 토큰 생성 (NextAuth가 자체 JWT로 감싸므로 형식 무관)
 // @nestjs/jwt 없이도 동작; 설치 후 JwtStrategy 연동 가능
 // ─────────────────────────────────────────────────────────────
 function makeToken(userId: string, username: string, roleCode: string): string {
   const payload = JSON.stringify({ sub: userId, username, roleCode, iat: Date.now() })
   const sig = crypto
-    .createHmac('sha256', process.env.JWT_SECRET ?? 'MES_JWT_SECRET_CHANGE_IN_PROD')
+    .createHmac('sha256', requireLegacySecret())
     .update(payload)
     .digest('hex')
   // base64url(payload).sig — NextAuth는 이 값을 accessToken으로 저장
@@ -110,6 +99,7 @@ export class AuthService {
 
   // ── 로그인 ────────────────────────────────────────────────
   async login(dto: LoginDto) {
+    requireLegacySecret()
     const user = await this.prisma.user.findFirst({
       where: {
         OR: [
@@ -124,14 +114,18 @@ export class AuthService {
     if (user.status === 'INACTIVE') throw new UnauthorizedException('비활성화된 계정입니다.')
     if (user.status === 'LOCKED')   throw new UnauthorizedException('잠긴 계정입니다. 관리자에게 문의하세요.')
 
-    if (!verifyPassword(dto.password, user.passwordHash)) {
+    const verified = await verifyPassword(dto.password, user.passwordHash)
+    if (!verified.valid) {
       throw new UnauthorizedException('이메일 또는 아이디와 비밀번호가 올바르지 않습니다.')
     }
 
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
+    const migratedHash = verified.upgrade ? await hashPassword(dto.password) : user.passwordHash
+    const updated = await this.prisma.user.updateMany({
+      where: { id: user.id, status: 'ACTIVE', passwordHash: user.passwordHash },
+      data: { lastLoginAt: new Date(), passwordHash: migratedHash },
     })
+    if (updated.count !== 1) throw new UnauthorizedException('계정 상태가 변경되었습니다. 다시 로그인하세요.')
+
 
     const { passwordHash: _, ...safeUser } = user
     const token = makeToken(user.id, user.username, user.role.code)
@@ -175,7 +169,7 @@ export class AuthService {
       data: {
         username:     dto.username,
         email:        dto.email,
-        passwordHash: hashPassword(dto.password),
+        passwordHash: await hashPassword(dto.password),
         name:         dto.name,
         department:   dto.department,
         roleId:       dto.roleId,
@@ -222,37 +216,24 @@ export class AuthService {
 
   // ── 최초 관리자 계정 생성 ────────────────────────────────
   async setupAdmin(dto: { username: string; password: string; name: string; email: string }) {
-    const count = await this.prisma.user.count()
-    if (count > 0) {
+    requireLegacySecret()
+    if (await this.prisma.user.count() > 0) {
       throw new BadRequestException('이미 사용자가 존재합니다. 관리자에게 계정 생성을 요청하세요.')
     }
-
     await this.seedDefaultRoles()
-
-    const adminRole = await this.prisma.role.findUnique({ where: { code: 'ADMIN' } })
-    if (!adminRole) throw new NotFoundException('ADMIN 역할을 찾을 수 없습니다.')
-
-    const user = await this.prisma.user.create({
-      data: {
-        username:     dto.username,
-        email:        dto.email,
-        passwordHash: hashPassword(dto.password),
-        name:         dto.name,
-        department:   '시스템 관리',
-        roleId:       adminRole.id,
-        status:       'ACTIVE',
-      },
-      select: USER_SELECT,
+    const passwordHash = await hashPassword(dto.password)
+    const user = await serializable(this.prisma, async tx => {
+      if (await tx.user.count() > 0) throw new BadRequestException('초기 관리자 계정이 이미 생성되었습니다.')
+      const adminRole = await tx.role.findUnique({ where: { code: 'ADMIN' } })
+      if (!adminRole) throw new NotFoundException('ADMIN 역할을 찾을 수 없습니다.')
+      return tx.user.create({
+        data: { username: dto.username, email: dto.email, passwordHash, name: dto.name,
+          department: '시스템 관리', roleId: adminRole.id, status: 'ACTIVE' },
+        select: USER_SELECT,
+      })
     })
-
     const token = makeToken(user.id, user.username, 'ADMIN')
-
-    return {
-      user,
-      token,
-      expiresIn: '8h',
-      message: `관리자 계정 [${dto.username}]이 생성되었습니다. 로그인합니다.`,
-    }
+    return { user, token, expiresIn: '8h', message: `관리자 계정 [${dto.username}]이 생성되었습니다. 로그인합니다.` }
   }
 
   // ── 기본 역할 시드 ────────────────────────────────────────
