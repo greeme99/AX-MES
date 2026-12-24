@@ -76,7 +76,6 @@ function CreateNcrModal({ open, onClose, onCreated }: CreateModalProps) {
   const [form, setForm] = useState({
     workOrderId: '', operationId: '', defectType: 'PROCESS' as DefectType,
     defectQty: '', description: '', disposition: 'REWORK' as NcrDisposition,
-    reportedBy: '',
   })
   const [saving, setSaving] = useState(false)
   const [err,    setErr]    = useState<string | null>(null)
@@ -116,10 +115,9 @@ function CreateNcrModal({ open, onClose, onCreated }: CreateModalProps) {
         defectQty:    parseFloat(form.defectQty),
         description:  form.description,
         disposition:  form.disposition,
-        reportedBy:   form.reportedBy || undefined,
       })
       onCreated(); onClose()
-      setForm({ workOrderId: '', operationId: '', defectType: 'PROCESS', defectQty: '', description: '', disposition: 'REWORK', reportedBy: '' })
+      setForm({ workOrderId: '', operationId: '', defectType: 'PROCESS', defectQty: '', description: '', disposition: 'REWORK' })
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'NCR 생성 실패')
     } finally {
@@ -206,13 +204,7 @@ function CreateNcrModal({ open, onClose, onCreated }: CreateModalProps) {
               onChange={e => setForm(f => ({ ...f, defectQty: e.target.value }))}
               className="w-full border border-gray-200 rounded px-2 py-1.5 text-[11px] focus:outline-none focus:ring-1 focus:ring-red-400" />
           </div>
-          <div>
-            <label className="block text-[10px] text-gray-500 mb-1">보고자</label>
-            <input type="text" value={form.reportedBy}
-              onChange={e => setForm(f => ({ ...f, reportedBy: e.target.value }))}
-              placeholder="이름 또는 사번"
-              className="w-full border border-gray-200 rounded px-2 py-1.5 text-[11px] focus:outline-none focus:ring-1 focus:ring-red-400" />
-          </div>
+          <div className="self-end pb-1 text-[10px] text-gray-500">보고자: 현재 로그인 계정으로 자동 기록</div>
         </div>
 
         <div>
@@ -277,7 +269,7 @@ function CloseModal({ ncr, onClose, onClosed }: { ncr: Ncr; onClose: () => void;
 }
 
 // ── 메인 화면 ─────────────────────────────────────────────────
-export default function NcrScreen() {
+export default function NcrScreen({ reworkOnly = false }: { reworkOnly?: boolean } = {}) {
   const { can } = useAuth()
   const canWrite = !DESIGN_DEMO_MODE && can('ncr:*')
   const [ncrs,      setNcrs]      = useState<Ncr[]>([])
@@ -291,18 +283,52 @@ export default function NcrScreen() {
   const [showCreate, setShowCreate] = useState(false)
   const [closeTarget, setCloseTarget] = useState<Ncr | null>(null)
   const [selected,   setSelected]    = useState<Ncr | null>(null)
+  const [reworkCandidates, setReworkCandidates] = useState<WorkOrder[]>([])
+  const [reworkWoId, setReworkWoId] = useState('')
+  const [linkBusy, setLinkBusy] = useState(false)
+  const [linkError, setLinkError] = useState<string | null>(null)
 
   const refresh = useCallback(() => setTick(t => t + 1), [])
 
   useEffect(() => {
     let cancelled = false
     setLoading(true); setError(null)
-    ncrApi.list({ status: statusFilter, page, limit: 30 })
-      .then(r => { if (!cancelled) { setNcrs(r.data ?? []); setTotal(r.total ?? 0) } })
+    ncrApi.list({ status: statusFilter, page: reworkOnly ? 1 : page, limit: reworkOnly ? 100 : 30 })
+      .then(r => {
+        if (!cancelled) {
+          const rows = reworkOnly ? (r.data ?? []).filter(n => n.disposition === 'REWORK') : (r.data ?? [])
+          setNcrs(reworkOnly ? rows.slice((page - 1) * 30, page * 30) : rows)
+          setTotal(reworkOnly ? rows.length : (r.total ?? 0))
+        }
+      })
       .catch((e: unknown) => { if (!cancelled) setError(e instanceof ApiError ? e.message : '데이터 로드 실패') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [statusFilter, page, tick])
+  }, [statusFilter, page, tick, reworkOnly])
+
+  useEffect(() => {
+    let cancelled = false
+    if (!selected || !reworkOnly || selected.disposition !== 'REWORK' || selected.status !== 'OPEN' || selected.reworkWo) {
+      setReworkCandidates([]); setReworkWoId(''); setLinkError(null)
+      return
+    }
+    workOrderApi.list({ limit: 100 }).then(result => {
+      if (cancelled) return
+      const itemCode = selected.workOrder?.item.itemCode
+      const candidates = (result.data ?? []).filter(wo => wo.id !== selected.workOrderId && wo.item.itemCode === itemCode && wo.status !== 'CANCELLED')
+      setReworkCandidates(candidates)
+      setReworkWoId('')
+    }).catch(() => { if (!cancelled) setLinkError('재작업 작업지시 후보를 불러오지 못했습니다.') })
+    return () => { cancelled = true }
+  }, [selected, reworkOnly])
+
+  async function linkSelectedRework() {
+    if (!selected || !reworkWoId || !canWrite) return
+    setLinkBusy(true); setLinkError(null)
+    try { await ncrApi.linkReworkWo(selected.id, reworkWoId); refresh(); setSelected(null) }
+    catch (e) { setLinkError(e instanceof Error ? e.message : '재작업 WO 연결 실패') }
+    finally { setLinkBusy(false) }
+  }
 
   // 미확인 Open 수
   const openCount    = ncrs.filter(n => n.status === 'OPEN').length
@@ -356,7 +382,7 @@ export default function NcrScreen() {
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-red-500" />
-              <span className="text-[13px] font-semibold text-gray-800">NCR / 부적합 관리</span>
+              <span className="text-[13px] font-semibold text-gray-800">{reworkOnly ? '재작업 의뢰' : 'NCR / 부적합 관리'}</span>
               {openCount > 0 && (
                 <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{openCount}</span>
               )}
@@ -368,7 +394,7 @@ export default function NcrScreen() {
               </button>
               <button disabled={!canWrite} onClick={() => setShowCreate(true)}
                 className="text-[11px] px-3 py-1.5 rounded bg-red-600 text-white hover:bg-red-700 flex items-center gap-1">
-                <Plus className="w-3.5 h-3.5" /> NCR 등록
+                <Plus className="w-3.5 h-3.5" /> {reworkOnly ? '재작업 의뢰 등록' : 'NCR 등록'}
               </button>
             </div>
           </div>
@@ -462,6 +488,18 @@ export default function NcrScreen() {
                   <span className="font-mono">{selected.reworkWo.woNumber}</span>
                   <span className="text-[10px] text-gray-400">[{selected.reworkWo.status}]</span>
                 </div>
+              </div>
+            )}
+            {reworkOnly && selected.disposition === 'REWORK' && selected.status === 'OPEN' && !selected.reworkWo && (
+              <div className="space-y-2 border-t border-gray-100 pt-2">
+                <label className="block text-[10px] text-gray-500">동일 품목 재작업 작업지시 연결</label>
+                <select aria-label="재작업 작업지시" value={reworkWoId} onChange={e => setReworkWoId(e.target.value)} disabled={!canWrite || linkBusy} className="w-full rounded border px-2 py-1.5 text-[11px]">
+                  <option value="">작업지시 선택…</option>
+                  {reworkCandidates.map(wo => <option key={wo.id} value={wo.id}>{wo.woNumber} [{wo.status}]</option>)}
+                </select>
+                {!reworkCandidates.length && !linkError && <p className="text-[10px] text-gray-500">연결 가능한 동일 품목 작업지시가 없습니다.</p>}
+                {linkError && <p role="alert" className="text-[10px] text-red-600">{linkError}</p>}
+                <button disabled={!canWrite || !reworkWoId || linkBusy} onClick={linkSelectedRework} className="w-full rounded bg-blue-600 py-1.5 text-[11px] text-white disabled:opacity-50">{linkBusy ? '연결 중…' : '재작업 WO 연결'}</button>
               </div>
             )}
             {selected.closedNote && (
