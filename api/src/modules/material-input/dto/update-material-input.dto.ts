@@ -10,10 +10,10 @@ export class UpdateMaterialInputDto {
   @IsOptional()
   actualQty?: number
 
-  @ApiPropertyOptional({ description: '자재 LOT 번호' })
+  @ApiPropertyOptional({ description: '자재 LOT 번호 (null 입력 시 해제)', nullable: true })
   @IsString()
   @IsOptional()
-  lotNo?: string
+  lotNo?: string | null
 
   @ApiPropertyOptional({ description: '작업자 ID' })
   @IsString()

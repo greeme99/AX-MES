@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
+import { Prisma } from '@prisma/client'
 import { CreateMaterialInputDto } from './dto/create-material-input.dto'
 import { UpdateMaterialInputDto } from './dto/update-material-input.dto'
 
@@ -28,6 +29,19 @@ const MATERIAL_SELECT = {
     },
   },
 } as const
+
+// Material quantities use Decimal(15,6). Reject out-of-scale values before
+// PostgreSQL silently rounds a positive planned quantity to zero.
+function materialQuantity(value: unknown, positive = false): Prisma.Decimal {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new BadRequestException('유효한 자재 수량을 입력하세요.')
+  }
+  const q = new Prisma.Decimal(value)
+  if (q.lt(0) || (positive && q.lte(0)) || q.decimalPlaces() > 6 || q.gt('999999999.999999')) {
+    throw new BadRequestException('자재 수량은 계획 양수/실투입 0 이상, 소수점 이하 최대 6자리 및 허용 범위여야 합니다.')
+  }
+  return q
+}
 
 @Injectable()
 export class MaterialInputService {
@@ -71,7 +85,7 @@ export class MaterialInputService {
     const items = inputs.map((i) => {
       const planned = Number(i.plannedQty)
       const actual  = Number(i.actualQty)
-      const isKitted = actual >= planned
+      const isKitted = planned > 0 && actual >= planned
       return {
         itemCode: i.material.itemCode,
         itemName: i.material.name,
@@ -92,6 +106,8 @@ export class MaterialInputService {
 
   // ── 생성 ─────────────────────────────────────────────────────
   async create(dto: CreateMaterialInputDto) {
+    const plannedQty = materialQuantity(dto.plannedQty, true)
+    const actualQty = materialQuantity(dto.actualQty === undefined ? 0 : dto.actualQty)
     // WO 존재 확인
     const wo = await this.prisma.workOrder.findUnique({ where: { id: dto.workOrderId }, select: { id: true } })
     if (!wo) throw new NotFoundException(`WorkOrder ${dto.workOrderId} not found`)
@@ -105,9 +121,9 @@ export class MaterialInputService {
         workOrderId: dto.workOrderId,
         materialId:  dto.materialId,
         lotNo:       dto.lotNo,
-        plannedQty:  dto.plannedQty,
-        actualQty:   dto.actualQty ?? 0,
-        inputAt:     dto.actualQty && dto.actualQty > 0 ? new Date() : null,
+        plannedQty,
+        actualQty,
+        inputAt:     actualQty.gt(0) ? new Date() : null,
         operatorId:  dto.operatorId,
       },
       select: MATERIAL_SELECT,
@@ -117,15 +133,14 @@ export class MaterialInputService {
 
   // ── 수정 (실투입량 업데이트) ──────────────────────────────────
   async update(id: string, dto: UpdateMaterialInputDto) {
+    const actualQty = dto.actualQty === undefined ? undefined : materialQuantity(dto.actualQty)
     await this.findOne(id) // 존재 확인
     const input = await this.prisma.materialInput.update({
       where: { id },
       data: {
-        ...(dto.actualQty !== undefined && { actualQty: dto.actualQty }),
+        ...(actualQty !== undefined && { actualQty, inputAt: actualQty.gt(0) ? new Date() : null }),
         ...(dto.lotNo     !== undefined && { lotNo: dto.lotNo }),
         ...(dto.operatorId !== undefined && { operatorId: dto.operatorId }),
-        // 실투입량 > 0이면 inputAt 자동 기록
-        ...(dto.actualQty !== undefined && dto.actualQty > 0 && { inputAt: new Date() }),
       },
       select: MATERIAL_SELECT,
     })
@@ -151,7 +166,7 @@ export class MaterialInputService {
       actualQty:   actual,
       inputAt:     input.inputAt,
       operatorId:  input.operatorId,
-      isKitted:    actual >= planned,
+      isKitted:    planned > 0 && actual >= planned,
       kittingRate: planned > 0 ? Math.min(100, Math.round((actual / planned) * 100)) : 0,
       material:    input.material,
       workOrder:   input.workOrder,
