@@ -40,13 +40,13 @@ async function check(id,fn){try{await fn();results.push({id,pass:true});console.
   await page.getByRole('heading',{name:'설비 관측 상태시간'}).waitFor({timeout:8000});await page.getByText(/계획 대비 효율\/OEE 아님/).waitFor({timeout:5000});await page.getByText(/Asia\/Seoul/).waitFor({timeout:5000});await page.getByText(/가동/).first().waitFor({timeout:5000});
  });
  await check('P19-02 final-operation output quality aggregates partial reports per unit',async()=>{
-  await page.goto(web.origin+menu('품질','mfgq-003'));await page.getByRole('heading',{name:'최종공정 불량률'}).waitFor({timeout:8000});
+  await page.goto(web.origin+menu('제조품질','mfgq-003'));await page.getByRole('heading',{name:'최종공정 불량률'}).waitFor({timeout:8000});
   await page.getByText(/P19-EA-/).waitFor({timeout:7000});await page.getByText(/P19-KG-/).waitFor({timeout:7000});
   assert.match(await page.locator('body').innerText(),/20\.00%/);await page.getByText(/중간 공정 검사 누계\/전체 공정 불량률이 아닙니다/).waitFor({timeout:5000});
  });
  await check('P19-03 viewer can read both KPIs without mutation requests',async()=>{
   await page.context().close();await login('p19-viewer',menu('설비','eqp-021'));let writes=0;page.on('request',r=>{if(r.url().includes('/api/')&&['POST','PATCH','DELETE'].includes(r.method()))writes++});
-  await page.getByRole('heading',{name:'설비 관측 상태시간'}).waitFor({timeout:8000});await page.goto(web.origin+menu('품질','mfgq-003'));await page.getByRole('heading',{name:'최종공정 불량률'}).waitFor({timeout:8000});assert.equal(writes,0);
+  await page.getByRole('heading',{name:'설비 관측 상태시간'}).waitFor({timeout:8000});await page.goto(web.origin+menu('제조품질','mfgq-003'));await page.getByRole('heading',{name:'최종공정 불량률'}).waitFor({timeout:8000});assert.equal(writes,0);
   assert.equal((await req('PATCH','/machines/'+machine.id+'/status',{status:'DOWN',reason:'viewer should be denied'},viewer)).status,403);
  });
  console.log(JSON.stringify(results));if(results.some(x=>!x.pass))process.exitCode=1
