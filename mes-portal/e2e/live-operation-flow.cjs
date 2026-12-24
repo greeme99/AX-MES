@@ -1,0 +1,82 @@
+/* Actual portal + API + synthetic local PostgreSQL only. Never use a live MES. */
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const {chromium}=require('playwright');
+const path=require('node:path');
+const db=new URL(process.env.DATABASE_URL||'postgresql://invalid.invalid/invalid');
+assert.ok(['localhost','127.0.0.1'].includes(db.hostname)&&db.pathname==='/mes_e2e');
+assert.equal(process.env.MES_E2E,'1');
+const web=new URL(process.env.BASE_URL||'http://127.0.0.1:3101');
+const api=new URL(process.env.NEXT_PUBLIC_API_URL||'http://127.0.0.1:4000');
+for(const u of [web,api])assert.ok(['localhost','127.0.0.1'].includes(u.hostname));
+const {PrismaClient}=require(path.join(process.env.MES_API_DIR,'node_modules/@prisma/client'));
+const prisma=new PrismaClient();
+const password=randomUUID();let token,browser,page;
+async function request(method,p,body){
+ const response=await fetch(api.origin+'/api'+p,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const data=await response.json();assert.ok(response.ok,JSON.stringify({status:response.status,path:p,data}));return data?.statusCode&&data?.data?data.data:data;
+}
+async function fixture(label,started){
+ const item=await prisma.item.create({data:{itemCode:'E2E-'+label,name:'Synthetic '+label,itemType:'PRODUCT'}});
+ const wc=await prisma.workCenter.create({data:{code:'E2E-'+label,name:'센터 '+label}});
+ await prisma.routing.create({data:{itemId:item.id,version:'1',steps:{create:[{sequence:1,operationCode:'A',operationName:'조립 '+label,workCenterId:wc.id},{sequence:7,operationCode:'B',operationName:'검사 '+label,workCenterId:wc.id,isInspection:true}]}}});
+ const po=await prisma.productionOrder.create({data:{erpOrderNo:'E2E-'+label,itemId:item.id,planQty:100,dueDate:new Date(Date.now()+86400000),status:'RELEASED',customer:'Synthetic'}});
+ const created=await request('POST','/production-orders/'+po.id+'/work-orders',{qty:100});const wo=created.workOrders[0];
+ await request('PATCH','/work-orders/'+wo.id+'/status',{status:'RELEASED'});
+ const ops=await request('GET','/operations/by-work-order/'+wo.id);
+ if(started){await request('PATCH','/operations/'+ops[0].id+'/status',{status:'IN_PROGRESS'});
+ // More than the API's three most recent result rows; cumulative totals must be used.
+ for(let i=0;i<4;i++)await request('POST','/operations/'+ops[0].id+'/results',{goodQty:10,defectQty:1});}
+ return {wo,op:ops[0],label};
+}
+const results=[];
+async function check(id,f){try{await f();results.push({id,pass:true});console.log('PASS',id)}catch(e){results.push({id,pass:false,error:String(e)});console.log('FAIL',id,String(e).slice(0,900))}}
+const menu='/menu/'+encodeURIComponent('생산')+'?screen=mes-op-001';
+async function openSelector(){await page.getByText('작업지시 선택…',{exact:true}).click();}
+async function choose(wo){await openSelector();await page.getByRole('button',{name:new RegExp(wo.woNumber)}).click({timeout:6000});}
+async function login(){
+ await page.goto(web.origin+'/login?callbackUrl='+encodeURIComponent(menu));
+ await page.getByPlaceholder('email@example.com').fill('portal-e2e-admin');
+ await page.locator('input[type=password]').fill(password);
+ await page.locator('form').getByRole('button',{name:'로그인',exact:true}).click();
+ await page.waitForURL(u=>u.pathname.startsWith('/menu/'),{timeout:20000});
+ await page.getByText('작업지시 선택…',{exact:true}).waitFor({timeout:15000});
+}
+(async()=>{
+ token=(await request('POST','/auth/setup',{username:'portal-e2e-admin',password,name:'Synthetic Portal Admin',email:'portal@example.invalid'})).token;
+ const released=await fixture('READY',false),active=await fixture('ACTIVE',true);
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ page=await browser.newPage({viewport:{width:1365,height:900}});
+ const pageErrors=[];page.on('pageerror',e=>{pageErrors.push(e.message);console.log('PAGE_ERROR',e.message)});
+ page.on('response',r=>{if(r.url().startsWith(api.origin+'/api/')&&r.status()>=400)console.log('API_STATUS',r.status(),new URL(r.url()).pathname)});
+ await login();
+ await check('P3-01 released work order selectable and first operation startable',async()=>{
+  await choose(released.wo);
+  await page.getByText('조립 READY',{exact:true}).waitFor({timeout:5000});
+  const btn=page.getByRole('button',{name:'진행중',exact:true}).first();await btn.click();
+  await page.getByRole('button',{name:'실적입력'}).first().waitFor({timeout:5000});
+  const row=await prisma.operation.findUnique({where:{id:released.op.id}});assert.equal(row.status,'IN_PROGRESS');
+ });
+ await page.goto(web.origin+menu);await page.getByText('작업지시 선택…',{exact:true}).waitFor();await choose(active.wo);
+ await check('P3-02 actual operation name and work center',async()=>{
+  await page.getByText('조립 ACTIVE',{exact:true}).waitFor({timeout:4000});
+  await page.getByText('센터 ACTIVE',{exact:true}).first().waitFor({timeout:4000});
+ });
+ await check('P3-03 cumulative 40 good and 4 defect (not last three rows)',async()=>{
+  const card=page.locator('main').getByText('실적입력',{exact:true}).first().locator('xpath=ancestor::div[contains(@class,"border rounded-lg")][1]');
+  const data=await card.innerText();assert.match(data,/양품\s+40/);assert.match(data,/불량\s+4/);
+ });
+ await check('P3-04 selected defect code reaches DTO and persists, then refreshes totals',async()=>{
+  await page.getByRole('button',{name:'실적입력'}).first().click();
+  const modal=page.locator('input[type=number]');await modal.nth(0).fill('5');await modal.nth(1).fill('2');
+  await page.locator('select').last().selectOption('SOLDER');
+  const saved=page.waitForResponse(r=>r.url().endsWith('/results')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'실적 보고',exact:true}).click();const response=await saved;
+  assert.equal(response.status(),201,await response.text());
+  const row=await prisma.operation.findUnique({where:{id:active.op.id},include:{productionResults:true}});
+  assert.equal(Number(row.actualQty),45);assert.equal(Number(row.defectQty),6);assert.ok(row.productionResults.some(r=>r.defectCode==='SOLDER'));
+  const card=page.getByRole('button',{name:'실적입력'}).first().locator('xpath=ancestor::div[contains(@class,"border rounded-lg")][1]');
+  await card.getByText('45',{exact:true}).waitFor({timeout:7000});
+ });
+ console.log(JSON.stringify(results));if(results.some(x=>!x.pass)||pageErrors.length)process.exitCode=1;
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await prisma.$disconnect()});

@@ -13,6 +13,8 @@ test('ERP order -> WO -> routing and quality failure',async()=>{
  const wo=await a.workOrderApi.get(data[0].workOrders[0].id);
  const ops=await a.operationApi.listByWorkOrder(wo.id);
  assert.equal(ops.length,4);
+ assert.ok(ops.every(op=>op.routingStep.operationName&&op.workCenter.name));
+ assert.ok(ops.every(op=>Number.isFinite(Number(op.actualQty))));
  const qc=await a.inspectionApi.list({workOrderId:wo.id,result:'FAIL'});
  assert.equal(qc.total,1);
  assert.equal(qc.data[0].failQty,8);
@@ -24,6 +26,7 @@ test('LOT trace follows same inspection',async()=>{
  const trace=await a.lotApi.trace(results[0].lotNo);
  assert.equal(trace.woNumber,'WO-2026-001');
  assert.equal(trace.operations.length,4);
+ assert.ok(trace.operations.every(op=>op.actualQty===op.productionResults.reduce((n,r)=>n+Number(r.goodQty),0)));
  assert.ok(trace.operations.some(op=>op.inspections.some(q=>q.failQty===8)));
 });
 test('inventory shortage and kitting are consistent',async()=>{

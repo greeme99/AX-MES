@@ -62,7 +62,7 @@ function ResultForm({
   return (
     <div className="space-y-3">
       <div className="bg-gray-50 rounded p-3 text-[12px] space-y-1">
-        <div><span className="text-gray-400">공정:</span> <span className="font-medium">{op.routingStep?.stepName ?? `공정 ${op.sequence}`}</span></div>
+        <div><span className="text-gray-400">공정:</span> <span className="font-medium">{op.routingStep?.operationName ?? `공정 ${op.sequence}`}</span></div>
         <div><span className="text-gray-400">계획수량:</span> {Number(op.plannedQty)} EA</div>
       </div>
 
@@ -136,8 +136,9 @@ function OpCard({
     finally { setBusy(false) }
   }
 
-  const totalGood   = op.results?.reduce((s, r) => s + Number(r.goodQty), 0)   ?? 0
-  const totalDefect = op.results?.reduce((s, r) => s + Number(r.defectQty), 0) ?? 0
+  // List API exposes only the latest three result rows. Use DB cumulative quantities.
+  const totalGood   = Number(op.actualQty)
+  const totalDefect = Number(op.defectQty)
 
   return (
     <div className={cn(
@@ -159,10 +160,10 @@ function OpCard({
           </div>
           <div>
             <div className="text-[12px] font-semibold text-gray-800">
-              {op.routingStep?.stepName ?? `공정 ${op.sequence}`}
+              {op.routingStep?.operationName ?? `공정 ${op.sequence}`}
             </div>
-            {op.routingStep?.workCenter && (
-              <div className="text-[10px] text-gray-400">{op.routingStep.workCenter.name}</div>
+            {op.workCenter && (
+              <div className="text-[10px] text-gray-400">{op.workCenter.name}</div>
             )}
           </div>
         </div>
@@ -219,9 +220,11 @@ function WoSelector({
   const [search, setSearch] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const { data, loading, setFilter } = useWorkOrders({
-    status: 'IN_PROGRESS', limit: 30,
-  })
+  const active = useWorkOrders({ status: 'IN_PROGRESS', limit: 30 })
+  const released = useWorkOrders({ status: 'RELEASED', limit: 30 })
+  const data = [...active.data, ...released.data]
+  const loading = active.loading || released.loading
+  const loadError = active.error || released.error
 
   function handleSearch(v: string) {
     setSearch(v)
@@ -265,8 +268,10 @@ function WoSelector({
           <div className="max-h-60 overflow-y-auto py-1">
             {loading ? (
               <div className="px-3 py-4 text-[12px] text-gray-400 text-center">불러오는 중…</div>
+            ) : loadError ? (
+              <div className="px-3 py-4 text-[12px] text-red-600 text-center">{loadError}</div>
             ) : filtered.length === 0 ? (
-              <div className="px-3 py-4 text-[12px] text-gray-400 text-center">진행 중인 작업지시 없음</div>
+              <div className="px-3 py-4 text-[12px] text-gray-400 text-center">지시 또는 진행 중인 작업지시 없음</div>
             ) : (
               filtered.map(wo => (
                 <button
@@ -296,7 +301,7 @@ export default function OperationScreen() {
 
   async function handleReport(goodQty: number, defectQty: number, reason: string) {
     if (!reportTarget) return
-    await reportResult(reportTarget.id, { goodQty, defectQty, defectReason: reason || undefined })
+    await reportResult(reportTarget.id, { goodQty, defectQty, defectCode: reason || undefined })
     setReportTarget(null)
   }
 

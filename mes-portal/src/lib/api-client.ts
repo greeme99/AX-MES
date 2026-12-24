@@ -212,32 +212,33 @@ export interface Operation {
   id:           string
   sequence:     number
   status:       OpStatus
-  plannedQty:   number
-  completedQty: number
-  defectQty:    number
+  plannedQty:   number | string
+  actualQty:    number | string
+  defectQty:    number | string
   startedAt?:   string
   completedAt?: string
   workOrderId:  string
   workOrder?:   { woNumber: string; status: WoStatus }
-  routingStep?: { stepName: string; workCenter?: { name: string } }
+  routingStep?: { operationName: string } | null
+  workCenter?:  { id?: string; code?: string; name: string }
   machine?:     { id: string; machineCode: string; name: string } | null
   operator?:    { id: string; name: string } | null
-  results?:     ProductionResult[]
+  productionResults?: ProductionResult[]
 }
 
 export interface ProductionResult {
   id:           string
-  goodQty:      number
-  defectQty:    number
+  goodQty:      number | string
+  defectQty:    number | string
   reportedAt:   string
   operatorId?:  string
-  defectReason?: string
+  defectCode?: string
 }
 
 export interface ReportResultDto {
   goodQty:       number
   defectQty:     number
-  defectReason?: string
+  defectCode?: string
   operatorId?:   string
 }
 
@@ -632,7 +633,6 @@ export interface LotTraceOperation {
   sequence:     number
   status:       OpStatus
   plannedQty:   number
-  completedQty: number
   defectQty:    number
   actualQty:    number
   startedAt?:   string

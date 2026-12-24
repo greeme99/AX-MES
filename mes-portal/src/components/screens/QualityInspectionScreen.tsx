@@ -155,7 +155,7 @@ function InspectionFormModal({
             <option value="">-- 공정 선택 --</option>
             {operations.map(op => (
               <option key={op.id} value={op.id}>
-                #{op.sequence} {op.routingStep?.stepName ?? `공정 ${op.sequence}`}
+                #{op.sequence} {op.routingStep?.operationName ?? `공정 ${op.sequence}`}
                 {op.status === 'COMPLETED' ? ' ✓' : op.status === 'IN_PROGRESS' ? ' ▶' : ''}
               </option>
             ))}

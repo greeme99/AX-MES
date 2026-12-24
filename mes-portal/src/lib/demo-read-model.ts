@@ -20,7 +20,7 @@ const inspections: Inspection[] = m.MOCK_INSPECTIONS.map(i => {
   const wo = m.MOCK_WORK_ORDERS.find(w => w.id === op?.workOrderId)
   return op && wo ? { ...i, operation: {
     id: op.id, sequence: op.sequence, workOrder: {woNumber: wo.woNumber, item:{name:wo.item.name}},
-    routingStep: { operationName: op.routingStep?.stepName ?? '', workCenter: op.routingStep?.workCenter },
+    routingStep: { operationName: op.routingStep?.operationName ?? '', workCenter: op.workCenter },
   }} : i
 })
 const workInspections = (id: string) => inspections.filter(i => m.MOCK_WORK_ORDER_OPERATIONS.some(o => o.workOrderId === id && o.id === i.operationId))
@@ -69,7 +69,7 @@ export function demoRead(path: string): unknown {
   if(domain==='work-orders'&&sub==='lot'&&id==='trace'){
     const wo=m.MOCK_WORK_ORDERS.find(w=>w.lotNo===segments[3])
     if(!wo)return undefined
-    const trace: LotTrace={...wo,lotNo:wo.lotNo!,routing:null,operations:m.MOCK_WORK_ORDER_OPERATIONS.filter(o=>o.workOrderId===wo.id).map(o=>({...o,actualQty:o.completedQty+o.defectQty,routingStep:{operationName:o.routingStep?.stepName??'',workCenter:o.routingStep?.workCenter},machine:null,laborLogs:[],productionResults:o.completedQty||o.defectQty?[{goodQty:o.completedQty,defectQty:o.defectQty,reportedAt:now}]:[],inspections:inspections.filter(x=>x.operationId===o.id)}))}
+    const trace: LotTrace={...wo,lotNo:wo.lotNo!,routing:null,operations:m.MOCK_WORK_ORDER_OPERATIONS.filter(o=>o.workOrderId===wo.id).map(o=>({...o,plannedQty:Number(o.plannedQty),actualQty:Number(o.actualQty),defectQty:Number(o.defectQty),routingStep:{operationName:o.routingStep?.operationName??'',workCenter:o.workCenter},machine:null,laborLogs:[],productionResults:o.actualQty||o.defectQty?[{goodQty:Number(o.actualQty),defectQty:Number(o.defectQty),reportedAt:now}]:[],inspections:inspections.filter(x=>x.operationId===o.id)}))}
     return trace
   }
   if(domain==='inspections'&&sub==='by-operation')return inspections.filter(x=>x.operationId===id)

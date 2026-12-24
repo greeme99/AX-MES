@@ -394,10 +394,10 @@ function WoDetailPanel({
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-[12px] font-medium text-gray-700 truncate">
-                    {op.routingStep?.stepName ?? `공정 ${op.sequence}`}
+                    {op.routingStep?.operationName ?? `공정 ${op.sequence}`}
                   </div>
-                  {op.routingStep?.workCenter && (
-                    <div className="text-[10px] text-gray-400">{op.routingStep.workCenter.name}</div>
+                  {op.workCenter && (
+                    <div className="text-[10px] text-gray-400">{op.workCenter.name}</div>
                   )}
                 </div>
                 <StatusBadge status={op.status} size="xs" />
