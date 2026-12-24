@@ -10,7 +10,7 @@ const ids=new Set([...fs.readFileSync('src/components/ScreenRouter.tsx','utf8').
 (async()=>{
 const mapped=entries.filter(e=>ids.has(e.id));
 // Baseline from the integrated main E2E inventory; additions are welcome, silent losses are not.
-const required=['ai-quality-001','design-001','design-002','design-003','design-004','eqp-002','eqp-004','eqp-011','eqp-020','eqp-040','log-010','log-011','log-012','log-030','log-031','log-040','log-041','log-045','log-060','log-062','mes-alarm-001','mes-db-001','mes-item-001','mes-mat-001','mes-mc-001','mes-op-001','mes-op-wc-001','mes-pm-001','mes-wc-001','mes-wo-001','mfgq-001','mfgq-002','mfgq-ncr-001','mrm-020','prod-010','prod-011','prod-020','prod-021','prod-030','scm-fc-001','scm-ord-001','scm-ord-002','sys-doc-001','sys-role-001','sys-user-001'];
+const required=['ai-quality-001','design-001','design-002','design-003','design-004','eqp-002','eqp-004','eqp-011','eqp-020','eqp-022','eqp-040','log-010','log-011','log-012','log-030','log-031','log-040','log-041','log-045','log-060','log-062','mes-alarm-001','mes-db-001','mes-item-001','mes-mat-001','mes-mc-001','mes-op-001','mes-op-wc-001','mes-pm-001','mes-wc-001','mes-wo-001','mfgq-001','mfgq-002','mfgq-010','mfgq-012','mfgq-ncr-001','mrm-020','prod-010','prod-011','prod-020','prod-021','prod-030','prod-032','prod-033','scm-fc-001','scm-ord-001','scm-ord-002','sys-doc-001','sys-role-001','sys-user-001'];
 const mappedIds=new Set(mapped.map(x=>x.id));
 assert.deepEqual(required.filter(id=>!mappedIds.has(id)),[],'Previously implemented menu route was lost');
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -33,6 +33,8 @@ if(expectedState==='implemented')await screen.getByText('화면 로딩 중…',{
 if(e.id==='mfgq-010'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true')assert.equal(await screen.getByRole('button',{name:'검사 등록',exact:true}).isEnabled(),false,'demo outgoing inspection must stay read-only');
 if(e.id==='mfgq-012')assert.match(await screen.innerText(),/LOT 검사결과 조회/,'LOT inquiry screen must use trace API');
 if(e.id==='mfgq-012'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true')assert.equal(await screen.getByRole('button',{name:/검사 등록|판정 등록|중지|해제/}).count(),0,'demo LOT inquiry must expose no mutation action');
+if(e.id==='prod-032')assert.match(await screen.innerText(),/생산 유실 분석/,'production loss view must use final-operation KPI contract');
+if((e.id==='prod-033'||e.id==='eqp-022')&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.match(await screen.innerText(),e.id==='prod-033'?/Line Stop 현황/:/설비 유실 등록\/분석/);assert.equal(await screen.getByRole('button',{name:/정지 등록|가동 복귀/}).count(),0,'demo equipment downtime must be read-only');}
 await page.waitForTimeout(650);const body=await page.locator('body').innerText();result.push({id:e.id,label:e.label,status:res.status(),implementationState,errors:[...errors],net:[...new Set(network)],issue:body.split('\n').filter(x=>/Failed to fetch|불러오지 못|로드 실패|연결 오류|데이터 로드|데이터 조회 실패|연결 실패|Application error|오류 발생/.test(x)).slice(0,4),sample:body.split('\n').slice(-25).join('|').slice(0,230)});}catch(err){result.push({id:e.id,issue:[String(err)]})}
 }await page.close();
 }));await browser.close();
