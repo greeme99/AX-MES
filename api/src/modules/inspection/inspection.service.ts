@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, BadRequestException } from '@nestjs/common'
 import { PrismaService } from '@/prisma/prisma.service'
 import { MesNotFoundException } from '@/common/exceptions/not-found.exception'
 import { CreateInspectionDto } from './dto/create-inspection.dto'
-import type { Inspection, Prisma } from '@prisma/client'
+import { Prisma, type Inspection } from '@prisma/client'
 
 export interface InspectionQuery {
   operationId?:   string
@@ -65,15 +65,21 @@ export class InspectionService {
     const op = await this.prisma.operation.findUnique({ where: { id: dto.operationId } })
     if (!op) throw new MesNotFoundException('Operation', dto.operationId)
 
-    const failQty = dto.failQty ?? (Number(dto.inspectedQty) - Number(dto.passQty))
+    const inspected = new Prisma.Decimal(dto.inspectedQty)
+    const passed = new Prisma.Decimal(dto.passQty)
+    const failed = dto.failQty == null ? inspected.minus(passed) : new Prisma.Decimal(dto.failQty)
+    if ([inspected, passed, failed].some(q => !q.isFinite() || q.lt(0) || q.decimalPlaces() > 3)
+      || inspected.lte(0) || !passed.plus(failed).eq(inspected)) {
+      throw new BadRequestException('검사 수량은 양수이며 합격 수량 + 불합격 수량과 일치해야 합니다(최대 소수 3자리).')
+    }
 
     return this.prisma.inspection.create({
       data: {
         operationId:    dto.operationId,
         inspectionType: dto.inspectionType as any,
-        inspectedQty:   dto.inspectedQty,
-        passQty:        dto.passQty,
-        failQty:        Math.max(0, failQty),
+        inspectedQty:   inspected,
+        passQty:        passed,
+        failQty:        failed,
         result:         dto.result as any,
         inspectorId:    dto.inspectorId,
         note:           dto.note,

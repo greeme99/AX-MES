@@ -1,6 +1,8 @@
 // 생산오더 서비스 — ERP 오더 ↔ WO 1:N, 상태머신, 오더 기반 WO 생성 (명세서 v2 BE-02)
-import { Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common'
+import { Injectable, BadRequestException, NotFoundException, ConflictException, Logger } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
+import { Prisma } from '@prisma/client'
+import { serializable } from '../../common/db/serializable'
 import { WorkOrderService } from '../work-order/work-order.service'
 import { ChangePoStatusDto, CreateWoFromPoDto, PoStatus } from './dto/production-order.dto'
 
@@ -101,53 +103,46 @@ export class ProductionOrderService {
       throw new BadRequestException(`상태 전이 불가: ${po.status} → ${dto.status} (허용: ${allowed.join(', ') || '없음'})`)
     }
 
-    const updated = await this.prisma.productionOrder.update({
-      where: { id },
-      data: { status: dto.status },
-      include: PO_INCLUDE,
+    const changed = await this.prisma.productionOrder.updateMany({
+      where: { id, status: po.status }, data: { status: dto.status },
     })
+    if (changed.count !== 1) throw new ConflictException('생산오더 상태가 변경되었습니다. 다시 조회하세요.')
+    const updated = await this.prisma.productionOrder.findUniqueOrThrow({ where: { id }, include: PO_INCLUDE })
     this.logger.log(`PO ${po.erpOrderNo}: ${po.status} → ${dto.status}${dto.reason ? ` (${dto.reason})` : ''}`)
     return this._format(updated)
   }
 
   // ── 오더에서 WO 생성·연결 ──────────────────────────────────
   async createWorkOrder(id: string, dto: CreateWoFromPoDto) {
-    const po = await this.prisma.productionOrder.findUnique({
-      where: { id },
-      include: { workOrders: { select: { plannedQty: true } } },
-    })
-    if (!po) throw new NotFoundException(`ProductionOrder ${id} not found`)
-    if (po.status === 'CANCELLED' || po.status === 'COMPLETED') {
-      throw new BadRequestException(`${po.status} 상태의 오더에는 WO를 생성할 수 없습니다.`)
-    }
-
-    // 기본 수량 = 오더 잔량 (계획수량 - 기존 WO 지시수량 합)
-    const orderedQty = po.workOrders.reduce((acc, w) => acc + Number(w.plannedQty), 0)
-    const remaining = Number(po.planQty) - orderedQty
-    const qty = dto.qty ?? remaining
-    if (qty <= 0) throw new BadRequestException(`잔량 없음: 계획 ${Number(po.planQty)} / 기지시 ${orderedQty}`)
-
-    // 기존 WorkOrderService 재사용 (WO번호/LOT/라우팅 자동)
-    const wo = await this.workOrderService.create({
-      itemId: po.itemId,
-      plannedQty: qty,
-      plannedStart: (dto.plannedStart ? new Date(dto.plannedStart) : new Date()).toISOString(),
-      plannedEnd: (dto.plannedEnd ? new Date(dto.plannedEnd) : po.dueDate).toISOString(),
-      priority: dto.priority ?? (po.priorityCode === 'HIGH' ? 2 : po.priorityCode === 'LOW' ? 7 : 5),
-      note: `ERP ${po.erpOrderNo}에서 생성`,
-    })
-
-    // 오더 연결 + 첫 WO 생성 시 RELEASED→IN_PROGRESS 자동 승격
-    await this.prisma.workOrder.update({
-      where: { id: (wo as { id: string }).id },
-      data: { productionOrderId: po.id },
-    })
-    if (po.status === 'RELEASED') {
-      await this.prisma.productionOrder.update({ where: { id: po.id }, data: { status: 'IN_PROGRESS' } })
-    }
-
-    this.logger.log(`PO ${po.erpOrderNo} → WO 생성 (${qty}개)`)
-    return this.findOne(po.id)
+    return serializable(this.prisma, async tx => {
+      const po = await tx.productionOrder.findUnique({
+        where: { id },
+        include: { workOrders: { select: { plannedQty: true, status: true } } },
+      })
+      if (!po) throw new NotFoundException(`ProductionOrder ${id} not found`)
+      if (po.status === 'CANCELLED' || po.status === 'COMPLETED') {
+        throw new BadRequestException(`${po.status} 상태의 오더에는 WO를 생성할 수 없습니다.`)
+      }
+      const allocated = po.workOrders
+        .filter(w => w.status !== 'CANCELLED')
+        .reduce((sum, w) => sum.plus(w.plannedQty), new Prisma.Decimal(0))
+      const remaining = po.planQty.minus(allocated)
+      const qty = dto.qty == null ? remaining : new Prisma.Decimal(dto.qty)
+      if (!qty.isFinite() || qty.lte(0) || qty.gt(remaining) || qty.decimalPlaces() > 3) {
+        throw new BadRequestException(`지시 수량은 양수이며 잔량 ${remaining.toString()} 이하여야 합니다(최대 소수 3자리).`)
+      }
+      await this.workOrderService.createInTransaction(tx, {
+        itemId: po.itemId, plannedQty: qty.toNumber(),
+        plannedStart: (dto.plannedStart ? new Date(dto.plannedStart) : new Date()).toISOString(),
+        plannedEnd: (dto.plannedEnd ? new Date(dto.plannedEnd) : po.dueDate).toISOString(),
+        priority: dto.priority ?? (po.priorityCode === 'HIGH' ? 2 : po.priorityCode === 'LOW' ? 7 : 5),
+        note: `ERP ${po.erpOrderNo}에서 생성`,
+      }, po.id)
+      if (po.status === 'RELEASED') {
+        await tx.productionOrder.update({ where: { id }, data: { status: 'IN_PROGRESS' } })
+      }
+      return this._format(await tx.productionOrder.findUniqueOrThrow({ where: { id }, include: PO_INCLUDE }))
+    }, true)
   }
 
   // ── 응답 포맷 (WO 진척 계산) ───────────────────────────────
@@ -159,7 +154,7 @@ export class ProductionOrderService {
     workOrders: { id: string; woNumber: string; status: string; plannedQty: unknown; completedQty: unknown }[]
   }) {
     const planQty = Number(po.planQty)
-    const completedQty = po.workOrders.reduce((acc, w) => acc + Number(w.completedQty), 0)
+    const completedQty = po.workOrders.filter(w => w.status !== 'CANCELLED').reduce((acc, w) => acc + Number(w.completedQty), 0)
     return {
       id: po.id,
       erpOrderNo: po.erpOrderNo,

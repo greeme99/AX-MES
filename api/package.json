@@ -8,16 +8,17 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
+    "start:prod": "node dist/src/main",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "ts-node prisma/seed.ts",
     "db:seed-sample": "ts-node prisma/seed-sample.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "test:e2e": "node --test test/mes-workflow.test.cjs"
   },
   "dependencies": {
-    "@ax/auth": "file:../../AX-Platform/platform/packages/auth",
+    "@ax/auth": "file:vendor/ax-auth-0.1.0.tgz",
     "@nestjs/common": "^10.3.0",
     "@nestjs/config": "^3.2.0",
     "@nestjs/core": "^10.3.0",

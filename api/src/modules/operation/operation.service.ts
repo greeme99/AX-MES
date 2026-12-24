@@ -1,11 +1,12 @@
 import {
-  Injectable, BadRequestException, Logger,
+  Injectable, BadRequestException, ConflictException, Logger,
 } from '@nestjs/common'
 import { PrismaService } from '@/prisma/prisma.service'
 import { MesNotFoundException } from '@/common/exceptions/not-found.exception'
 import { ChangeOpStatusDto } from './dto/change-op-status.dto'
 import { ReportResultDto } from './dto/report-result.dto'
-import { OperationStatus, WorkOrderStatus } from '@prisma/client'
+import { OperationStatus, WorkOrderStatus, type Prisma } from '@prisma/client'
+import { serializable } from '../../common/db/serializable'
 import { OutboxService } from '../../common/outbox/outbox.service'
 
 // 중앙 Event 카탈로그 등록 명칭 (@ax/event-schema MES_EVENT_TYPES와 동일해야 한다).
@@ -45,8 +46,8 @@ export class OperationService {
   }
 
   // ── 단건 조회 ────────────────────────────────
-  async findOne(id: string) {
-    const op = await this.prisma.operation.findUnique({
+  async findOne(id: string, db: Prisma.TransactionClient = this.prisma) {
+    const op = await db.operation.findUnique({
       where: { id },
       include: {
         workOrder:   { select: { id: true, itemId: true, woNumber: true, status: true, lotNo: true } },
@@ -67,107 +68,69 @@ export class OperationService {
 
   // ── 상태 변경 (공정 상태머신) ─────────────────
   async changeStatus(id: string, dto: ChangeOpStatusDto) {
-    const op = await this.findOne(id)
-    const now = new Date()
-
-    // ── 전이 유효성 검사 ──────────────────────
-    this._validateTransition(op.status, dto.status)
-
-    return this.prisma.$transaction(async (tx) => {
-
-      // WAITING → IN_PROGRESS
+    const updated = await serializable(this.prisma, async tx => {
+      const op = await this.findOne(id, tx)
+      const now = new Date()
+      this._validateTransition(op.status, dto.status)
+      if (op.workOrder.status !== WorkOrderStatus.RELEASED && op.workOrder.status !== WorkOrderStatus.IN_PROGRESS) {
+        throw new BadRequestException(`작업지시가 ${op.workOrder.status} 상태입니다.`)
+      }
       if (dto.status === OperationStatus.IN_PROGRESS) {
-        // 선행 공정 완료 체크
-        if (op.sequence > 10) {
-          const prevSeq = op.sequence - 10
-          const prevOp = await tx.operation.findFirst({
-            where: { workOrderId: op.workOrderId, sequence: prevSeq },
-          })
-          if (prevOp && prevOp.status !== OperationStatus.COMPLETED && prevOp.status !== OperationStatus.SKIPPED) {
-            throw new BadRequestException(
-              `선행 공정 [SEQ ${prevSeq}] 이 ${prevOp.status} 상태입니다. 완료 후 시작할 수 있습니다.`,
-            )
-          }
-        }
-
-        // 설비 연결 (옵션)
-        await tx.operation.update({
-          where: { id },
-          data: {
-            status:    OperationStatus.IN_PROGRESS,
-            startedAt: now,
-            machineId: dto.machineId ?? op.machineId,
-          },
+        const preceding = await tx.operation.findFirst({
+          where: { workOrderId: op.workOrderId, sequence: { lt: op.sequence },
+            status: { notIn: [OperationStatus.COMPLETED, OperationStatus.SKIPPED] } },
+          orderBy: { sequence: 'desc' },
         })
-
-        // LaborLog 시작 기록
-        if (dto.operatorId) {
-          await tx.laborLog.create({
-            data: { operationId: id, operatorId: dto.operatorId, startedAt: now },
-          })
-        }
-
-        // WO가 RELEASED 상태면 IN_PROGRESS로 전이
+        if (preceding) throw new BadRequestException(`선행 공정 [SEQ ${preceding.sequence}] 이 ${preceding.status} 상태입니다.`)
+      }
+      if (dto.status === OperationStatus.SKIPPED && !dto.reason?.trim()) {
+        throw new BadRequestException('SKIPPED 처리 시 사유(reason)가 필요합니다.')
+      }
+      const changed = await tx.operation.updateMany({
+        where: { id, status: op.status },
+        data: {
+          status: dto.status,
+          ...(dto.status === OperationStatus.IN_PROGRESS ? { startedAt: now, machineId: dto.machineId ?? op.machineId } : {}),
+          ...(dto.status === OperationStatus.COMPLETED ? { completedAt: now } : {}),
+          ...(dto.status === OperationStatus.SKIPPED ? { note: dto.reason } : {}),
+        },
+      })
+      if (changed.count !== 1) throw new ConflictException('공정 상태가 변경되었습니다. 다시 조회하세요.')
+      if (dto.status === OperationStatus.IN_PROGRESS) {
+        if (dto.operatorId) await tx.laborLog.create({ data: { operationId: id, operatorId: dto.operatorId, startedAt: now } })
         if (op.workOrder.status === WorkOrderStatus.RELEASED) {
-          await tx.workOrder.update({
-            where: { id: op.workOrderId },
-            data: { status: WorkOrderStatus.IN_PROGRESS, actualStart: now },
-          })
-          this.logger.log(`WorkOrder ${op.workOrder.woNumber}: RELEASED → IN_PROGRESS (자동 전이)`)
+          await tx.workOrder.update({ where: { id: op.workOrderId }, data: { status: WorkOrderStatus.IN_PROGRESS, actualStart: now } })
         }
-
-      // IN_PROGRESS → COMPLETED
       } else if (dto.status === OperationStatus.COMPLETED) {
-        await tx.operation.update({
-          where: { id },
-          data: { status: OperationStatus.COMPLETED, completedAt: now },
-        })
-
-        // 진행 중 LaborLog 종료
-        await tx.laborLog.updateMany({
-          where: { operationId: id, endedAt: null },
-          data: { endedAt: now },
-        })
-
-        // 마지막 공정 완료 시 WO completedQty 집계
+        await tx.laborLog.updateMany({ where: { operationId: id, endedAt: null }, data: { endedAt: now } })
         await this._aggregateWoQty(tx, op.workOrderId)
-
-      // WAITING → SKIPPED
-      } else if (dto.status === OperationStatus.SKIPPED) {
-        if (!dto.reason) {
-          throw new BadRequestException('SKIPPED 처리 시 사유(reason)가 필요합니다.')
-        }
-        await tx.operation.update({
-          where: { id },
-          data: { status: OperationStatus.SKIPPED, note: dto.reason },
-        })
       }
-
-      this.logger.log(`Operation [${id}] SEQ${op.sequence}: ${op.status} → ${dto.status}`)
-
-      // KPI 실시간 갱신 (fire-and-forget)
-      if (dto.status === OperationStatus.COMPLETED) {
-        this.kpiGateway.emitOperationCompleted({
-          operationId: id,
-          woNumber: op.workOrder.woNumber,
-          sequence: op.sequence,
-        })
-      }
-      void this.kpiGateway.emitKpiUpdate(`Op [SEQ${op.sequence}] → ${dto.status}`)
-
-      return this.findOne(id)
+      return this.findOne(id, tx)
     })
+    if (dto.status === OperationStatus.COMPLETED) {
+      this.kpiGateway.emitOperationCompleted({ operationId: id, woNumber: updated.workOrder.woNumber, sequence: updated.sequence })
+    }
+    void this.kpiGateway.emitKpiUpdate(`Op [SEQ${updated.sequence}] → ${dto.status}`)
+    return updated
   }
 
   // ── 실적 보고 (생산 수량 입력) ─────────────────
   async reportResult(id: string, dto: ReportResultDto) {
-    const op = await this.findOne(id)
-
-    if (op.status !== OperationStatus.IN_PROGRESS) {
-      throw new BadRequestException(`IN_PROGRESS 상태에서만 실적을 보고할 수 있습니다. 현재: ${op.status}`)
+    if (!Number.isSafeInteger(dto.goodQty) || !Number.isSafeInteger(dto.defectQty ?? 0) ||
+      dto.goodQty < 0 || (dto.defectQty ?? 0) < 0 || dto.goodQty + (dto.defectQty ?? 0) <= 0) {
+      throw new BadRequestException('양품/불량 수량 합계는 양의 정수여야 합니다.')
     }
-
-    return this.prisma.$transaction(async (tx) => {
+    return serializable(this.prisma, async tx => {
+      const op = await this.findOne(id, tx)
+      if (op.status !== OperationStatus.IN_PROGRESS || op.workOrder.status !== WorkOrderStatus.IN_PROGRESS) {
+        throw new BadRequestException('작업지시와 공정 모두 IN_PROGRESS 상태에서만 실적을 보고할 수 있습니다.')
+      }
+      // The conditional row update and outbox are part of the same transaction.
+      const changed = await tx.operation.updateMany({
+        where: { id, status: OperationStatus.IN_PROGRESS },
+        data: { actualQty: { increment: dto.goodQty }, defectQty: { increment: dto.defectQty ?? 0 } },
+      })
+      if (changed.count !== 1) throw new ConflictException('공정 상태가 변경되었습니다. 다시 조회하세요.')
       // 실적 생성
       const result = await tx.productionResult.create({
         data: {
@@ -177,15 +140,6 @@ export class OperationService {
           defectCode:  dto.defectCode,
           operatorId:  dto.operatorId,
           note:        dto.note,
-        },
-      })
-
-      // Operation 누적 실적 업데이트
-      await tx.operation.update({
-        where: { id },
-        data: {
-          actualQty: { increment: dto.goodQty },
-          defectQty: { increment: dto.defectQty ?? 0 },
         },
       })
 
@@ -211,7 +165,7 @@ export class OperationService {
   }
 
   // ── WO 완료 수량 집계 ─────────────────────────
-  private async _aggregateWoQty(tx: any, workOrderId: string) {
+  private async _aggregateWoQty(tx: Prisma.TransactionClient, workOrderId: string) {
     // 최종 공정의 완료 실적 합산
     const lastOp = await tx.operation.findFirst({
       where: { workOrderId },
