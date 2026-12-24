@@ -28,9 +28,9 @@ export class CreateMovementDto {
   @IsEnum(MovementTypeDto)
   movementType!: MovementTypeDto
 
-  @ApiProperty({ description: '수량 (양수)' })
+  @ApiProperty({ description: '수량 (양수, 소수점 이하 최대 3자리)' })
   @Type(() => Number)
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 3 })
   @IsPositive()
   qty!: number
 
