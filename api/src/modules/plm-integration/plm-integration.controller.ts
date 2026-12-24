@@ -4,7 +4,15 @@ import { Body, Controller, Headers, HttpCode, Post, UnauthorizedException } from
 import { ApiOperation, ApiTags } from '@nestjs/swagger'
 import { PlmRevisionConsumer, PLM_REVISION_RELEASED, type PlmRevisionReleasedEvent } from './plm-revision.consumer'
 import { PpmrpMpsConsumer, PPMRP_MPS_UPDATED, type MpsUpdatedEvent } from './ppmrp-mps.consumer'
-import { MdmSyncConsumer, type HrpEmployeeData, type MdmBomData, type MdmCloudEvent, type MdmItemData } from './mdm-sync.consumer'
+import {
+  MdmSyncConsumer,
+  type HrpEmployeeData,
+  type MdmBomData,
+  type MdmCloudEvent,
+  type MdmItemData,
+  type QmsCharacteristicCodeData,
+  type QmsDefectCodeData,
+} from './mdm-sync.consumer'
 
 @ApiTags('internal-events')
 @InternalEvent()
@@ -86,6 +94,28 @@ export class PlmIntegrationController {
   ) {
     this.verifySecret(secret)
     return this.mdmSync.consumeHrpEmployeeSynced(event)
+  }
+
+  @Post('qms-defect-code-synced')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'QMS 불량코드 동기화 수신 — MES 불량코드 Projection Upsert' })
+  async qmsDefectCodeSynced(
+    @Headers('x-internal-event-secret') secret: string | undefined,
+    @Body() event: MdmCloudEvent<QmsDefectCodeData>,
+  ) {
+    this.verifySecret(secret)
+    return this.mdmSync.consumeQmsDefectCodeSynced(event)
+  }
+
+  @Post('qms-characteristic-code-synced')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'QMS 검사특성 코드 동기화 수신 — MES 검사특성 Projection Upsert' })
+  async qmsCharacteristicCodeSynced(
+    @Headers('x-internal-event-secret') secret: string | undefined,
+    @Body() event: MdmCloudEvent<QmsCharacteristicCodeData>,
+  ) {
+    this.verifySecret(secret)
+    return this.mdmSync.consumeQmsCharacteristicCodeSynced(event)
   }
 
   private verifySecret(provided: string | undefined): void {

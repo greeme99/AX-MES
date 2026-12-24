@@ -41,6 +41,28 @@ export interface HrpEmployeeData {
   skills?: string[];
 }
 
+export interface QmsDefectCodeData {
+  id: string;
+  companyCode?: string;
+  defectCode: string;
+  defectName: string;
+  category?: string;
+  severity?: string;
+  status?: string;
+  version?: number;
+}
+
+export interface QmsCharacteristicCodeData {
+  id: string;
+  companyCode?: string;
+  characteristicCode: string;
+  characteristicName: string;
+  unit?: string;
+  dataType?: string;
+  status?: string;
+  version?: number;
+}
+
 export interface MdmBomData {
   id: string
   parentItemId: string
@@ -230,6 +252,68 @@ export class MdmSyncConsumer {
       await tx.mesInboxEvent.create({ data: { eventId: event.id!, type: event.type! } })
       this.logger.log(`HRP operator synced: ${saved.employeeNo} (${saved.name})`)
       return { status: 'APPLIED' as const, operatorId: saved.id, employeeNo: saved.employeeNo }
+    })
+  }
+
+  async consumeQmsDefectCodeSynced(event: MdmCloudEvent<QmsDefectCodeData>) {
+    const p = event.data
+    if (!event.id || !event.type || !p?.id || !p?.defectCode || !p?.defectName) {
+      return { status: 'INVALID', reason: 'qms defect code payload 필수 필드 누락' }
+    }
+    const ver = Number(p.version ?? 1)
+    return this.prisma.$transaction(async (tx) => {
+      const seen = await tx.mesInboxEvent.findUnique({ where: { eventId: event.id! } })
+      if (seen) return { status: 'DUPLICATE' as const }
+
+      const updated = await tx.$executeRaw`
+        INSERT INTO mes_defect_code_refs
+          (qms_defect_id, defect_code, defect_name, category, severity, company_code, status, source_version, updated_at)
+        VALUES
+          (${p.id}::uuid, ${p.defectCode}, ${p.defectName}, ${p.category ?? 'PROCESS'}, ${p.severity ?? 'MAJOR'}, ${p.companyCode ?? 'AX'}, ${p.status ?? 'ACTIVE'}, ${ver}, now())
+        ON CONFLICT (defect_code) DO UPDATE SET
+          qms_defect_id = EXCLUDED.qms_defect_id,
+          defect_name = EXCLUDED.defect_name,
+          category = EXCLUDED.category,
+          severity = EXCLUDED.severity,
+          company_code = EXCLUDED.company_code,
+          status = EXCLUDED.status,
+          source_version = EXCLUDED.source_version,
+          updated_at = now()
+        WHERE mes_defect_code_refs.source_version <= EXCLUDED.source_version
+      `
+      await tx.mesInboxEvent.create({ data: { eventId: event.id!, type: event.type! } })
+      return { status: updated > 0 ? ('APPLIED' as const) : ('NOOP_STALE' as const), defectCode: p.defectCode }
+    })
+  }
+
+  async consumeQmsCharacteristicCodeSynced(event: MdmCloudEvent<QmsCharacteristicCodeData>) {
+    const p = event.data
+    if (!event.id || !event.type || !p?.id || !p?.characteristicCode || !p?.characteristicName) {
+      return { status: 'INVALID', reason: 'qms characteristic code payload 필수 필드 누락' }
+    }
+    const ver = Number(p.version ?? 1)
+    return this.prisma.$transaction(async (tx) => {
+      const seen = await tx.mesInboxEvent.findUnique({ where: { eventId: event.id! } })
+      if (seen) return { status: 'DUPLICATE' as const }
+
+      const updated = await tx.$executeRaw`
+        INSERT INTO mes_characteristic_code_refs
+          (qms_characteristic_id, characteristic_code, characteristic_name, unit, data_type, company_code, status, source_version, updated_at)
+        VALUES
+          (${p.id}::uuid, ${p.characteristicCode}, ${p.characteristicName}, ${p.unit ?? 'EA'}, ${p.dataType ?? 'NUMERIC'}, ${p.companyCode ?? 'AX'}, ${p.status ?? 'ACTIVE'}, ${ver}, now())
+        ON CONFLICT (characteristic_code) DO UPDATE SET
+          qms_characteristic_id = EXCLUDED.qms_characteristic_id,
+          characteristic_name = EXCLUDED.characteristic_name,
+          unit = EXCLUDED.unit,
+          data_type = EXCLUDED.data_type,
+          company_code = EXCLUDED.company_code,
+          status = EXCLUDED.status,
+          source_version = EXCLUDED.source_version,
+          updated_at = now()
+        WHERE mes_characteristic_code_refs.source_version <= EXCLUDED.source_version
+      `
+      await tx.mesInboxEvent.create({ data: { eventId: event.id!, type: event.type! } })
+      return { status: updated > 0 ? ('APPLIED' as const) : ('NOOP_STALE' as const), characteristicCode: p.characteristicCode }
     })
   }
 }
