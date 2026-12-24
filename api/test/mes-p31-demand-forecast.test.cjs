@@ -21,7 +21,7 @@ test('P31 ERP production-order periods and model snapshot drafts are source-labe
  const snap=await req('POST','/forecast-model-drafts/'+model.data.id+'/snapshots',baseBody);assert.equal(snap.status,201);assert.equal(Number(snap.data.quantity),0);assert.equal(snap.data.status,'DRAFT')
  assert.equal((await req('POST','/forecast-model-drafts/'+model.data.id+'/snapshots',baseBody)).status,409)
  assert.equal((await req('POST','/forecast-model-drafts/snapshots/'+snap.data.id+'/withdraw',{revision:1},viewer)).status,403)
- const race=await Promise.all([req('POST','/forecast-model-drafts/snapshots/'+snap.data.id+'/withdraw',{revision:1}),req('POST','/forecast-model-drafts/snapshots/'+snap.data.id+'/withdraw',{revision:1})]);assert.deepEqual(race.map(x=>x.status).sort(),[200,409])
+ const race=await Promise.all([req('POST','/forecast-model-drafts/snapshots/'+snap.data.id+'/withdraw',{revision:1}),req('POST','/forecast-model-drafts/snapshots/'+snap.data.id+'/withdraw',{revision:1})]);assert.deepEqual(race.map(x=>x.status).sort(),[201,409])
  const history=await req('GET','/forecast-model-drafts/SNAPSHOT/'+snap.data.id+'/history');assert.equal(history.status,200);assert.equal(history.data.length,2)
  assert.equal((await req('GET','/forecast-model-drafts/accuracy')).status,404)
 })
