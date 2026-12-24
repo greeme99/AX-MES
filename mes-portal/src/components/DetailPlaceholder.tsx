@@ -70,7 +70,7 @@ export default function DetailPlaceholder({
   const { step, color } = resolveStep(screenId)
 
   return (
-    <div className="flex flex-col h-full bg-gray-50 min-h-0">
+    <div className="flex flex-col h-full bg-gray-50 min-h-0" data-screen-state="placeholder" data-screen-id={screenId}>
 
       {/* ── 브레드크럼 ── */}
       {breadcrumbs.length > 0 && (

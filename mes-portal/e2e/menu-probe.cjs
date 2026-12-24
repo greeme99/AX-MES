@@ -1,4 +1,5 @@
 const fs=require('node:fs');
+const assert=require('node:assert/strict');
 const ts=require('typescript');
 const {chromium}=require('playwright');
 const source=fs.readFileSync('src/data/menu-data.ts','utf8');
@@ -7,8 +8,13 @@ new Function('module','exports',ts.transpileModule(source,{compilerOptions:{modu
 const entries=mod.exports.getAllMenuItems();
 const ids=new Set([...fs.readFileSync('src/components/ScreenRouter.tsx','utf8').matchAll(/^\s*'([^']+)':/gm)].map(m=>m[1]));
 (async()=>{
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 const mapped=entries.filter(e=>ids.has(e.id));
+// Baseline from the integrated main E2E inventory; additions are welcome, silent losses are not.
+const required=['ai-quality-001','design-001','design-002','design-003','design-004','eqp-002','eqp-004','eqp-011','eqp-020','eqp-040','log-010','log-011','log-012','log-030','log-031','log-040','log-041','log-045','log-060','log-062','mes-alarm-001','mes-db-001','mes-item-001','mes-mat-001','mes-mc-001','mes-op-001','mes-op-wc-001','mes-pm-001','mes-wc-001','mes-wo-001','mfgq-001','mfgq-002','mfgq-ncr-001','mrm-020','prod-010','prod-011','prod-020','prod-021','prod-030','scm-fc-001','scm-ord-001','scm-ord-002','sys-doc-001','sys-role-001','sys-user-001'];
+const mappedIds=new Set(mapped.map(x=>x.id));
+assert.deepEqual(required.filter(id=>!mappedIds.has(id)),[],'Previously implemented menu route was lost');
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+
 const cases=process.env.ALL_MENUS==='1'?entries:mapped;
 const result=[];
 let n=0;
@@ -20,10 +26,14 @@ page.on('request',r=>{if(/localhost:4000|localhost:3010|\/socket.io\//.test(r.ur
 await page.route(/localhost:(4000|3010)/,r=>r.abort());
 while(n<cases.length){
 const e=cases[n++];network=[];errors=[];
-try{const res=await page.goto((process.env.BASE_URL||'http://127.0.0.1:3101')+e.path,{waitUntil:'domcontentloaded',timeout:20000});await page.waitForTimeout(650);const body=await page.locator('body').innerText();result.push({id:e.id,label:e.label,status:res.status(),errors:[...errors],net:[...new Set(network)],issue:body.split('\n').filter(x=>/Failed to fetch|불러오지 못|로드 실패|연결 오류|데이터 로드|데이터 조회 실패|연결 실패|Application error|오류 발생/.test(x)).slice(0,4),sample:body.split('\n').slice(-25).join('|').slice(0,230)});}catch(err){result.push({id:e.id,issue:[String(err)]})}
+try{const res=await page.goto((process.env.BASE_URL||'http://127.0.0.1:3101')+e.path,{waitUntil:'domcontentloaded',timeout:20000});const screen=page.locator('main [data-screen-id="'+e.id+'"]:visible');
+await screen.waitFor({state:'visible',timeout:15000});
+const expectedState=ids.has(e.id)?'implemented':'placeholder';const implementationState=await screen.getAttribute('data-screen-state');assert.equal(implementationState,expectedState,'Wrong screen rendering for '+e.id);
+if(expectedState==='implemented')await screen.getByText('화면 로딩 중…',{exact:true}).waitFor({state:'hidden',timeout:15000});
+await page.waitForTimeout(650);const body=await page.locator('body').innerText();result.push({id:e.id,label:e.label,status:res.status(),implementationState,errors:[...errors],net:[...new Set(network)],issue:body.split('\n').filter(x=>/Failed to fetch|불러오지 못|로드 실패|연결 오류|데이터 로드|데이터 조회 실패|연결 실패|Application error|오류 발생/.test(x)).slice(0,4),sample:body.split('\n').slice(-25).join('|').slice(0,230)});}catch(err){result.push({id:e.id,issue:[String(err)]})}
 }await page.close();
 }));await browser.close();
 fs.writeFileSync(process.argv[2]||'/tmp/ax-mes-probe.json',JSON.stringify({total:entries.length,mapped:mapped.length,placeholders:entries.filter(e=>!ids.has(e.id)).map(e=>({id:e.id,label:e.label,path:e.path})),result},null,2));
 const failures=result.filter(x=>x.status!==200||x.issue.length||x.errors?.length||x.net?.length);
-console.log('menus',entries.length,'tested',cases.length,'mapped',mapped.length,'errors',failures.length); if(failures.length)process.exitCode=1
+console.log('menus',entries.length,'tested',cases.length,'mapped',mapped.length,'implemented-rendered',result.filter(x=>x.implementationState==='implemented').length,'placeholder-rendered',result.filter(x=>x.implementationState==='placeholder').length,'errors',failures.length); if(failures.length)process.exitCode=1
 })().catch(e=>{console.error(e);process.exitCode=1})

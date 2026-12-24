@@ -93,3 +93,15 @@ test('live 401 invalidates bearer and never retries a write or upload',async()=>
  await assert.rejects(live.documentApi.uploadFile('synthetic-doc',new File(['x'],'x.txt')),e=>e.status===401);
  assert.equal(live.getAuthToken(),null);assert.equal(calls,2);
 });
+test('demo item master uses the same manufacturing enums as the Prisma API',async()=>{
+ const semi=await a.itemApi.list({itemType:'SEMI_PRODUCT'});
+ const raw=await a.itemApi.list({itemType:'RAW_MATERIAL'});
+ const part=await a.itemApi.list({itemType:'COMPONENT'});
+ assert.deepEqual(semi.data.map(i=>i.itemCode),['PA-4000']);
+ assert.deepEqual(raw.data.map(i=>i.itemCode),['MT-1001']);
+ assert.deepEqual(part.data.map(i=>i.itemCode),['MT-2001']);
+ const componentPlan=await a.workOrderApi.list({planScope:'components'});
+ assert.ok(componentPlan.data.length>0);
+ assert.ok(componentPlan.data.every(i=>['COMPONENT','SEMI_PRODUCT'].includes(i.item.itemType)));
+ assert.equal(network,0);
+});
