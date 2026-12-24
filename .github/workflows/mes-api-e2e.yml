@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement]
+        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines]
     services:
       postgres:
         image: postgres:16
@@ -47,14 +47,17 @@ jobs:
       # Only on the fresh, isolated GitHub Actions service database.
       - run: npx prisma db push --skip-generate
       - name: Additive P25-to-P26 migration preserves synthetic data
-        if: matrix.suite == 'p26-code-master' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping'
+        if: matrix.suite == 'p26-code-master' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements'
         run: bash test/p26-migration-preservation.sh
       - name: Additive P26-to-P27 migration preserves synthetic data
         if: matrix.suite == 'p27-inspection-mapping' && github.base_ref == 'feat/p26-code-registry'
         run: bash test/p27-migration-preservation.sh
       - name: Additive P27-to-P28 migration preserves synthetic data
-        if: matrix.suite == 'p28-quality-improvement'
+        if: matrix.suite == 'p28-quality-improvement' && github.base_ref == 'feat/p27-inspection-mapping'
         run: bash test/p28-migration-preservation.sh
+      - name: Additive P28-to-P29 migration preserves synthetic data
+        if: matrix.suite == 'p29-planning-baselines' && github.base_ref == 'feat/p28-quality-improvements'
+        run: bash test/p29-migration-preservation.sh
       - name: HTTP workflow and transaction invariants
         shell: bash
         run: |
