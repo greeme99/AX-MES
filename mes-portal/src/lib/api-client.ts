@@ -145,6 +145,20 @@ export const api = {
 // 도메인별 API 함수
 // ─────────────────────────────────────────────────────────────
 
+export interface CodeMasterEntry {
+  id: string; domainKey: string; code: string; name: string; description?: string | null
+  sortOrder: number; isActive: boolean; effectiveFrom?: string | null; effectiveTo?: string | null
+  revision: number; createdByName: string; updatedByName: string; updatedAt: string
+}
+export interface CodeMasterHistory { id: string; action: string; revision: number; actorName: string; createdAt: string }
+export const codeMasterApi = {
+  list(domainKey?: string, includeInactive = true) { return api.get<CodeMasterEntry[]>('/code-master', { ...(domainKey ? { domainKey } : {}), includeInactive }) },
+  history(id: string) { return api.get<CodeMasterHistory[]>(`/code-master/${id}/history`) },
+  create(body: { domainKey: string; code: string; name: string; description?: string; sortOrder?: number }) { return api.post<CodeMasterEntry>('/code-master', body) },
+  update(id: string, body: Partial<Pick<CodeMasterEntry, 'name' | 'description' | 'sortOrder'>> & { revision: number }) { return api.patch<CodeMasterEntry>(`/code-master/${id}`, body) },
+  setActive(id: string, revision: number, isActive: boolean) { return api.patch<CodeMasterEntry>(`/code-master/${id}/active`, { revision, isActive }) },
+}
+
 // ── WorkOrder ─────────────────────────────────────────────────
 export type WoStatus =
   | 'PLANNED' | 'RELEASED' | 'IN_PROGRESS'

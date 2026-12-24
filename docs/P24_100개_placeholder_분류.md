@@ -119,6 +119,8 @@ P23 #31 head `88bde4133c9c5c43a89a54fb1828b9c46f3efb90`에서 placeholder였던 
 
 합계 **A 8 + B 47 + C 45 = 100 ID**.
 
+> P26 current delta: `prod-050`, `prod-052`, `sys-cfg-002` moved from B to contract-backed A after implementing the isolated registry. Current readiness totals are **A 11 / B 44 / C 45**. This P24 table remains the original classification snapshot; P26 boundaries and evidence are documented in `P26_코드_마스터_계약.md`.
+
 ## P24 구현 정의와 검증 한계
 
 - 검사유형은 qa-002/qa-003 `IN_PROCESS`, mfgq-031 `OUTGOING`으로 고정한다. 날짜는 업무시간대 기준 시작/종료일 포함, 최대 31일이다. 잘못된 날짜/역순/미지원 파라미터는 400이다.

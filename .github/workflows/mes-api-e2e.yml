@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations]
+        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master]
     services:
       postgres:
         image: postgres:16

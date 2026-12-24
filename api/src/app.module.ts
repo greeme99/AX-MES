@@ -30,6 +30,7 @@ import { InventoryModule }       from './modules/inventory/inventory.module'
 import { AuditModule }           from './modules/audit/audit.module'
 import { ProductionOrderModule } from './modules/production-order/production-order.module'
 import { IntegrationModule }     from './modules/integration/integration.module'
+import { CodeMasterModule } from './modules/code-master/code-master.module'
 
 @Module({
   imports: [
@@ -99,6 +100,7 @@ import { IntegrationModule }     from './modules/integration/integration.module'
     // ── 생산오더 + ERP 연계 (Phase B) ────────────
     ProductionOrderModule,
     IntegrationModule,
+    CodeMasterModule,
 
     // ── 실시간 KPI (Step 2 4순위) ─────────────
     KpiModule,

@@ -873,3 +873,43 @@ model MesInboxEvent {
 
   @@index([type])
 }
+
+/// Draft-managed code registry; deliberately independent from live business keys/enums.
+model CodeMasterEntry {
+  id          String   @id @default(cuid())
+  domainKey   String
+  code        String
+  name        String
+  description String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  effectiveFrom DateTime?
+  effectiveTo DateTime?
+  revision    Int      @default(1)
+  createdById String
+  createdByName String
+  updatedById String
+  updatedByName String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  history     CodeMasterHistory[]
+
+  @@unique([domainKey, code])
+  @@index([domainKey, isActive, sortOrder])
+}
+
+/// Append-only audit snapshots for registry changes.
+model CodeMasterHistory {
+  id          String   @id @default(cuid())
+  entryId     String
+  entry       CodeMasterEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  action      String
+  revision    Int
+  actorId     String
+  actorName   String
+  beforeJson  Json?
+  afterJson   Json
+  createdAt   DateTime @default(now())
+
+  @@index([entryId, createdAt])
+}
