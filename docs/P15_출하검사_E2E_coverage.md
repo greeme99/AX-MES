@@ -78,3 +78,25 @@ P18 suite `live-p18-history-leadtime-flow.cjs`는 합성 DB와 실제 브라우�
 |mfgq-003 최종공정 불량률|기존 `GET /api/kpi/production-analysis?days=`의 마지막 routing operation `ProductionResult` 양품/불량 실적. 같은 단위 내 집계만 가능|이 데이터는 생산보고이며 `Inspection` 누계가 아니다. 작업지시별 마지막 공정만 조회하므로 전체 공정 불량률로 일반화하지 않는다. 품목 단위별 그룹을 분리하고 분모 0은 계산하지 않는다|P19-02 동일 최종공정 partial report 합산, EA/KG 그룹 분리, 실제 브라우저 확인; P19-03 viewer read-only|
 
 P19 후 메뉴 inventory는 164개 중 54개 구현 / 110개 placeholder다. 추가 구현은 eqp-021 관측 상태시간 및 mfgq-003 최종공정 불량률 두 화면이다. CI suite `live-p19-runtime-quality-flow.cjs`는 격리 PostgreSQL·Nest API·Chromium에서 합성 데이터만 사용한다. 설비 상태는 읽기 전용이며 viewer 직접 상태 변경은 403을 기대한다. `mfgq-014` 출하중지 정책과 운영 전표/재고 반영에는 영향을 주지 않는다.
+
+
+## P20 반제품 재고·MRM 기준정보
+
+### 계약 및 선택
+
+|화면|채택 계약|표시/권한 경계|
+|---|---|---|
+|log-090 반제품 재고 통합 관리|기존 `GET /api/inventory/stocks` 응답의 `InventoryStock.itemType/locationCode/lotNo/qtyOnHand/qtyAllocated/unitCode`|`SEMI_PRODUCT`만 포함. 동일 itemId와 unitCode 안에서 위치/LOT 행을 합쳐 현재고·할당·가용을 표시한다. 서로 다른 품목 또는 단위는 절대 합산하지 않는다. 조회 전용이며 원장 변경을 수행하지 않는다. 데모에서는 로컬 예시 행을 사용한다.|
+|mrm-031 공정정보|기존 `GET /api/routings`와 routing detail의 Routing/Step|Routing·공정 코드·순서·작업장 관계를 조회한다. 별도 공정 사전의 계약은 추가하지 않았다.|
+|mrm-032 BOM 정보|기존 `GET /api/boms`, detail의 Bom/BomLine/Item FK|활성 BOM 버전, 자재 구성, 수량, 스크랩율을 조회한다. 실제 저장 데이터만 표시한다. 설계 변경 업무정책을 새로 정의하지 않는다.|
+|mrm-033 작업표준시간|RoutingStep `standardTimeMin/setupTimeMin` 및 기존 `GET /api/kpi/tact-time`|라우팅별 설정 표준시간과 실측 데이터 존재 여부를 보여준다. 실적이 없으면 `no_data`로 유지하고 추정 cycle time을 만들지 않는다. |
+
+P20 후 menu inventory는 164개 중 **58 구현 / 106 placeholder**다. 신규 합성 suite `live-p20-inventory-mrm-flow.cjs`는 PostgreSQL 16, 실제 MES API, Chromium을 사용한다. 수량 및 단위 분리, 여러 위치/LOT 행 통합, BOM line 관계, routing 순서/표준시간, 빈 검색, viewer 조회 전용을 확인한다. demo menu probe는 이 네 화면에서 POST/PATCH/DELETE 요청과 명시적 쓰기 동작이 없는지 확인한다.
+
+### 보류 메뉴와 계약 공백
+
+- `log-073 이동지시 준수율`: `LogisticsMove`에 `moveDate/completedTime/status`는 있으나 계획 완료시각/요청 due time, 허용 지연 범위의 정의가 없다. 이동 날짜와 완료시각만으로 준수율을 계산하면 임의 KPI가 되어 미구현 유지한다.
+- `log-046 생산 대비 출하실적 조회`: 생산은 최종 공정 `ProductionResult.reportedAt`와 `WorkOrder`를, 출하는 `Shipment.shipDate/plannedQty/shippedQty`를 사용한다. 항목 단위 비교는 가능하지만 두 기록의 동일 오더/LOT 대사키가 보장되지 않아 “생산 대비” 일치율로 묶지 않았다. 별도 관계 키·기간 규칙·부분출하 의미 정의 후 진행한다.
+- `mrm-031/032/033`는 각 Routing, Bom/BomLine, RoutingStep 데이터가 확인되어 별도 마스터 테이블이나 새 서버 계약 없이 기존 API 화면으로 연결했다.
+
+합성 테스트는 실제 재고수량/이동·출하를 생성하거나 변경하지 않고 `InventoryStock` 조회 fixture만 사용한다. 운영 ERP/DB·재고원장·전표·main·배포는 변경하지 않는다.
