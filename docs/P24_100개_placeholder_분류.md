@@ -10,10 +10,10 @@ P23 #31 head `88bde4133c9c5c43a89a54fb1828b9c46f3efb90`에서 placeholder였던 
 | `mfgq-031` | 출하품질 운영정보 | OUTGOING Inspection/WO/Item. P24에서 검사기록 집계 구현, 출하 승인 아님 |
 | `qa-002` | 공정품질 현황 모니터링 | IN_PROCESS 검사 업무일 집계 구현 |
 | `qa-003` | 공정품질 비교 모니터링 | IN_PROCESS 검사 작업장 비교 구현 |
-| `qa-020` | 모델별 생산 계통도 | 기존 LOT/WO genealogy 조회. 외부 identity 확장은 제외 |
-| `qa-031` | 도착검사 결과 | 기존 Inspection 계약으로 검사 행 조회. 공급사/입고 원장 연계는 제외 |
-| `mrm-004` | 다능공관리 | Operator skill field 조회. 자격 인정/만료 workflow는 제외 |
-| `mrm-013` | 설비관리 | 기존 maintenance request API. 부품/비용 원장은 제외 |
+| `qa-020` | 모델별 생산 계통도 | P25에서 품목코드/품목명으로 해당 품목의 최근 최대 20개 LOT/WO를 찾아 선택 추적. BOM 계보/ERP model mapping은 아님 |
+| `qa-031` | 도착검사 결과 | P25에서 INCOMING 검사 행을 WO/품목별 조회. 실물 입고/구매전표 연결은 데이터 계약 없음 |
+| `mrm-004` | 다능공관리 | P25에서 저장된 Operator.skills 문자열만 읽기 조회. 자격·숙련 인증 또는 만료 판단 불가 |
+| `mrm-013` | 설비관리 | P25에서 기존 PM/BM MaintenanceScreen의 동일 기능 별칭. 별도 기능/검증 수에 중복 산입 안 함 |
 
 ## B — 내부 계약/업무정의 선행 (47)
 
@@ -125,3 +125,22 @@ P23 #31 head `88bde4133c9c5c43a89a54fb1828b9c46f3efb90`에서 placeholder였던 
 - 기록 수는 중복 제거하지 않은 검사 DB 행 수다. 검사 결과별 행 수와 `failQty / inspectedQty`를 계산한다. 단위별 그룹으로 분리하여 서로 다른 EA/KG 등의 수량을 더하지 않으며 분모 0은 `null`, 데이터 없음은 빈 목록/0건이다.
 - mfgq-031은 OUTGOING 검사 모니터링만 제공하고 출하 승인·출고 완료를 뜻하지 않는다. qa-001 Global은 site 차원/권한 미확정으로 보류한다. LCM/SPC/계측값은 데이터와 정의가 없어서 추정하지 않는다.
 - P24 합성 E2E는 기간 경계, 검사유형, 작업장/WO 그룹, 단위 분리, 빈 데이터, 권한 및 브라우저 표시를 검증한다. 운영 ERP/DB, 재고·전표, main, 배포는 변경하지 않는다.
+
+
+## P25 A 후보 종료 상태
+
+| ID | 결과 | 근거 및 범위 |
+|---|---|---|
+| `mfgq-030` | 별칭 | qa-002 공정 품질 일별 모니터링 route 재사용. 추가 화면/업무 집계 없음 |
+| `qa-020` | 구현 | 품목코드/품목명으로 최근 최대 20개 LOT/WO 검색, 선택 행의 기존 trace 상세 표시. BOM 계보/ERP model mapping은 아님 |
+| `qa-031` | 구현 | INCOMING Inspection 레코드만 작업지시별 집계. 실물/ERP 구매입고는 구분 |
+| `mrm-004` | 구현 | 저장된 Operator.skills 문자열만 활성 작업자 조회 및 skill별 인원 집계. 자격·숙련 인증이나 만료 판단 없음 |
+| `mrm-013` | 별칭 | 기존 PM/BM MaintenanceScreen 그대로 재사용. 별도 기능/검증 수에 중복 산입 안 함 |
+
+Residual A candidates: **0**. A/B/C 분류 총량은 **A 8 / B 47 / C 45** 그대로다(분류는 contract readiness 범주라 구현 완료 후에도 바뀌지 않는다). P24 이후 추가한 고유 기능 화면은 qa-020, qa-031, mrm-004 3개다. mfgq-030과 mrm-013은 기존 화면 별칭으로 별도 기능 수에 더하지 않는다.
+
+## P25 short follow-up plan
+
+1. 내부 schema/workflow를 설계할 수 있는 우선 후보: prod-050/052 code/category master, qa-070/071/072 검사 매핑/TSI/CTQ master, mfgq-020/021/024 audit·개선 조치. 먼저 owner, version/effective-date, audit columns를 정의하고 권한을 설계한다.
+2. 도메인 결정을 먼저 받아야 하는 B: LCM/SPC 및 계측(mfgq-004/005, qa-010/011/012), shipment HOLD/Gatekeeper(mfgq-014, qa-040), resource/efficiency and on-time denominator(prod-001~004, eqp-033, log-073), forecast accuracy(scm-fc-003). 현업이 분모·상태전이·대사 기준을 승인하기 전 수치 계산이나 상태 변경을 하지 않는다.
+3. C45는 ERP/WMS/PLC/AOI/MFM/HR/GHRP/NPC/BCR/market-claim/workplace owner 및 source-of-truth 계약이 선행되어야 한다. P25에서는 이를 연결했다고 주장하지 않는다.

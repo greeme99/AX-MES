@@ -9,6 +9,7 @@ const views: Record<string, View> = {
   'qa-002': { inspectionType: 'IN_PROCESS', groupBy: 'day', title: '공정품질 현황 모니터링', description: '공정검사 기록을 업무일별로 집계합니다.' },
   'qa-003': { inspectionType: 'IN_PROCESS', groupBy: 'workCenter', title: '공정품질 비교 모니터링', description: '공정검사 기록을 작업장별로 비교합니다.' },
   'mfgq-031': { inspectionType: 'OUTGOING', groupBy: 'workOrder', title: '출하품질 검사 모니터링', description: '출하검사 기록을 작업지시별로 집계합니다. 출하 승인 또는 출고 상태는 의미하지 않습니다.' },
+  'qa-031': { inspectionType: 'INCOMING', groupBy: 'workOrder', title: '입고 검사 기록 조회', description: 'INCOMING 검사 레코드만 표시합니다. 구매입고/실물 입고전표와 수량 대사는 포함되지 않습니다.' },
 }
 
 function dateString(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }

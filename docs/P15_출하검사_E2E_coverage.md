@@ -119,3 +119,8 @@ P23 후 menu inventory는 164개 중 **64 구현 / 100 placeholder**다. `eqp-05
 ## P24 품질 모니터링 및 100개 placeholder 분류
 
 P24는 P23의 100개 placeholder ID를 모두 단위별로 분류했다. 상세 ID와 선행 조건은 [P24_100개_placeholder_분류.md](P24_100개_placeholder_분류.md)에 있다. qa-002는 IN_PROCESS 검사 일별, qa-003은 IN_PROCESS 작업장별, mfgq-031은 OUTGOING 검사 WO별 집계다. 세 화면은 실제 Inspection/Operation/WorkOrder/Item/WorkCenter만 사용하며 mfgq-031은 출하검사 기록 조회로서 출하 승인/출고를 의미하지 않는다. 수량은 품목 단위별 그룹 안에서만 합산되고, 행 수는 중복 제거되지 않은 검사 레코드 수다. rate 분모가 0이면 null, 빈 조회는 0건/빈 그룹이다. P24 합성 E2E는 기간 경계·유형·작업장/WO 집계·단위 분리·빈 데이터·권한·브라우저 화면을 검증한다. 실제 운영 데이터는 사용하지 않는다.
+
+
+## P25 잔여 A 후보 coverage
+
+P25는 A 분류의 남은 5개 메뉴를 마무리했다. qa-020은 품목코드/품목명 검색으로 실제 WO/LOT 다중 결과를 조회하고 기존 trace API에서 선택 LOT의 계보를 연다(최신 20건 범위만 표시). qa-031은 INCOMING 검사 레코드만 표시하며 구매입고/실물 영수증과 대사하지 않는다. mrm-004는 Operator.skills 문자열만 활성 작업자별로 보여주며 qualification/certification 판단을 하지 않는다. mfgq-030은 qa-002의 alias, mrm-013은 기존 PM/BM screen alias로 별도 신규기능 수에 더하지 않는다. live-p25-quality-contracts-flow.cjs는 모델 검색 다중 LOT/빈 결과, incoming type, saved skills 및 권한, 세 브라우저 뷰, alias와 demo read-only를 합성 DB/API/Chromium에서 확인한다. 후속 B47 내부 schema/master 후보와 승인 선행 항목, C45 external integration 전제는 P24_100개_placeholder_분류.md의 P25 계획에 기록했다.

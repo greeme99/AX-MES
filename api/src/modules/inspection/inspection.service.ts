@@ -111,8 +111,8 @@ export class InspectionService {
   async getMonitoring(query: { inspectionType?: string; from?: string; to?: string; groupBy?: string }) {
     const inspectionType = query.inspectionType
     const groupBy = query.groupBy as MonitoringGroupBy | undefined
-    if (!['IN_PROCESS', 'OUTGOING'].includes(inspectionType ?? '')) {
-      throw new BadRequestException('IN_PROCESS 또는 OUTGOING 검사 유형만 모니터링할 수 있습니다.')
+    if (!['INCOMING', 'IN_PROCESS', 'OUTGOING'].includes(inspectionType ?? '')) {
+      throw new BadRequestException('INCOMING, IN_PROCESS 또는 OUTGOING 검사 유형만 모니터링할 수 있습니다.')
     }
     if (!['day', 'workCenter', 'workOrder'].includes(groupBy ?? '')) {
       throw new BadRequestException('집계 단위는 day, workCenter, workOrder 중 하나여야 합니다.')

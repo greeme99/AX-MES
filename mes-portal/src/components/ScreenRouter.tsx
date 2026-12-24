@@ -19,6 +19,7 @@ const ItemScreen          = lazy(() => import('@/components/screens/ItemScreen')
 const ProductionDashboard = lazy(() => import('@/components/screens/ProductionDashboard'))
 const WorkCenterScreen         = lazy(() => import('@/components/screens/WorkCenterScreen'))
 const OperatorScreen           = lazy(() => import('@/components/screens/OperatorScreen'))
+const OperatorSkillScreen       = lazy(() => import('@/components/screens/OperatorSkillScreen'))
 const QualityInspectionScreen  = lazy(() => import('@/components/screens/QualityInspectionScreen'))
 const InspectionMonitoringScreen = lazy(() => import('@/components/screens/InspectionMonitoringScreen'))
 const TraceabilityScreen        = lazy(() => import('@/components/screens/TraceabilityScreen'))
@@ -62,6 +63,8 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'mes-item-001':  ItemScreen,          // 품목 마스터
   'mes-wc-001':    WorkCenterScreen,    // 작업장 관리
   'mes-op-wc-001': OperatorScreen,      // 작업자 관리
+  'mrm-004':      OperatorSkillScreen, // 기록된 skill 태그 조회 (자격 인증 아님)
+  'mrm-013':      MaintenanceScreen, // 기존 PM/BM 유지보수 화면 alias
 
   // ── Step 2: 품질검사 ──────────────────────────────
   'mfgq-001':  QualityInspectionScreen,  // 공정검사
@@ -69,6 +72,9 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'mfgq-010':  () => <QualityInspectionScreen inspectionType="OUTGOING" />, // 출하검사 실시
   'mfgq-003':  () => <ProductionAnalysisScreen processQuality />, // 최종공정 불량률
   'mfgq-012':  () => <TraceabilityScreen inspectionOnly />, // LOT 검사결과 조회
+  'mfgq-030':  () => <InspectionMonitoringScreen screenId="qa-002" />, // qa-002와 동일 기능 alias
+  'qa-020':    () => <TraceabilityScreen modelSearch />, // 모델 품목의 최근 다중 LOT/WO 계보 검색
+  'qa-031':    () => <InspectionMonitoringScreen screenId="qa-031" />, // INCOMING 검사기록. 실입고 전표는 아님
   'qa-002':    () => <InspectionMonitoringScreen screenId="qa-002" />,
   'qa-003':    () => <InspectionMonitoringScreen screenId="qa-003" />,
   'mfgq-031':  () => <InspectionMonitoringScreen screenId="mfgq-031" />, // 출하검사 집계, 출하 승인 아님
