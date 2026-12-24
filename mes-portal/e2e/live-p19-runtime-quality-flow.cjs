@@ -18,15 +18,15 @@ async function check(id,fn){try{await fn();results.push({id,pass:true});console.
   {machineId:machine.id,status:'RUNNING',startedAt:new Date(midnight.getTime()+5*60000),endedAt:null,reason:'synthetic overlapping duplicate interval'},
  ]});
  const itemA=await prisma.item.create({data:{itemCode:'P19-EA-'+suffix,name:'P19 synthetic EA item',itemType:'PRODUCT',unit:'EA'}});
- const itemB=await prisma.item.create({data:{itemCode:'P19-KG-'+suffix,name:'P19 synthetic KG item',itemType:'PRODUCT',unit:'KG'}});
+ const itemB=await prisma.item.create({data:{itemCode:'P19-KG-'+suffix,name:'P19 synthetic KG item',itemType:'PRODUCT',unit:'KG'}});\n const itemC=await prisma.item.create({data:{itemCode:'P19-BOX-'+suffix,name:'P19 zero-output item',itemType:'PRODUCT',unit:'BOX'}});
  const rows=[];
- for(const [item,mark] of [[itemA,'A'],[itemB,'B']]){
+ for(const [item,mark] of [[itemA,'A'],[itemB,'B'],[itemC,'C']]){
   const routing=await prisma.routing.create({data:{itemId:item.id,version:'1',steps:{create:[{sequence:1,operationCode:'P19-FINAL',operationName:'P19 final step',workCenterId:wc.id}]}}});
   const po=await prisma.productionOrder.create({data:{erpOrderNo:'P19-PO-'+mark+'-'+suffix,itemId:item.id,planQty:10,dueDate:new Date(Date.now()+86400000),status:'RELEASED',customer:'Synthetic only'}});
   const result=await good('POST','/production-orders/'+po.id+'/work-orders',{qty:10},manager),wo=result.workOrders[0];
   await good('PATCH','/work-orders/'+wo.id+'/status',{status:'RELEASED'},manager);
   const op=(await good('GET','/operations/by-work-order/'+wo.id,undefined,manager))[0];
-  await prisma.productionResult.createMany({data:[{operationId:op.id,goodQty:4,defectQty:1,defectCode:'P19-SYN',note:'P19 synthetic first partial report'},{operationId:op.id,goodQty:4,defectQty:1,defectCode:'P19-SYN',note:'P19 synthetic second partial report'}]});
+  await prisma.productionResult.createMany({data:[{operationId:op.id,goodQty:mark==='C'?0:4,defectQty:mark==='C'?0:1,defectCode:'P19-SYN',note:'P19 synthetic first partial report'},{operationId:op.id,goodQty:mark==='C'?0:4,defectQty:mark==='C'?0:1,defectCode:'P19-SYN',note:'P19 synthetic second partial report'}]});
   rows.push({item,wo,op});
  }
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
