@@ -47,6 +47,6 @@ export class KpiController {
   @ApiOperation({ summary: '품목별 생산 실적 집계' })
   @ApiQuery({ name: 'days', required: false, description: '최근 N일 (기본 30)' })
   getProductionAnalysis(@Query('days') days?: string) {
-    return this.kpiService.getProductionAnalysis(days ? parseInt(days, 10) : 30)
+    return this.kpiService.getProductionAnalysis(days !== undefined ? Number(days) : 30)
   }
 }

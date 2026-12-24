@@ -8,7 +8,7 @@ import { CreateWorkOrderDto } from './dto/create-work-order.dto'
 import { QueryWorkOrderDto } from './dto/query-work-order.dto'
 import { ChangeWoStatusDto } from './dto/change-wo-status.dto'
 import { canTransition, isTerminal } from './constants/wo-state-machine'
-import { WorkOrderStatus, OperationStatus, type Prisma } from '@prisma/client'
+import { WorkOrderStatus, OperationStatus, Prisma } from '@prisma/client'
 import { KpiGateway } from '../kpi/kpi.gateway'
 import { AlarmService } from '../alarm/alarm.service'
 import { serializable } from '../../common/db/serializable'
@@ -55,39 +55,53 @@ export class WorkOrderService {
     @Optional() private readonly alarmService?: AlarmService,
   ) {}
 
-  // ── 목록 조회 ────────────────────────────────
-  async findAll(query: QueryWorkOrderDto): Promise<PagedResult<any>> {
-    const { page, limit, skip, search, status, itemId, plannedStartFrom, plannedStartTo, lotNo } = query
+  // Date-only filters represent server business days; explicit timestamps retain the instant contract.
+  private planDate(value: string, end = false) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const [y,m,d] = value.split('-').map(Number)
+      const date = new Date(y,m-1,d)
+      if (date.getFullYear() !== y || date.getMonth() !== m-1 || date.getDate() !== d) throw new BadRequestException('유효한 계획일을 입력하세요.')
+      if (end) date.setDate(date.getDate()+1)
+      return { date, exclusive: end }
+    }
+    const date = new Date(value)
+    if (!Number.isFinite(date.getTime())) throw new BadRequestException('유효한 계획일을 입력하세요.')
+    return { date, exclusive: false }
+  }
 
-    const where: Prisma.WorkOrderWhereInput = {
+  private listWhere(query: QueryWorkOrderDto): Prisma.WorkOrderWhereInput {
+    const { search, status, itemId, plannedStartFrom, plannedStartTo, lotNo, planScope } = query
+    const from = plannedStartFrom ? this.planDate(plannedStartFrom).date : undefined
+    const to = plannedStartTo ? this.planDate(plannedStartTo, true) : undefined
+    if (from && to && (from > to.date || (to.exclusive && from.getTime() === to.date.getTime()))) throw new BadRequestException('계획 시작일은 종료일 이전이어야 합니다.')
+    return {
       ...(status && { status }),
       ...(itemId && { itemId }),
-      ...(lotNo  && { lotNo: { contains: lotNo, mode: 'insensitive' } }),
-      ...(plannedStartFrom || plannedStartTo
-        ? {
-            plannedStart: {
-              ...(plannedStartFrom && { gte: new Date(plannedStartFrom) }),
-              ...(plannedStartTo   && { lte: new Date(plannedStartTo) }),
-            },
-          }
-        : {}),
-      ...(search && {
-        OR: [
-          { woNumber: { contains: search, mode: 'insensitive' } },
-          { lotNo:    { contains: search, mode: 'insensitive' } },
-          { item: { name: { contains: search, mode: 'insensitive' } } },
-        ],
-      }),
+      ...(planScope === 'components' && { item: { itemType: { in: ['COMPONENT','SEMI_PRODUCT'] } } }),
+      ...(lotNo && { lotNo: { contains: lotNo, mode: 'insensitive' } }),
+      ...(from || to ? { plannedStart: { ...(from && { gte: from }), ...(to && (to.exclusive ? { lt: to.date } : { lte: to.date })) } } : {}),
+      ...(search && { OR: [
+        { woNumber: { contains: search, mode: 'insensitive' } },
+        { lotNo: { contains: search, mode: 'insensitive' } },
+        { item: { name: { contains: search, mode: 'insensitive' } } },
+        { item: { itemCode: { contains: search, mode: 'insensitive' } } },
+      ] }),
     }
+  }
+
+  // ── 목록 조회 ────────────────────────────────
+  async findAll(query: QueryWorkOrderDto): Promise<PagedResult<any>> {
+    const { page, limit, skip } = query
+    const where = this.listWhere(query)
 
     const [data, total] = await this.prisma.$transaction([
       this.prisma.workOrder.findMany({
         where,
         skip,
         take: limit,
-        orderBy: [{ priority: 'asc' }, { plannedStart: 'asc' }],
+        orderBy: [{ priority: 'asc' }, { plannedStart: 'asc' }, { id: 'asc' }],
         include: {
-          item: { select: { id: true, itemCode: true, name: true, unit: true } },
+          item: { select: { id: true, itemCode: true, name: true, unit: true, itemType: true } },
           _count: { select: { operations: true } },
         },
       }),
@@ -95,6 +109,38 @@ export class WorkOrderService {
     ])
 
     return new PagedResult(data, total, page, limit)
+  }
+
+  async planSummary(query: QueryWorkOrderDto) {
+    const where = this.listWhere(query)
+    return this.prisma.$transaction(async tx => {
+      const groups = await tx.workOrder.groupBy({
+        by: ['itemId','status'], where,
+        _count: true, _sum: { plannedQty: true, completedQty: true },
+      })
+      const delayed = await tx.workOrder.count({ where: { AND: [where, {
+        plannedEnd: { lt: new Date() }, status: { notIn: ['COMPLETED','CLOSED','CANCELLED'] },
+      }] } })
+      const items = await tx.item.findMany({ where: { id: { in: [...new Set(groups.map(g=>g.itemId))] } }, select: { id:true, unit:true } })
+      const units = new Map(items.map(i=>[i.id,i.unit]))
+      const byUnit = new Map<string, { plannedQty: Prisma.Decimal; completedQty: Prisma.Decimal }>()
+      let total=0, activeTotal=0, completed=0, inProgress=0, cancelled=0
+      for (const g of groups) {
+        total += g._count
+        if (g.status === 'CANCELLED') { cancelled += g._count; continue }
+        activeTotal += g._count
+        if (g.status === 'COMPLETED' || g.status === 'CLOSED') completed += g._count
+        if (g.status === 'IN_PROGRESS') inProgress += g._count
+        const unit = units.get(g.itemId) ?? 'UNKNOWN'
+        const sum = byUnit.get(unit) ?? { plannedQty: new Prisma.Decimal(0), completedQty: new Prisma.Decimal(0) }
+        sum.plannedQty = sum.plannedQty.plus(g._sum.plannedQty ?? 0)
+        sum.completedQty = sum.completedQty.plus(g._sum.completedQty ?? 0)
+        byUnit.set(unit,sum)
+      }
+      return { total, activeTotal, completed, inProgress, cancelled, delayed,
+        completionRate: activeTotal ? Math.round(completed/activeTotal*1000)/10 : 0,
+        byUnit: [...byUnit].sort(([a],[b])=>a.localeCompare(b)).map(([unit,s])=>({ unit, plannedQty:s.plannedQty, completedQty:s.completedQty })) }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
   }
 
   // ── 단건 조회 ────────────────────────────────

@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger'
 import { WorkOrderStatus } from '@prisma/client'
-import { IsDateString, IsEnum, IsOptional, IsString } from 'class-validator'
+import { IsDateString, IsEnum, IsOptional, IsString, IsIn } from 'class-validator'
 import { PaginationDto } from '@/common/dto/pagination.dto'
 
 export class QueryWorkOrderDto extends PaginationDto {
@@ -23,6 +23,11 @@ export class QueryWorkOrderDto extends PaginationDto {
   @IsOptional()
   @IsDateString()
   plannedStartTo?: string
+
+  @ApiPropertyOptional({ enum: ['all', 'components'], description: '생산계획 범위' })
+  @IsOptional()
+  @IsIn(['all', 'components'])
+  planScope?: 'all' | 'components'
 
   @ApiPropertyOptional({ description: 'LOT 번호 검색' })
   @IsOptional()
