@@ -24,8 +24,9 @@ async function check(id,fn){try{await fn();results.push({id,pass:true});console.
  const suffix=randomUUID().slice(0,8),item=await prisma.item.create({data:{itemCode:'P15-'+suffix,name:'Synthetic outgoing inspection',itemType:'PRODUCT'}}),wc=await prisma.workCenter.create({data:{code:'P15-'+suffix,name:'P15 inspection center'}});
  await prisma.routing.create({data:{itemId:item.id,version:'1',steps:{create:[{sequence:1,operationCode:'P15-QC',operationName:'Final outgoing inspection',workCenterId:wc.id}]}}});
  const po=await prisma.productionOrder.create({data:{erpOrderNo:'P15-'+suffix,itemId:item.id,planQty:10,dueDate:new Date(Date.now()+86400000),status:'RELEASED',customer:'Synthetic only'}});
- const order=await good('POST','/production-orders/'+po.id+'/work-orders',{qty:10}),wo=order.workOrders[0],ops=await good('GET','/operations/by-work-order/'+wo.id),op=ops[0];
+ const order=await good('POST','/production-orders/'+po.id+'/work-orders',{qty:10}),wo=order.workOrders[0];
  await good('PATCH','/work-orders/'+wo.id+'/status',{status:'RELEASED'});
+ const ops=await good('GET','/operations/by-work-order/'+wo.id),op=ops[0];assert.ok(op,'Released synthetic WO must include its routing operation');
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  page=await browser.newPage({viewport:{width:1365,height:900}});
  async function login(tokenUser){await page.goto(web.origin+'/login?callbackUrl='+encodeURIComponent(route));await page.getByPlaceholder('email@example.com').fill(tokenUser);await page.locator('form input[type=password]').fill(password);await page.locator('form').getByRole('button',{name:'로그인',exact:true}).click();await page.waitForURL(u=>u.pathname.startsWith('/menu/'),{timeout:20000});}
