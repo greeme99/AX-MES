@@ -108,6 +108,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
 
   // ── 기존 메뉴 중 가장 근접한 화면으로 연결 ────────
   'eqp-020':      MachineScreen,       // 모니터링 (설비)
+  'eqp-021':      ObservedRuntimeScreen, // 관측 상태시간 (계획 대비 효율/OEE 아님)
   'eqp-011':      MachineScreen,       // 운영현황 (설비)
   'mrm-020':      ItemScreen,          // 자재정보
 
