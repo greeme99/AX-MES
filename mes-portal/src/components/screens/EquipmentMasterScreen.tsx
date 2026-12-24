@@ -8,7 +8,7 @@ import { useAuth } from '@/hooks/useAuth'
 type FormState = { machineCode: string; name: string; workCenterId: string; model: string; manufacturer: string; installDate: string }
 const empty: FormState = { machineCode: '', name: '', workCenterId: '', model: '', manufacturer: '', installDate: '' }
 
-export default function EquipmentMasterScreen({ screenId = 'eqp-050' }: { screenId?: string } = {}) {
+export default function EquipmentMasterScreen() {
   const { can } = useAuth()
   const canWrite = !DESIGN_DEMO_MODE && can('machine:*')
   const [machines, setMachines] = useState<Machine[]>([])
@@ -59,7 +59,7 @@ export default function EquipmentMasterScreen({ screenId = 'eqp-050' }: { screen
     finally { setSaving(false) }
   }
 
-  return <main className="flex h-full min-h-0 flex-col bg-gray-50" data-screen-id={screenId} data-screen-state="implemented">
+  return <main className="flex h-full min-h-0 flex-col bg-gray-50">
     <header className="flex items-center gap-3 border-b bg-white px-4 py-3"><h1 className="text-sm font-bold">설비 기준정보 관리</h1><span className="text-[11px] text-gray-500">Machine · WorkCenter 실제 계약</span><button aria-label="새로고침" className="ml-auto rounded p-2 hover:bg-gray-100" onClick={() => void refresh()}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /></button></header>
     <section className="min-h-0 flex-1 overflow-auto p-4">
       {(error || notice) && <div role={error ? 'alert' : 'status'} className={`mb-3 rounded border p-3 text-xs ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-green-200 bg-green-50 text-green-700'}`}><AlertCircle className="mr-2 inline h-4 w-4" />{error || notice}</div>}

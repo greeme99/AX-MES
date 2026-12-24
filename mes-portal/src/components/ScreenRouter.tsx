@@ -54,7 +54,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   // ── 설비 > 설비현황(MES) ───────────────────────
   'mes-mc-001':   MachineScreen,       // 설비 현황판
   'eqp-050':      EquipmentMasterScreen, // 설비 기준정보
-  'mrm-010':      () => <EquipmentMasterScreen screenId="mrm-010" />, // 장비 기준정보 (Machine contract)
+  'mrm-010':      EquipmentMasterScreen, // 장비 기준정보 (Machine contract)
   'prod-031':     MachineEventScreen, // 저장된 설비 이벤트만
 
   // ── MRM > 기준정보(MES) ────────────────────────
