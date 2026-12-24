@@ -35,6 +35,7 @@ import { InspectionMappingModule } from './modules/inspection-mapping/inspection
 import { QualityImprovementModule } from './modules/quality-improvement/quality-improvement.module'
 import { PlanningMasterModule } from './modules/planning-master/planning-master.module'
 import { PlanExceptionModule } from './modules/plan-exception/plan-exception.module'
+import { DemandForecastDraftModule } from './modules/demand-forecast-draft/demand-forecast-draft.module'
 
 @Module({
   imports: [
@@ -109,6 +110,7 @@ import { PlanExceptionModule } from './modules/plan-exception/plan-exception.mod
     QualityImprovementModule,
     PlanningMasterModule,
     PlanExceptionModule,
+    DemandForecastDraftModule,
 
     // ── 실시간 KPI (Step 2 4순위) ─────────────
     KpiModule,

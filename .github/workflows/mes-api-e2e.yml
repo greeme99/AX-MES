@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control]
+        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast]
     services:
       postgres:
         image: postgres:16
@@ -47,7 +47,7 @@ jobs:
       # Only on the fresh, isolated GitHub Actions service database.
       - run: npx prisma db push --skip-generate
       - name: Additive P25-to-P26 migration preserves synthetic data
-        if: matrix.suite == 'p26-code-master' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar'
+        if: matrix.suite == 'p26-code-master' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar' && github.base_ref != 'feat/p30-plan-exception-control'
         run: bash test/p26-migration-preservation.sh
       - name: Additive P26-to-P27 migration preserves synthetic data
         if: matrix.suite == 'p27-inspection-mapping' && github.base_ref == 'feat/p26-code-registry'
@@ -61,6 +61,9 @@ jobs:
       - name: Additive P29-to-P30 migration preserves synthetic data
         if: matrix.suite == 'p30-plan-exception-control' && github.base_ref == 'feat/p29-resource-calendar'
         run: bash test/p30-migration-preservation.sh
+      - name: Additive P30-to-P31 migration preserves synthetic data
+        if: matrix.suite == 'p31-demand-forecast' && github.base_ref == 'feat/p30-plan-exception-control'
+        run: bash test/p31-migration-preservation.sh
       - name: HTTP workflow and transaction invariants
         shell: bash
         run: |

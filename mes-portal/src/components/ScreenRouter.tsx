@@ -39,6 +39,7 @@ const LogisticsMoveScreen       = lazy(() => import('@/components/screens/Logist
 const BomDesignScreen           = lazy(() => import('@/components/screens/BomDesignScreen'))
 const ProcessStandardScreen     = lazy(() => import('@/components/screens/ProcessStandardScreen'))
 const DemandForecastScreen      = lazy(() => import('@/components/screens/DemandForecastScreen'))
+const ForecastSnapshotDraftScreen = lazy(() => import('@/components/screens/ForecastSnapshotDraftScreen'))
 const InventoryScreen           = lazy(() => import('@/components/screens/InventoryScreen'))
 const SemiProductStockScreen      = lazy(() => import('@/components/screens/SemiProductStockScreen'))
 const MaterialClassificationScreen = lazy(() => import('@/components/screens/MaterialClassificationScreen'))
@@ -174,7 +175,8 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'design-004': () => <ProcessStandardScreen workStandard />,// 작업표준 관리 (Routing 뷰 재활용)
 
   // ── 수요계획 > 수요예측 ──────────────────────────────────────
-  'scm-fc-001': DemandForecastScreen,  // 수요예측 분석 (주차 버킷 차트)
+  'scm-fc-001': DemandForecastScreen,  // ERP 생산오더 기준 수요계획 검토
+  'scm-fc-002': ForecastSnapshotDraftScreen, // 모델별 수동 forecast snapshot draft
 
   // 추가 화면은 여기에 등록
 }

@@ -94,6 +94,7 @@ model Item {
   inventoryStocks InventoryStock[]
   productionOrders ProductionOrder[]
   inspectionMappingDrafts InspectionMappingDraft[]
+  forecastSnapshotDrafts DemandForecastSnapshotDraft[]
 
   @@index([itemCode])
   @@index([itemType])
@@ -799,6 +800,8 @@ model User {
   qualityImprovementCases QualityImprovementCase[] @relation("QualityImprovementOwner")
   qualityImprovementActivities QualityImprovementActivity[] @relation("QualityImprovementActivityOwner")
   planExceptions PlanException[] @relation("PlanExceptionOwner")
+  forecastModelDrafts DemandForecastModelDraft[] @relation("ForecastModelDraftCreator")
+  forecastSnapshotDrafts DemandForecastSnapshotDraft[] @relation("ForecastSnapshotDraftCreator")
 
   @@index([roleId])
   @@index([status])
@@ -1227,6 +1230,68 @@ model PlanControlDraft {
 
 /// Append-only change evidence for exception and draft records.
 model PlanExceptionHistory {
+  id String @id @default(cuid())
+  targetType String
+  targetId String
+  action String
+  revision Int
+  actorId String
+  actorName String
+  beforeJson Json?
+  afterJson Json
+  createdAt DateTime @default(now())
+  @@index([targetType, targetId, createdAt])
+}
+
+/// P31 manual/internal forecast model draft. No model execution or approval semantics.
+model DemandForecastModelDraft {
+  id String @id @default(cuid())
+  code String @unique
+  name String
+  description String?
+  status String @default("DRAFT")
+  revision Int @default(1)
+  createdById String
+  createdByName String
+  createdBy User @relation("ForecastModelDraftCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedById String
+  updatedByName String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  snapshots DemandForecastSnapshotDraft[]
+  @@index([status, updatedAt])
+}
+
+/// A manual, version-stamped forecast quantity candidate. It is not an ERP actual or reconciliation record.
+model DemandForecastSnapshotDraft {
+  id String @id @default(cuid())
+  code String @unique
+  modelId String
+  model DemandForecastModelDraft @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  itemId String
+  item Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  targetYear Int
+  targetWeek Int
+  quantity Decimal @db.Decimal(15, 3)
+  unit String
+  asOfAt DateTime
+  sourceNote String
+  status String @default("DRAFT")
+  revision Int @default(1)
+  createdById String
+  createdByName String
+  createdBy User @relation("ForecastSnapshotDraftCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedById String
+  updatedByName String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([modelId, itemId, targetYear, targetWeek, asOfAt])
+  @@index([modelId, targetYear, targetWeek, status])
+  @@index([itemId, targetYear, targetWeek])
+}
+
+/// Append-only audit evidence for internal model/snapshot drafts.
+model DemandForecastDraftHistory {
   id String @id @default(cuid())
   targetType String
   targetId String
