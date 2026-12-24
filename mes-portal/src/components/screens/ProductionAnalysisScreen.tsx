@@ -10,7 +10,7 @@ import { BarChart2, RefreshCw, Search } from 'lucide-react'
 
 type DaysOption = 7 | 30 | 90
 
-export default function ProductionAnalysisScreen() {
+export default function ProductionAnalysisScreen({ lossOnly = false }: { lossOnly?: boolean } = {}) {
   const [rows, setRows]         = useState<ProductionAnalysisRow[]>([])
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState<string | null>(null)
@@ -30,7 +30,7 @@ export default function ProductionAnalysisScreen() {
     return ()=>{stopped=true;clearTimeout(timer)}
   },[days,tick])
   const filtered = rows
-    .filter(r => !search || r.itemCode.toLowerCase().includes(search.toLowerCase()) || r.itemName.toLowerCase().includes(search.toLowerCase()))
+    .filter(r => (!lossOnly || r.defectQty > 0) && (!search || r.itemCode.toLowerCase().includes(search.toLowerCase()) || r.itemName.toLowerCase().includes(search.toLowerCase())))
     .sort((a, b) => (sortBy==='totalQty'?a.unit.localeCompare(b.unit):0) || b[sortBy] - a[sortBy])
 
   // Aggregate and compare only like units. Final-operation reported yield is not total process scrap.
@@ -59,9 +59,9 @@ export default function ProductionAnalysisScreen() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <BarChart2 className="w-4 h-4 text-blue-600" />
-            <h1 className="text-[15px] font-bold text-gray-900">실적분석</h1>
+            <h1 className="text-[15px] font-bold text-gray-900">{lossOnly ? '생산 유실 분석' : '실적분석'}</h1>
             {DESIGN_DEMO_MODE && <span className="text-xs text-indigo-700">데모 데이터 · 기간 고정 샘플</span>}
-            <span className="text-[11px] text-gray-400 hidden md:block">최종 공정 보고 양품·불량 실적 (공정별 누적 불량과 구분)</span>
+            <span className="text-[11px] text-gray-400 hidden md:block">{lossOnly ? '최종 공정 보고의 실제 불량수량만 표시합니다. 원인코드는 원자료에 있을 때만 기록합니다.' : '최종 공정 보고 양품·불량 실적 (공정별 누적 불량과 구분)'}</span>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {/* 기간 선택 */}
