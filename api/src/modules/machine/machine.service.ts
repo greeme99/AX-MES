@@ -190,38 +190,59 @@ export class MachineService {
     })
   }
 
-  // ── 설비 OEE 계산 (금일) ───────────────────────
+  // ── 설비 관측 상태시간 (업무일 기준, 계획/OEE가 아님) ──
   async getOee(id: string) {
     await this.findOne(id)
-
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-
-    const logs = await this.prisma.machineStatusLog.findMany({
-      where: { machineId: id, startedAt: { gte: today } },
-      orderBy: { startedAt: 'asc' },
-    })
-
+    const timeZone = process.env.MES_BUSINESS_TIME_ZONE || 'Asia/Seoul'
     const now = new Date()
-    const totalMin = (now.getTime() - today.getTime()) / 60000
-
-    let runningMin = 0
-    for (const log of logs) {
-      if (log.status === MachineStatusType.RUNNING) {
-        const end = log.endedAt ?? now
-        runningMin += (end.getTime() - log.startedAt.getTime()) / 60000
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+    const [year, month, date] = day.split('-').map(Number)
+    const wallMidnight = (y: number, m: number, d: number) => {
+      const target = Date.UTC(y, m - 1, d, 0, 0, 0)
+      let instant = target
+      const fmt = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+      for (let i = 0; i < 4; i++) {
+        const p = Object.fromEntries(fmt.formatToParts(new Date(instant)).map(x => [x.type, x.value]))
+        const observed = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second))
+        const delta = target - observed
+        if (!delta) break
+        instant += delta
       }
+      return new Date(instant)
     }
-
-    const availability = totalMin > 0 ? (runningMin / totalMin) * 100 : 0
-
+    const start = wallMidnight(year, month, date)
+    const end = wallMidnight(year, month, date + 1)
+    const cap = new Date(Math.min(now.getTime(), end.getTime()))
+    const statusLogs = await this.prisma.machineStatusLog.findMany({
+      where: { machineId: id, startedAt: { lt: end }, OR: [{ endedAt: null }, { endedAt: { gt: start } }] },
+      orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
+    })
+    const minutes: Record<string, number> = { RUNNING: 0, IDLE: 0, DOWN: 0, PM: 0, SETUP: 0 }
+    let observedMs = 0
+    for (let i = 0; i < statusLogs.length; i++) {
+      const log = statusLogs[i]
+      const from = Math.max(start.getTime(), log.startedAt.getTime())
+      const nextStart = statusLogs[i + 1]?.startedAt.getTime() ?? Infinity
+      const recordedEnd = log.endedAt?.getTime() ?? cap.getTime()
+      const to = Math.min(cap.getTime(), nextStart, recordedEnd)
+      if (to <= from) continue
+      const elapsed = to - from
+      const key = String(log.status)
+      if (key in minutes) minutes[key] += elapsed / 60000
+      observedMs += elapsed
+    }
+    const totalMin = Math.max(0, (cap.getTime() - start.getTime()) / 60000)
+    const round = (n: number) => Math.round(n)
+    const runningMin = minutes.RUNNING
+    const observedRunningPct = totalMin > 0 ? Math.round(runningMin / totalMin * 1000) / 10 : null
     return {
-      machineId:    id,
-      date:         today.toISOString().split('T')[0],
-      totalMin:     Math.round(totalMin),
-      runningMin:   Math.round(runningMin),
-      availability: Math.round(availability * 10) / 10,
-      statusLogs:   logs,
+      machineId: id, date: day, timeZone,
+      metricDefinition: '상태 로그로 관측한 업무일 경과시간. 계획시간 분모가 없어 OEE/계획 대비 가동률이 아닙니다.',
+      totalMin: round(totalMin), observedMin: round(observedMs / 60000),
+      unobservedMin: round(Math.max(0, totalMin - observedMs / 60000)),
+      statusMinutes: Object.fromEntries(Object.entries(minutes).map(([k, v]) => [k, round(v)])),
+      runningMin: round(runningMin), observedRunningPct,
+      availability: observedRunningPct, statusLogs,
     }
   }
 
