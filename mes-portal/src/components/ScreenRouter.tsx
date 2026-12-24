@@ -11,6 +11,7 @@ import DetailPlaceholder from '@/components/DetailPlaceholder'
 const WorkOrderScreen     = lazy(() => import('@/components/screens/WorkOrderScreen'))
 const OperationScreen     = lazy(() => import('@/components/screens/OperationScreen'))
 const MachineScreen       = lazy(() => import('@/components/screens/MachineScreen'))
+const MachineDowntimeScreen = lazy(() => import('@/components/screens/MachineDowntimeScreen'))
 const ItemScreen          = lazy(() => import('@/components/screens/ItemScreen'))
 const ProductionDashboard = lazy(() => import('@/components/screens/ProductionDashboard'))
 const WorkCenterScreen         = lazy(() => import('@/components/screens/WorkCenterScreen'))
@@ -96,6 +97,9 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'prod-020':     TactTimeScreen,           // Tact Time 관리
   'prod-021':     () => <TactTimeScreen initialMode="analysis" />,           // Tact Time 실적분석
   'prod-030':     ProductionAnalysisScreen, // 실적분석
+  'prod-032':     () => <ProductionAnalysisScreen lossOnly />, // 최종공정 실적 기반 불량수량 유실 분석
+  'prod-033':     () => <MachineDowntimeScreen mode="line-stop" />, // 설비 DOWN 상태 로그 기반 Line Stop
+  'eqp-022':      () => <MachineDowntimeScreen mode="equipment-downtime" />, // 설비 DOWN 시각/사유 기반 유실 분석
 
   // ── 기존 메뉴 중 가장 근접한 화면으로 연결 ────────
   'eqp-020':      MachineScreen,       // 모니터링 (설비)
