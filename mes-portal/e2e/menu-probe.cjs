@@ -30,6 +30,7 @@ try{const res=await page.goto((process.env.BASE_URL||'http://127.0.0.1:3101')+e.
 await screen.waitFor({state:'visible',timeout:15000});
 const expectedState=ids.has(e.id)?'implemented':'placeholder';const implementationState=await screen.getAttribute('data-screen-state');assert.equal(implementationState,expectedState,'Wrong screen rendering for '+e.id);
 if(expectedState==='implemented')await screen.getByText('화면 로딩 중…',{exact:true}).waitFor({state:'hidden',timeout:15000});
+if(e.id==='mfgq-010'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true')assert.equal(await screen.getByRole('button',{name:'검사 등록',exact:true}).isEnabled(),false,'demo outgoing inspection must stay read-only');
 await page.waitForTimeout(650);const body=await page.locator('body').innerText();result.push({id:e.id,label:e.label,status:res.status(),implementationState,errors:[...errors],net:[...new Set(network)],issue:body.split('\n').filter(x=>/Failed to fetch|불러오지 못|로드 실패|연결 오류|데이터 로드|데이터 조회 실패|연결 실패|Application error|오류 발생/.test(x)).slice(0,4),sample:body.split('\n').slice(-25).join('|').slice(0,230)});}catch(err){result.push({id:e.id,issue:[String(err)]})}
 }await page.close();
 }));await browser.close();
