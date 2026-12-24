@@ -96,3 +96,10 @@ test('P7-09 completed allocation can close with actual yield shortfall visible',
  good(await req('PATCH','/operations/'+ops[0].id+'/status',{status:'IN_PROGRESS'}));good(await req('POST','/operations/'+ops[0].id+'/results',{goodQty:9,defectQty:1}),201);good(await req('PATCH','/operations/'+ops[0].id+'/status',{status:'COMPLETED'}));good(await req('PATCH','/work-orders/'+wo.id+'/status',{status:'COMPLETED'}));
  const closed=good(await status(po,'COMPLETED'));assert.equal(closed.status,'COMPLETED');assert.equal(closed.progressRate,90);assert.equal(closed.remainingQty,0);
 });
+test('P7-10 date-only due defaults to local business-day end, not next morning',async()=>{
+ process.env.TZ='Asia/Seoul';
+ const po=await order('P7-DUE-LOCAL');
+ const result=good(await allocate(po,5),201);
+ const wo=await prisma.workOrder.findUniqueOrThrow({where:{id:result.workOrders[0].id}});
+ assert.equal(wo.plannedEnd.toISOString(),'2099-01-05T14:59:59.999Z');
+});

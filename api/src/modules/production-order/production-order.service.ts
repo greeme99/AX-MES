@@ -162,7 +162,7 @@ export class ProductionOrderService {
       }
       const start = dto.plannedStart ? new Date(dto.plannedStart) : new Date()
       const defaultEnd = po.dueDate.getUTCHours() === 0 && po.dueDate.getUTCMinutes() === 0 && po.dueDate.getUTCSeconds() === 0
-        ? new Date(nextDay(po.dueDate).getTime() - 1) : po.dueDate
+        ? new Date(po.dueDate.getUTCFullYear(), po.dueDate.getUTCMonth(), po.dueDate.getUTCDate(), 23, 59, 59, 999) : po.dueDate
       const end = dto.plannedEnd ? new Date(dto.plannedEnd) : defaultEnd
       if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
         throw new BadRequestException('계획 종료일시는 시작일시 이후여야 합니다. 납기 지연 오더는 계획일시를 지정하세요.')
