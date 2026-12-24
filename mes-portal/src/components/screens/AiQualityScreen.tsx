@@ -1,6 +1,6 @@
 'use client'
 
-import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+import { DESIGN_DEMO_MODE, getAuthToken } from '@/lib/api-client'
 
 import { useState, useEffect, useCallback } from 'react'
 import {
@@ -31,14 +31,17 @@ interface Anomaly {
 interface Summary {
   totalCells: number; avgDefectRate: number; maxDefectRate: number
   criticalCount: number; highCount: number; mediumCount: number; lowCount: number
-  anomalyCount: number; generatedAt: string
+  anomalyCount: number; generatedAt: string; _fallback?: boolean
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // API 호출
 // ─────────────────────────────────────────────────────────────────────────────
 async function fetchAi<T>(path: string): Promise<T> {
-  const res = await fetch(`${API}/api/ai${path}`)
+  const token = getAuthToken()
+  const res = await fetch(`${API}/api/ai${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  })
   if (!res.ok) throw new Error(`API error ${res.status}`)
   return res.json()
 }
@@ -180,7 +183,7 @@ export default function AiQualityScreen() {
         fetchAi<{ anomalies: Anomaly[] }>('/quality/anomalies').catch(() => null),
       ])
       setSummary(s); setHeatmap(h); setAnomalies(a)
-      setAiOnline(s !== null)
+      setAiOnline(s !== null && s._fallback !== true)
       setLastUpdated(new Date())
     } finally {
       setLoading(false)
