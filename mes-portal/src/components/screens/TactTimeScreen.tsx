@@ -18,7 +18,7 @@ const STATUS_CONFIG = {
 type FilterStatus = 'ALL' | 'normal' | 'warning' | 'danger' | 'no_data'
 type ViewMode = 'manage' | 'analysis'
 
-export default function TactTimeScreen({initialMode = 'manage'}: {initialMode?: ViewMode}) {
+export default function TactTimeScreen({initialMode = 'manage', title}: {initialMode?: ViewMode; title?: string}) {
   const [rows, setRows]         = useState<TactTimeRow[]>([])
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState<string | null>(null)
@@ -73,7 +73,7 @@ export default function TactTimeScreen({initialMode = 'manage'}: {initialMode?: 
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <Timer className="w-4 h-4 text-blue-600" />
-            <h1 className="text-[15px] font-bold text-gray-900">{initialMode==='analysis'?'Tact Time 실적분석':'Tact Time 관리'}</h1>
+            <h1 className="text-[15px] font-bold text-gray-900">{title ?? (initialMode==='analysis'?'Tact Time 실적분석':'Tact Time 관리')}</h1>
             {DESIGN_DEMO_MODE && <span className="text-xs text-indigo-700">데모 데이터</span>}
             <span className="text-[11px] text-gray-400 hidden md:block">표준시간 vs 실측 경과시간/처리수량 (조회 전용)</span>
           </div>
