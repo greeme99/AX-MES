@@ -7,6 +7,7 @@ import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 
 import { useState, useRef } from 'react'
 import { useWorkOrders } from '@/hooks/useWorkOrders'
+import { useAuth } from '@/hooks/useAuth'
 import { useOperations } from '@/hooks/useOperations'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Modal, { Btn } from '@/components/ui/Modal'
@@ -121,9 +122,11 @@ function ResultForm({
 
 // ── 공정 카드 ─────────────────────────────────────────────────
 function OpCard({
-  op, onStatusChange, onReport,
+  op, onStatusChange, onReport, canStatus, canReport,
 }: {
   op: Operation
+  canStatus: boolean
+  canReport: boolean
   onStatusChange: (id: string, status: OpStatus) => Promise<void>
   onReport:       (op: Operation) => void
 }) {
@@ -131,6 +134,7 @@ function OpCard({
   const nexts = OP_NEXT[op.status] ?? []
 
   async function handleStatus(s: OpStatus) {
+    if (!canStatus) return
     setBusy(true)
     try { await onStatusChange(op.id, s) }
     finally { setBusy(false) }
@@ -194,12 +198,12 @@ function OpCard({
       {(nexts.length > 0 || op.status === 'IN_PROGRESS') && (
         <div className="flex gap-1.5 flex-wrap">
           {nexts.map(s => (
-            <Btn key={s} size="xs" onClick={() => handleStatus(s)} disabled={busy || DESIGN_DEMO_MODE}>
+            <Btn key={s} size="xs" onClick={() => handleStatus(s)} disabled={busy || !canStatus}>
               {OP_LABEL[s]}
             </Btn>
           ))}
           {op.status === 'IN_PROGRESS' && (
-            <Btn size="xs" variant="secondary" disabled={DESIGN_DEMO_MODE} onClick={() => onReport(op)}>
+            <Btn size="xs" variant="secondary" disabled={!canReport} onClick={() => { if (canReport) onReport(op) }}>
               <ClipboardCheck className="w-3 h-3" /> 실적입력
             </Btn>
           )}
@@ -293,6 +297,9 @@ function WoSelector({
 
 // ── 메인 컴포넌트 ─────────────────────────────────────────────
 export default function OperationScreen() {
+  const { can } = useAuth()
+  const canStatus = !DESIGN_DEMO_MODE && can('op:*')
+  const canReport = !DESIGN_DEMO_MODE && can('op:result')
   const [selectedWo,    setSelectedWo]    = useState<WorkOrder | null>(null)
   const [reportTarget,  setReportTarget]  = useState<Operation | null>(null)
 
@@ -300,7 +307,7 @@ export default function OperationScreen() {
     useOperations(selectedWo?.id ?? null)
 
   async function handleReport(goodQty: number, defectQty: number, reason: string) {
-    if (!reportTarget) return
+    if (!reportTarget || !canReport) return
     await reportResult(reportTarget.id, { goodQty, defectQty, defectCode: reason || undefined })
     setReportTarget(null)
   }
@@ -352,6 +359,8 @@ export default function OperationScreen() {
               <OpCard
                 key={op.id}
                 op={op}
+                canStatus={canStatus}
+                canReport={canReport}
                 onStatusChange={changeStatus}
                 onReport={setReportTarget}
               />
@@ -362,7 +371,7 @@ export default function OperationScreen() {
 
       {/* 실적 보고 모달 */}
       <Modal
-        open={!!reportTarget}
+        open={canReport && !!reportTarget}
         onClose={() => setReportTarget(null)}
         title="생산 실적 보고"
         size="sm"

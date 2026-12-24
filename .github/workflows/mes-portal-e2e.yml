@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [operation, session]
+        suite: [operation, session, bootstrap-role]
     services:
       postgres:
         image: postgres:16
@@ -115,7 +115,7 @@ jobs:
         run: |
           export MES_API_DIR="$GITHUB_WORKSPACE/backend-snapshot/api"
           backend_env=test
-          if [[ "${{ matrix.suite }}" == session ]]; then backend_env=production; fi
+          if [[ "${{ matrix.suite }}" != operation ]]; then backend_env=production; fi
           # Archive URL is loopback-only with no service credentials, so relay remains disabled.
           (cd "$MES_API_DIR" && NODE_ENV="$backend_env" PORT=4000 node dist/src/main) > /tmp/mes-live-api.log 2>&1 &
           api_pid=$!

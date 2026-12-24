@@ -1,6 +1,7 @@
 'use client'
 
 import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+import { useAuth } from '@/hooks/useAuth'
 
 import { useEffect, useState, useCallback } from 'react'
 import {
@@ -204,6 +205,8 @@ function RoleCard({ role }: { role: Role }) {
 
 // ─── 메인 화면 ────────────────────────────────────────────────
 export default function UserManagementScreen({ initialTab = "users" }: { initialTab?: "users" | "roles" }) {
+  const { can } = useAuth()
+  const canManage = !DESIGN_DEMO_MODE && can('*')
   const [users, setUsers]       = useState<MesUser[]>([])
   const [roles, setRoles]       = useState<Role[]>([])
   const [loading, setLoading]   = useState(true)
@@ -233,6 +236,7 @@ export default function UserManagementScreen({ initialTab = "users" }: { initial
   )
 
   const handleStatusChange = async (id: string, status: UserStatus) => {
+    if (!canManage) return
     setActionId(id)
     try {
       await authApi.updateUserStatus(id, status)
@@ -265,7 +269,7 @@ export default function UserManagementScreen({ initialTab = "users" }: { initial
             <RefreshCw className="w-4 h-4" /> 새로고침
           </button>
           <button
-            disabled={DESIGN_DEMO_MODE} onClick={() => setCreate(true)}
+            disabled={!canManage} onClick={() => { if (canManage) setCreate(true) }}
             className="flex items-center gap-1.5 px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           >
             <Plus className="w-4 h-4" /> 사용자 추가
@@ -390,7 +394,7 @@ export default function UserManagementScreen({ initialTab = "users" }: { initial
                           {user.status !== 'ACTIVE' && (
                             <button
                               onClick={() => handleStatusChange(user.id, 'ACTIVE')}
-                              disabled={DESIGN_DEMO_MODE || actionId === user.id}
+                              disabled={!canManage || actionId === user.id}
                               title="활성화"
                               className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg disabled:opacity-50"
                             >
@@ -400,7 +404,7 @@ export default function UserManagementScreen({ initialTab = "users" }: { initial
                           {user.status === 'ACTIVE' && (
                             <button
                               onClick={() => handleStatusChange(user.id, 'INACTIVE')}
-                              disabled={DESIGN_DEMO_MODE || actionId === user.id}
+                              disabled={!canManage || actionId === user.id}
                               title="비활성화"
                               className="p-1.5 text-gray-500 hover:bg-gray-100 rounded-lg disabled:opacity-50"
                             >
@@ -410,7 +414,7 @@ export default function UserManagementScreen({ initialTab = "users" }: { initial
                           {user.status !== 'LOCKED' ? (
                             <button
                               onClick={() => handleStatusChange(user.id, 'LOCKED')}
-                              disabled={DESIGN_DEMO_MODE || actionId === user.id}
+                              disabled={!canManage || actionId === user.id}
                               title="잠금"
                               className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg disabled:opacity-50"
                             >
@@ -419,7 +423,7 @@ export default function UserManagementScreen({ initialTab = "users" }: { initial
                           ) : (
                             <button
                               onClick={() => handleStatusChange(user.id, 'ACTIVE')}
-                              disabled={DESIGN_DEMO_MODE || actionId === user.id}
+                              disabled={!canManage || actionId === user.id}
                               title="잠금 해제"
                               className="p-1.5 text-orange-500 hover:bg-orange-50 rounded-lg disabled:opacity-50"
                             >
@@ -461,7 +465,7 @@ export default function UserManagementScreen({ initialTab = "users" }: { initial
       )}
 
       {/* 사용자 생성 모달 */}
-      {showCreate && (
+      {showCreate && canManage && (
         <CreateUserModal
           roles={roles}
           onClose={() => setCreate(false)}

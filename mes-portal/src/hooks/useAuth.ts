@@ -28,7 +28,7 @@ export function useAuth() {
     if (user.permissions.includes('*')) return true
     // '*:read' = 전체 읽기
     if (permission.endsWith(':read') && user.permissions.includes('*:read')) return true
-    return user.permissions.includes(permission)
+    return user.permissions.includes(permission) || user.permissions.includes(permission.split(':')[0] + ':*')
   }
 
   const logout = () => signOut({ callbackUrl: '/login' })
