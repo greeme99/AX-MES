@@ -9,7 +9,7 @@ before(async()=>{app=await NestFactory.create(AppModule,{logger:['error','warn']
 })
 after(async()=>{await app?.close()})
 test('P29 work calendar and resource baseline validate timezone, dates, holiday/night windows, unique references, permissions, revisions and history',async()=>{
- const calBody={code:'P29-CAL-'+crypto.randomUUID().slice(0,6),name:'P29 synthetic local calendar',timeZone:'Asia/Seoul',validFrom:'2027-01-01',validTo:'2027-12-31'}
+ const calBody={code:'P29-CAL-'+crypto.randomUUID().slice(0,6).toUpperCase(),name:'P29 synthetic local calendar',timeZone:'Asia/Seoul',validFrom:'2027-01-01',validTo:'2027-12-31'}
  assert.equal((await req('POST','/planning-masters/calendars',calBody,viewer)).status,403)
  assert.equal((await req('POST','/planning-masters/calendars',{...calBody,timeZone:'Mars/Olympus'})).status,400)
  assert.equal((await req('POST','/planning-masters/calendars',{...calBody,validFrom:'2027-12-31',validTo:'2027-01-01'})).status,400)
@@ -23,7 +23,7 @@ test('P29 work calendar and resource baseline validate timezone, dates, holiday/
  const holiday=await req('POST','/planning-masters/calendars/'+cal.data.id+'/days',{workDate:'2027-01-06',isWorkingDay:false,note:'synthetic holiday'});assert.equal(holiday.status,201)
  assert.equal((await req('POST','/planning-masters/days/'+holiday.data.id+'/intervals',{sequence:1,startMinute:480,endMinute:600,endsNextDay:false})).status,400)
  const [a,b]=await Promise.all([req('PATCH','/planning-masters/calendars/'+cal.data.id,{revision:1,name:'P29 updated calendar'}),req('PATCH','/planning-masters/calendars/'+cal.data.id,{revision:1,name:'stale calendar'})]);assert.deepEqual([a.status,b.status].sort(),[200,409])
- const resourceBody={code:'P29-RES-'+crypto.randomUUID().slice(0,6),name:'P29 referenced work center',resourceKind:'WORK_CENTER',workCenterId:wc.id,effectiveFrom:'2027-01-01',effectiveTo:'2027-06-30'}
+ const resourceBody={code:'P29-RES-'+crypto.randomUUID().slice(0,6).toUpperCase(),name:'P29 referenced work center',resourceKind:'WORK_CENTER',workCenterId:wc.id,effectiveFrom:'2027-01-01',effectiveTo:'2027-06-30'}
  assert.equal((await req('POST','/planning-masters/resources',resourceBody,viewer)).status,403)
  assert.equal((await req('POST','/planning-masters/resources',{...resourceBody,machineId:'extra'})).status,400)
  const resource=await req('POST','/planning-masters/resources',resourceBody);assert.equal(resource.status,201)
