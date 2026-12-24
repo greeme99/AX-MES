@@ -33,7 +33,7 @@ if(expectedState==='implemented')await screen.getByText('화면 로딩 중…',{
 if(e.id==='mfgq-010'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true')assert.equal(await screen.getByRole('button',{name:'검사 등록',exact:true}).isEnabled(),false,'demo outgoing inspection must stay read-only');
 if(e.id==='mfgq-012')assert.match(await screen.innerText(),/LOT 검사결과 조회/,'LOT inquiry screen must use trace API');
 if(e.id==='mfgq-012'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true')assert.equal(await screen.getByRole('button',{name:/검사 등록|판정 등록|중지|해제/}).count(),0,'demo LOT inquiry must expose no mutation action');
-if(e.id==='prod-032')assert.match(await screen.innerText(),/생산 유실 분석/,'production loss view must use final-operation KPI contract');
+if(e.id==='prod-032')assert.match(await screen.innerText(),/생산 유실 분석/,'production loss view must use final-operation KPI contract; got '+(await screen.innerText()).slice(0,1200));
 if((e.id==='prod-033'||e.id==='eqp-022')&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.match(await screen.innerText(),e.id==='prod-033'?/Line Stop 현황/:/설비 유실 등록\/분석/);assert.equal(await screen.getByRole('button',{name:/정지 등록|가동 복귀/}).count(),0,'demo equipment downtime must be read-only');}
 if(e.id==='prod-041')assert.match(await screen.innerText(),/Lead Time 분석/,'Lead Time screen must use work-order actual timestamps');
 if((e.id==='prod-034'||e.id==='prod-041')&&process.env.NEXT_PUBLIC_DEMO_MODE==='true')assert.equal(await screen.getByRole('button',{name:/실적 입력|결과 보고|등록|저장|삭제/}).count(),0,'P18 read-only analysis screen must not expose write actions');
