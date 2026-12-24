@@ -196,8 +196,6 @@ function InspectionFormModal({
               </button>
             ))}
           </div>
-        </div>
-
         </div>}
 
         {/* 수량 입력 */}
