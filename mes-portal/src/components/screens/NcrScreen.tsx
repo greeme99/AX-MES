@@ -1,6 +1,7 @@
 'use client'
 
 import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+import { useAuth } from '@/hooks/useAuth'
 
 // ─────────────────────────────────────────────────────────────
 // NcrScreen – 부적합 보고서(NCR) & Hold/재작업 프로세스 화면
@@ -13,7 +14,7 @@ import {
   Layers, ArrowRight, Tag,
 } from 'lucide-react'
 import {
-  ncrApi, workOrderApi,
+  ncrApi, workOrderApi, operationApi, type Operation,
   type Ncr, type NcrStatus, type NcrDisposition, type DefectType,
   type WorkOrder, ApiError,
 } from '@/lib/api-client'
@@ -70,8 +71,10 @@ interface CreateModalProps {
 
 function CreateNcrModal({ open, onClose, onCreated }: CreateModalProps) {
   const [wos,     setWos]     = useState<WorkOrder[]>([])
+  const [operations, setOperations] = useState<Operation[]>([])
+  const [opLoading, setOpLoading] = useState(false)
   const [form, setForm] = useState({
-    workOrderId: '', defectType: 'PROCESS' as DefectType,
+    workOrderId: '', operationId: '', defectType: 'PROCESS' as DefectType,
     defectQty: '', description: '', disposition: 'REWORK' as NcrDisposition,
     reportedBy: '',
   })
@@ -80,14 +83,25 @@ function CreateNcrModal({ open, onClose, onCreated }: CreateModalProps) {
 
   useEffect(() => {
     if (!open) return
-    workOrderApi.list({ status: 'ON_HOLD', limit: 50 })
-      .then(r => setWos(r.data ?? []))
-      .catch(() => {})
-    // IN_PROGRESS도 포함
-    workOrderApi.list({ status: 'IN_PROGRESS', limit: 50 })
-      .then(r => setWos(prev => [...prev, ...(r.data ?? [])]))
-      .catch(() => {})
+    let cancelled = false
+    Promise.all([
+      workOrderApi.list({ status: 'ON_HOLD', limit: 50 }),
+      workOrderApi.list({ status: 'IN_PROGRESS', limit: 50 }),
+    ]).then(([held, active]) => {
+      if (!cancelled) setWos(Array.from(new Map([...held.data, ...active.data].map(wo => [wo.id, wo])).values()))
+    }).catch(() => { if (!cancelled) setErr('작업지시를 불러오지 못했습니다.') })
+    return () => { cancelled = true }
   }, [open])
+
+  useEffect(() => {
+    if (!open || !form.workOrderId) return
+    let cancelled = false
+    operationApi.listByWorkOrder(form.workOrderId)
+      .then(rows => { if (!cancelled) setOperations(rows) })
+      .catch(() => { if (!cancelled) setErr('작업지시 공정을 불러오지 못했습니다.') })
+      .finally(() => { if (!cancelled) setOpLoading(false) })
+    return () => { cancelled = true }
+  }, [open, form.workOrderId])
 
   async function handleSubmit() {
     if (!form.workOrderId || !form.description || !form.defectQty) {
@@ -97,6 +111,7 @@ function CreateNcrModal({ open, onClose, onCreated }: CreateModalProps) {
     try {
       await ncrApi.create({
         workOrderId:  form.workOrderId,
+        operationId:  form.operationId || undefined,
         defectType:   form.defectType,
         defectQty:    parseFloat(form.defectQty),
         description:  form.description,
@@ -104,7 +119,7 @@ function CreateNcrModal({ open, onClose, onCreated }: CreateModalProps) {
         reportedBy:   form.reportedBy || undefined,
       })
       onCreated(); onClose()
-      setForm({ workOrderId: '', defectType: 'PROCESS', defectQty: '', description: '', disposition: 'REWORK', reportedBy: '' })
+      setForm({ workOrderId: '', operationId: '', defectType: 'PROCESS', defectQty: '', description: '', disposition: 'REWORK', reportedBy: '' })
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'NCR 생성 실패')
     } finally {
@@ -120,7 +135,7 @@ function CreateNcrModal({ open, onClose, onCreated }: CreateModalProps) {
       footer={
         <div className="flex justify-end gap-2">
           <button onClick={onClose} className="px-3 py-1.5 text-[11px] rounded border border-gray-300 text-gray-600 hover:bg-gray-50">취소</button>
-          <button onClick={handleSubmit} disabled={saving}
+          <button onClick={handleSubmit} disabled={saving || opLoading}
             className="px-4 py-1.5 text-[11px] rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 flex items-center gap-1">
             {saving ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
             NCR 등록
@@ -133,13 +148,28 @@ function CreateNcrModal({ open, onClose, onCreated }: CreateModalProps) {
 
         <div>
           <label className="block text-[10px] text-gray-500 mb-1">작업지시 (ON_HOLD / 진행중) *</label>
-          <select value={form.workOrderId} onChange={e => setForm(f => ({ ...f, workOrderId: e.target.value }))}
+          <select value={form.workOrderId} onChange={e => {
+            setOperations([]); setOpLoading(!!e.target.value); setErr(null)
+            setForm(f => ({ ...f, workOrderId: e.target.value, operationId: '' }))
+          }}
             className="w-full border border-gray-200 rounded px-2 py-1.5 text-[11px] focus:outline-none focus:ring-1 focus:ring-red-400">
             <option value="">선택...</option>
             {wos.map(wo => (
               <option key={wo.id} value={wo.id}>
                 {wo.woNumber} — {wo.item.name} [{wo.status}]
               </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-[10px] text-gray-500 mb-1">발생 공정 (선택)</label>
+          <select value={form.operationId} disabled={!form.workOrderId || opLoading}
+            onChange={e => setForm(f => ({ ...f, operationId: e.target.value }))}
+            className="w-full border border-gray-200 rounded px-2 py-1.5 text-[11px]">
+            <option value="">{opLoading ? '공정 조회 중…' : '작업지시 단위 (공정 미지정)'}</option>
+            {operations.map(op => (
+              <option key={op.id} value={op.id}>#{op.sequence} {op.routingStep?.operationName ?? ('공정 ' + op.sequence)}</option>
             ))}
           </select>
         </div>
@@ -248,6 +278,8 @@ function CloseModal({ ncr, onClose, onClosed }: { ncr: Ncr; onClose: () => void;
 
 // ── 메인 화면 ─────────────────────────────────────────────────
 export default function NcrScreen() {
+  const { can } = useAuth()
+  const canWrite = !DESIGN_DEMO_MODE && can('ncr:*')
   const [ncrs,      setNcrs]      = useState<Ncr[]>([])
   const [total,     setTotal]     = useState(0)
   const [page,      setPage]      = useState(1)
@@ -284,6 +316,7 @@ export default function NcrScreen() {
       <div>
         <div className="font-mono text-[11px]">{r.workOrder?.woNumber ?? '-'}</div>
         <div className="text-[10px] text-gray-400">{r.workOrder?.item.name}</div>
+        {r.operation && <div className="text-[10px] text-gray-600">{r.operation.routingStep?.operationName ?? ("공정 " + r.operation.sequence)}</div>}
       </div>
     )},
     { key: 'defectType', header: '유형', render: (r: Ncr) => (
@@ -304,7 +337,7 @@ export default function NcrScreen() {
     { key: 'actions', header: '', render: (r: Ncr) => (
       <div className="flex gap-1">
         {r.status !== 'CLOSED' && r.status !== 'SCRAPPED' && (
-          <button disabled={DESIGN_DEMO_MODE} onClick={e => { e.stopPropagation(); setCloseTarget(r) }}
+          <button disabled={!canWrite} onClick={e => { e.stopPropagation(); setCloseTarget(r) }}
             className="text-[10px] px-2 py-1 rounded border border-green-300 text-green-700 hover:bg-green-50">
             종결
           </button>
@@ -333,7 +366,7 @@ export default function NcrScreen() {
                 className="text-[11px] px-3 py-1.5 rounded border border-gray-300 text-gray-600 hover:bg-gray-50 flex items-center gap-1">
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> 새로고침
               </button>
-              <button disabled={DESIGN_DEMO_MODE} onClick={() => setShowCreate(true)}
+              <button disabled={!canWrite} onClick={() => setShowCreate(true)}
                 className="text-[11px] px-3 py-1.5 rounded bg-red-600 text-white hover:bg-red-700 flex items-center gap-1">
                 <Plus className="w-3.5 h-3.5" /> NCR 등록
               </button>
@@ -408,6 +441,7 @@ export default function NcrScreen() {
                 <span className="font-mono">{selected.workOrder?.woNumber}</span>
               </div>
               <div className="text-gray-400 text-[10px]">{selected.workOrder?.item.name}</div>
+              {selected.operation && <div className="text-[10px] text-gray-600">발생 공정: {selected.operation.routingStep?.operationName ?? ("공정 " + selected.operation.sequence)}</div>}
             </div>
             <div>
               <div className="text-[10px] text-gray-400">불량 유형 / 수량</div>
@@ -442,7 +476,7 @@ export default function NcrScreen() {
               {selected.closedAt && ` · 종결 ${fmt(selected.closedAt)}`}
             </div>
             {selected.status !== 'CLOSED' && selected.status !== 'SCRAPPED' && (
-              <button disabled={DESIGN_DEMO_MODE} onClick={() => setCloseTarget(selected)}
+              <button disabled={!canWrite} onClick={() => setCloseTarget(selected)}
                 className="w-full text-[11px] py-1.5 rounded bg-green-600 text-white hover:bg-green-700 flex items-center justify-center gap-1">
                 <CheckCircle className="w-3.5 h-3.5" /> NCR 종결
               </button>
@@ -452,14 +486,14 @@ export default function NcrScreen() {
       )}
 
       {/* 모달 */}
-      {showCreate && (
+      {showCreate && canWrite && (
         <CreateNcrModal
           open={showCreate}
           onClose={() => setShowCreate(false)}
           onCreated={refresh}
         />
       )}
-      {closeTarget && (
+      {closeTarget && canWrite && (
         <CloseModal
           ncr={closeTarget}
           onClose={() => setCloseTarget(null)}

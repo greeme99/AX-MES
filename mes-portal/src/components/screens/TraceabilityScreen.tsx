@@ -11,7 +11,7 @@ import {
   Box, MapPin, Tag, Layers, Users, RefreshCw, ArrowRight,
 } from 'lucide-react'
 import { useTraceability } from '@/hooks/useTraceability'
-import type { LotSearchResult, LotTraceOperation, WoStatus, OpStatus } from '@/lib/api-client'
+import { ncrApi, type Ncr, type LotSearchResult, type LotTraceOperation, type WoStatus, type OpStatus } from '@/lib/api-client'
 
 // ── 상수 ─────────────────────────────────────────────────────
 const WO_STATUS_LABEL: Record<WoStatus, string> = {
@@ -100,6 +100,43 @@ function SearchResultRow({
         {fmtDate(r.plannedStart)} → {fmtDate(r.plannedEnd)}
       </div>
     </button>
+  )
+}
+
+// LOT is resolved to its persisted WO. Query NCRs by that exact WO id.
+function LotNcrHistory({ workOrderId }: { workOrderId: string }) {
+  const [rows, setRows] = useState<Ncr[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    ncrApi.list({ workOrderId, limit: 50 })
+      .then(r => { if (!cancelled) { setRows(r.data); setTotal(r.total) } })
+      .catch(() => { if (!cancelled) setError(true) })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [workOrderId])
+  const statusLabel: Record<Ncr['status'], string> = { OPEN: '개설', REWORK_IN_PROGRESS: '재작업중', CLOSED: '종결', SCRAPPED: '폐기' }
+  return (
+    <section className="bg-white border border-gray-200 rounded-lg p-3 mb-4" aria-label="부적합 이력">
+      <h3 className="text-[11px] font-semibold text-gray-700 mb-2">NCR 부적합 이력 {loading || error ? '' : '(' + total + '건)'}</h3>
+      {loading ? <p className="text-[10px] text-gray-500">NCR 조회 중…</p> :
+       error ? <p className="text-[11px] text-red-600">부적합 이력을 불러오지 못했습니다.</p> :
+       rows.length === 0 ? <p className="text-[10px] text-gray-400">등록된 부적합 이력 없음</p> :
+       <div className="space-y-2">
+         {rows.map(r => <article key={r.id} className="border rounded p-2 text-[11px]">
+           <div className="flex flex-wrap gap-2 items-center">
+             <span className="font-mono font-semibold text-red-700">{r.ncrNumber}</span>
+             <span>{statusLabel[r.status]}</span>
+             <span>불량 {Number(r.defectQty)}</span>
+             <span>{r.operation?.routingStep?.operationName ?? (r.operation ? '공정 ' + r.operation.sequence : '작업지시 단위')}</span>
+           </div>
+           <p className="mt-1 text-gray-600 break-words">{r.description}</p>
+         </article>)}
+         {total > rows.length && <p className="text-[10px] text-gray-500">최근 {rows.length}건 표시 · 전체 {total}건</p>}
+       </div>}
+    </section>
   )
 }
 
@@ -456,6 +493,8 @@ export default function TraceabilityScreen() {
                   </div>
                 </div>
               </div>
+
+              <LotNcrHistory key={trace.id} workOrderId={trace.id} />
 
               {/* 공정 타임라인 */}
               <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-3 flex items-center gap-1.5">

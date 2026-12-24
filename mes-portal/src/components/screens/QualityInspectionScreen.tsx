@@ -8,6 +8,7 @@ import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 
 import { useState, useCallback, useEffect } from 'react'
 import { useInspections } from '@/hooks/useInspections'
+import { useAuth } from '@/hooks/useAuth'
 import { useWorkOrders }  from '@/hooks/useWorkOrders'
 import {
   inspectionApi,
@@ -89,7 +90,11 @@ function InspectionFormModal({
 
   useEffect(() => {
     if (!workOrderId) return
-    operationApi.listByWorkOrder(workOrderId).then(setOperations).catch(() => {})
+    let cancelled = false
+    operationApi.listByWorkOrder(workOrderId)
+      .then(rows => { if (!cancelled) setOperations(rows) })
+      .catch(() => { if (!cancelled) setErr('검사 공정을 불러오지 못했습니다.') })
+    return () => { cancelled = true }
   }, [workOrderId])
 
   // passQty 변경 시 result 자동 판정
@@ -98,7 +103,7 @@ function InspectionFormModal({
       const next = { ...prev, [key]: val }
       const inspected = key === 'inspectedQty' ? val : prev.inspectedQty
       const pass      = key === 'passQty'      ? val : prev.passQty
-      const fail      = Math.max(0, Number(inspected) - Number(pass))
+      const fail      = Math.max(0, Math.round(inspected * 1000) - Math.round(pass * 1000)) / 1000
       const result: QualityResult =
         pass >= inspected ? 'PASS' :
         pass === 0        ? 'FAIL' : 'CONDITIONAL'
@@ -109,9 +114,16 @@ function InspectionFormModal({
   const handleSubmit = async () => {
     if (!form.operationId) { setErr('공정을 선택하세요.'); return }
     if (form.inspectedQty <= 0) { setErr('검사수량을 입력하세요.'); return }
+    const validQuantity = (q: number) => Number.isFinite(q) && q >= 0 &&
+      q <= 999999999999.999 && Number(q.toFixed(3)) === q
+    if (!validQuantity(form.inspectedQty) || !validQuantity(form.passQty)) {
+      setErr('검사수량과 합격수량은 0 이상, 소수점 이하 최대 3자리여야 합니다.'); return
+    }
+    if (form.passQty > form.inspectedQty) { setErr('합격수량은 검사수량을 초과할 수 없습니다.'); return }
+    const failQty = (Math.round(form.inspectedQty * 1000) - Math.round(form.passQty * 1000)) / 1000
     try {
       setSaving(true); setErr(null)
-      await onSubmit(form)
+      await onSubmit({ ...form, failQty })
       onClose()
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : '저장 실패')
@@ -191,7 +203,7 @@ function InspectionFormModal({
               검사수량 <span className="text-red-500">*</span>
             </label>
             <input
-              type="number" min={0}
+              type="number" min={0} step="0.001"
               value={form.inspectedQty || ''}
               onChange={e => handleQtyChange('inspectedQty', Number(e.target.value))}
               className="w-full border border-gray-300 rounded px-3 py-1.5 text-[12px] outline-none focus:border-blue-400"
@@ -202,7 +214,7 @@ function InspectionFormModal({
               합격수량 <span className="text-red-500">*</span>
             </label>
             <input
-              type="number" min={0} max={form.inspectedQty}
+              type="number" min={0} step="0.001" max={form.inspectedQty}
               value={form.passQty || ''}
               onChange={e => handleQtyChange('passQty', Number(e.target.value))}
               className="w-full border border-gray-300 rounded px-3 py-1.5 text-[12px] outline-none focus:border-blue-400"
@@ -267,7 +279,9 @@ function InspectionFormModal({
 // 메인 화면
 // ─────────────────────────────────────────────────────────────
 export default function QualityInspectionScreen() {
-  const { data: workOrders } = useWorkOrders({ status: 'IN_PROGRESS', limit: 50 })
+  const { can } = useAuth()
+  const canWrite = !DESIGN_DEMO_MODE && can('quality:*')
+  const { data: workOrders } = useWorkOrders({ limit: 50 })
   const [woFilter,     setWoFilter]     = useState('')
   const [resultFilter, setResultFilter] = useState<QualityResult | ''>('')
   const [formOpen,     setFormOpen]     = useState(false)
@@ -284,6 +298,7 @@ export default function QualityInspectionScreen() {
   }, [woFilter, resultFilter, setFilter])
 
   const handleCreate = async (dto: CreateInspectionDto) => {
+    if (!canWrite || !woFilter) throw new Error('검사 등록 권한 또는 작업지시 선택이 필요합니다.')
     await create(dto)
   }
 
@@ -306,7 +321,8 @@ export default function QualityInspectionScreen() {
         <button onClick={refresh} className="p-1.5 rounded hover:bg-gray-100 text-gray-500">
           <RefreshCw className="w-3.5 h-3.5" />
         </button>
-        <Btn variant="primary" disabled={DESIGN_DEMO_MODE} onClick={() => setFormOpen(true)}>
+        {canWrite && !woFilter && <span className="text-[10px] text-gray-500">작업지시를 먼저 선택하세요.</span>}
+        <Btn variant="primary" disabled={!canWrite || !woFilter} onClick={() => { if (canWrite && woFilter) setFormOpen(true) }}>
           <Plus className="w-3.5 h-3.5" /> 검사 등록
         </Btn>
       </div>
@@ -454,7 +470,7 @@ export default function QualityInspectionScreen() {
       </div>
 
       {/* ── 검사 등록 모달 ── */}
-      {formOpen && (
+      {formOpen && canWrite && woFilter && (
         <InspectionFormModal
           workOrderId={woFilter}
           onSubmit={handleCreate}

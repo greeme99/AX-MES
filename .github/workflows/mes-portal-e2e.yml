@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [operation, session, bootstrap-role]
+        suite: [operation, session, bootstrap-role, quality]
     services:
       postgres:
         image: postgres:16
