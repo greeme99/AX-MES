@@ -38,8 +38,8 @@ async function check(id,fn){try{await fn();results.push({id,pass:true});console.
   await page.getByText('LOT 계보: P18-LOT-'+suffix,{exact:true}).waitFor({timeout:7000});await page.getByText('생산실적',{exact:true}).waitFor({timeout:5000});await page.getByText(/양품 8/).waitFor({timeout:7000});await page.getByText(/불량 2/).waitFor({timeout:7000});
  });
  await check('P18-04 viewer reads history but cannot report production results',async()=>{
-  await page.context().close();await login('p18-viewer',historyRoute);await page.goto(web.origin+historyRoute);await page.getByPlaceholder('LOT-… 또는 WO-…').fill('P18-LOT-'+suffix);await page.getByRole('button',{name:/P18-LOT-/}).click({timeout:8000});await page.getByText(/양품 8/).waitFor({timeout:7000});await page.getByText(/불량 2/).waitFor({timeout:7000});
-  assert.equal(await page.getByRole('button',{name:/실적 입력|결과 보고|등록/}).count(),0);const denied=await req('POST','/operations/'+operations[done.id].id+'/results',{goodQty:1,defectQty:0},viewer);assert.equal(denied.status,403);
+  await page.context().close();await login('p18-viewer',historyRoute);let writes=0;page.on('request',r=>{if(r.url().includes('/api/')&&['POST','PATCH','DELETE'].includes(r.method()))writes++});await page.goto(web.origin+historyRoute);await page.getByPlaceholder('LOT-… 또는 WO-…').fill('P18-LOT-'+suffix);await page.getByRole('button',{name:/P18-LOT-/}).click({timeout:8000});await page.getByText(/양품 8/).waitFor({timeout:7000});await page.getByText(/불량 2/).waitFor({timeout:7000});
+  assert.equal(writes,0,'viewer history inquiry must issue no write API requests');const denied=await req('POST','/operations/'+operations[done.id].id+'/results',{goodQty:1,defectQty:0},viewer);assert.equal(denied.status,403);
  });
  console.log(JSON.stringify(results));if(results.some(x=>!x.pass))process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await prisma.$disconnect()});
