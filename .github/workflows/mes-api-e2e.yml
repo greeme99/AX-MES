@@ -47,7 +47,7 @@ jobs:
       # Only on the fresh, isolated GitHub Actions service database.
       - run: npx prisma db push --skip-generate
       - name: Additive P25-to-P26 migration preserves synthetic data
-        if: matrix.suite == 'p26-code-master' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar' && github.base_ref != 'feat/p30-plan-exception-control' && github.base_ref != 'feat/p31-demand-forecast-integrity'
+        if: matrix.suite == 'p26-code-master' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar' && github.base_ref != 'feat/p30-plan-exception-control' && github.base_ref != 'feat/p31-demand-forecast-integrity' && github.base_ref != 'feat/p32-alarm-durability'
         run: bash test/p26-migration-preservation.sh
       - name: Additive P26-to-P27 migration preserves synthetic data
         if: matrix.suite == 'p27-inspection-mapping' && github.base_ref == 'feat/p26-code-registry'
