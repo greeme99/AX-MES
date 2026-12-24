@@ -99,11 +99,11 @@ export const MOCK_MAINTENANCE: MaintenanceRequest[] = [
 export const MOCK_SHIPMENTS: Shipment[] = [
   { id:'shp-1', shipmentId:'SH-001', shipDate:d(1), customer:'데모 고객 A', itemId:'item-1', item:{itemCode:'PA-1000',name:'전자제어모듈 A',unit:'EA'}, plannedQty:200, shippedQty:0,   progressRate:0,   carrier:'대한통운', status:'PLANNED',     createdAt:now, updatedAt:now },
   { id:'shp-2', shipmentId:'SH-002', shipDate:d(0), customer:'데모 고객 B', itemId:'item-2', item:{itemCode:'PA-2000',name:'센서 모듈 B',unit:'EA'},   plannedQty:150, shippedQty:150, progressRate:100, carrier:'CJ물류',   status:'COMPLETED',   createdAt:now, updatedAt:now },
-  { id:'shp-3', shipmentId:'SH-003', shipDate:d(2), customer:'데모 고객 C',itemId:'item-3', item:{itemCode:'PA-3000',name:'배터리팩 C',unit:'EA'},    plannedQty:100, shippedQty:60,  progressRate:60,  carrier:'롯데글로벌', status:'PARTIAL',   createdAt:now, updatedAt:now },
+  { id:'shp-3', shipmentId:'SH-003', shipDate:d(2), customer:'데모 고객 C',itemId:'item-3', item:{itemCode:'PA-3000',name:'배터리팩 C',unit:'EA'},    plannedQty:100, shippedQty:60,  progressRate:60,  palletId:'PAL-DEMO-003', lotId:'LOT-DEMO-003', carrier:'롯데글로벌', status:'PARTIAL',   createdAt:now, updatedAt:now },
 ]
 
 export const MOCK_SHIPMENT_SUMMARY: ShipmentSummary = {
-  total:14, planned:5, inProgress:2, partial:3, completed:4, cancelled:0, todayShipped:210, planAchieveRate:78.5,
+  total:3, planned:1, inProgress:0, partial:1, completed:1, cancelled:0, businessDate:now.slice(0,10), todayCount:1, todayPlanned:150, todayShipped:150, todayByUnit:[{unit:'EA',plannedQty:150,shippedQty:150,planAchieveRate:100}], planAchieveRate:100,
 }
 
 // ── LogisticsMoves ────────────────────────────────────────────

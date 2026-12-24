@@ -57,9 +57,13 @@ export function demoRead(path: string): unknown {
     case '/documents/summary': return {total:documents.length,draft:0,review:0,approved:documents.length,obsolete:0}
     case '/kpi/tact-time': return m.MOCK_TACT_TIME
     case '/kpi/production-analysis': return m.MOCK_PROD_ANALYSIS
-    case '/shipments': return page(m.MOCK_SHIPMENTS.filter(x=>matches(q,'status',x.status)&&contains(q.get('customer'),x.customer)&&dateMatches(q,x.shipDate)),q)
-    case '/shipments/summary': {const r=m.MOCK_SHIPMENTS;const today=r.filter(x=>x.shipDate.slice(0,10)===now.slice(0,10));const planned=today.reduce((s,x)=>s+x.plannedQty,0);const shipped=today.reduce((s,x)=>s+x.shippedQty,0);return {total:r.length,planned:r.filter(x=>x.status==='PLANNED').length,inProgress:r.filter(x=>x.status==='IN_PROGRESS').length,partial:r.filter(x=>x.status==='PARTIAL').length,completed:r.filter(x=>x.status==='COMPLETED').length,cancelled:r.filter(x=>x.status==='CANCELLED').length,todayShipped:shipped,planAchieveRate:percent(shipped,planned)}}
-    case '/shipments/by-item': return m.MOCK_SHIPMENTS.map(x=>({itemCode:x.item.itemCode,itemName:x.item.name,plannedQty:x.plannedQty,shippedQty:x.shippedQty,achieveRate:percent(x.shippedQty,x.plannedQty),count:1,byCustomer:{[x.customer]:x.shippedQty}}))
+    case '/shipments': return page(m.MOCK_SHIPMENTS.filter(x=>matches(q,'status',x.status)&&contains(q.get('customer'),x.customer)&&dateMatches(q,x.shipDate)
+      && contains(q.get('q'),x.shipmentId,x.customer,x.item.itemCode,x.item.name,x.lotId,x.palletId)
+      && (q.get('scope')!=='plan'||['PLANNED','IN_PROGRESS','PARTIAL'].includes(x.status))
+      && (q.get('scope')!=='result'||['PARTIAL','COMPLETED'].includes(x.status))
+      && (q.get('scope')!=='pallet'||!!x.palletId)),q)
+    case '/shipments/summary': {const r=m.MOCK_SHIPMENTS;const today=r.filter(x=>x.shipDate.slice(0,10)===now.slice(0,10));const planned=today.reduce((s,x)=>s+x.plannedQty,0);const shipped=today.reduce((s,x)=>s+x.shippedQty,0);return {total:r.length,planned:r.filter(x=>x.status==='PLANNED').length,inProgress:r.filter(x=>x.status==='IN_PROGRESS').length,partial:r.filter(x=>x.status==='PARTIAL').length,completed:r.filter(x=>x.status==='COMPLETED').length,cancelled:r.filter(x=>x.status==='CANCELLED').length,businessDate:now.slice(0,10),todayCount:today.length,todayPlanned:planned,todayShipped:shipped,todayByUnit:today.length?[{unit:'EA',plannedQty:planned,shippedQty:shipped,planAchieveRate:percent(shipped,planned)}]:[],planAchieveRate:percent(shipped,planned)}}
+    case '/shipments/by-item': return m.MOCK_SHIPMENTS.map(x=>({itemCode:x.item.itemCode,itemName:x.item.name,unit:x.item.unit,plannedQty:x.plannedQty,shippedQty:x.shippedQty,achieveRate:percent(x.shippedQty,x.plannedQty),count:1,byCustomer:{[x.customer]:x.shippedQty}}))
     case '/inventory/stocks': return m.MOCK_STOCKS.filter(x=>matches(q,'locationCode',x.locationCode)&&(q.get('shortageOnly')!=='true'||x.isShortage)&&contains(q.get('q'),x.itemCode,x.itemName,x.locationCode,x.lotNo))
     case '/inventory/wip': return m.MOCK_WIP.filter(x=>matches(q,'workOrderId',x.workOrderId))
     case '/inventory/movements': return movements.filter(x=>matches(q,'stockId',x.stockId)&&(!q.get('itemId')||m.MOCK_STOCKS.some(s=>s.id===x.stockId&&s.itemId===q.get('itemId')))).slice(0,Number(q.get('limit'))||200)

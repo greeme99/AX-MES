@@ -107,6 +107,8 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'log-045': () => <ShipmentScreen initialTab="today" />,        // 당일 출하 모수현황
   'log-010': LogisticsMoveScreen,   // 이동지시 처리현황
   'log-011': () => <LogisticsMoveScreen initialTab="inout" />,   // 이동지시 입출고현황
+  'log-012': () => <LogisticsMoveScreen initialTab="history" />, // 이동지시 기록 조회 (전표 원문 아님)
+  'log-062': () => <ShipmentScreen initialTab="pallet" />, // 실제 출하 Pallet/LOT 기록
   'log-060': InventoryScreen,       // 재고/WIP 현황 (Phase A)
 
   // ── Phase B: 생산오더 (ERP 수주) ────────────────────

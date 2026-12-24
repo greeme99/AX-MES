@@ -1124,13 +1124,18 @@ export interface ShipmentSummary {
   partial:         number
   completed:       number
   cancelled:       number
+  businessDate: string
+  todayCount: number
+  todayPlanned: number
   todayShipped:    number
+  todayByUnit: { unit: string; plannedQty: number; shippedQty: number; planAchieveRate: number }[]
   planAchieveRate: number
 }
 
 export interface ShipmentByItem {
   itemCode:    string
   itemName:    string
+  unit: string
   plannedQty:  number
   shippedQty:  number
   achieveRate: number
@@ -1150,6 +1155,8 @@ export interface LogisticsMove {
   qty:            number
   uom:            string
   moveType:       string
+  sourceStatus?: string
+  sourceMoveType?: string
   deviceId?:      string
   automationFlag: boolean
   status:         string
@@ -1169,6 +1176,7 @@ export interface MoveSummary {
 export const shipmentApi = {
   list(params?: {
     status?: ShipmentStatus; customer?: string
+    q?: string; scope?: 'plan' | 'result' | 'pallet'
     dateFrom?: string; dateTo?: string
     page?: number; limit?: number
   }) {
@@ -1182,11 +1190,16 @@ export const shipmentApi = {
   },
   listMoves(params?: {
     status?: string; moveType?: string
+    q?: string; scope?: 'processing' | 'inout' | 'history'
     dateFrom?: string; dateTo?: string
     page?: number; limit?: number
   }) {
     if (DESIGN_DEMO_MODE) {
+      const q = params?.q?.trim().toLowerCase()
       const rows = MOCK_LOGISTICS.filter(move =>
+        (params?.scope !== 'processing' || ['PENDING','ASSIGNED','IN_TRANSIT','DELAYED'].includes(move.status)) &&
+        (params?.scope !== 'inout' || ['INBOUND','OUTBOUND'].includes(move.moveType)) &&
+        (!q || [move.moveId,move.item.itemCode,move.item.name,move.sourceLocation,move.targetLocation,move.lotId].some(v=>v?.toLowerCase().includes(q))) &&
         (!params?.status || move.status === params.status) &&
         (!params?.moveType || move.moveType === params.moveType) &&
         demoDateMatches(move.moveDate, params?.dateFrom, params?.dateTo)

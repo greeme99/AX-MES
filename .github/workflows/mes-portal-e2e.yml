@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [operation, session, bootstrap-role, quality, material]
+        suite: [operation, session, bootstrap-role, quality, material, logistics]
     services:
       postgres:
         image: postgres:16
@@ -73,6 +73,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://mes_test:ci_test_only@127.0.0.1:55432/mes_e2e
       MES_E2E: '1'
+      TZ: Asia/Seoul # synthetic business-day boundary test only
       AUTH_MODE: legacy
       JWT_SECRET: isolated-ci-jwt-secret-only-at-least-32-characters
       SETUP_ADMIN_SECRET: isolated-ci-setup-only
@@ -88,10 +89,10 @@ jobs:
       OUTBOX_RELAY_MS: '3600000'
     steps:
       - uses: actions/checkout@v4
-      # Pin separately reviewed P5-A backend (#11) while portal and backend stacks are independent.
+      # Pin separately reviewed P6-A backend (#13) while portal and backend stacks are independent.
       - uses: actions/checkout@v4
         with:
-          ref: 56a1e62ceeaf661ad2a34d2fd7a42e8051c51785
+          ref: a1d4196f31a0b7fb636a7e19d559606850dade81
           path: backend-snapshot
       - uses: actions/setup-node@v4
         with:
