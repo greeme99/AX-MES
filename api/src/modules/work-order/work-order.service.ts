@@ -244,7 +244,12 @@ export class WorkOrderService {
       // Use the final operation's aggregate, never sum intermediate operations.
       if (dto.status === WorkOrderStatus.COMPLETED && updated.productionOrderId) {
         const parent = await tx.productionOrder.findUniqueOrThrow({ where: { id: updated.productionOrderId } })
-        const final = await tx.operation.findFirst({ where: { workOrderId: id }, orderBy: { sequence: 'desc' } })
+        const final = await tx.operation.findFirst({ where: { workOrderId: id }, orderBy: { sequence: 'desc' },
+          include: { routingStep: { select: { operationCode: true, sequence: true } } } })
+        const stepCode = final?.routingStep?.operationCode?.trim()
+        // A missing or inconsistent routing reference is not evidence. Send the receipt without the pair.
+        const evidence = final && stepCode && final.sequence > 0 && final.routingStep?.sequence === final.sequence
+          ? { finalOperationCode: stepCode, finalOperationSequence: final.sequence } : {}
         const sums = final ? await tx.productionResult.aggregate({
           where: { operationId: final.id }, _sum: { goodQty: true, defectQty: true },
         }) : null
@@ -256,6 +261,7 @@ export class WorkOrderService {
           goodQty: sums?._sum.goodQty?.toString() ?? '0',
           defectQty: sums?._sum.defectQty?.toString() ?? '0',
           finalOperationStatus: final?.status ?? 'MISSING',
+          ...evidence,
           completedAt: now.toISOString(),
           businessDate: businessDate.slice(0,4)+'-'+businessDate.slice(4,6)+'-'+businessDate.slice(6,8),
         })
