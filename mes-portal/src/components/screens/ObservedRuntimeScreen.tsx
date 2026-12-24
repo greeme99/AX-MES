@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { machineApi, type Machine } from '@/lib/api-client'
-import { Clock3, RefreshCw, AlertCircle } from 'lucide-react'
+import { Clock, RefreshCw, AlertCircle } from 'lucide-react'
 type ObservedDay={machineId:string;date:string;timeZone:string;metricDefinition:string;totalMin:number;observedMin:number;unobservedMin:number;statusMinutes:Record<string,number>;runningMin:number}
 export default function ObservedRuntimeScreen(){const[machines,setMachines]=useState<Machine[]>([]),[selected,setSelected]=useState(''),[day,setDay]=useState<ObservedDay|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(true),[refresh,setRefresh]=useState(0)
 useEffect(()=>{let active=true;setBusy(true);setError('');machineApi.list({page:1,limit:100}).then(async result=>{if(!active)return;const rows=result.data??[];setMachines(rows);const id=rows.some(row=>row.id===selected)?selected:rows[0]?.id??'';setSelected(id);if(id)setDay(await machineApi.observedDay(id));else setDay(null)}).catch(e=>{if(active){setDay(null);setError(e instanceof Error?e.message:'관측시간 조회 실패')}}).finally(()=>{if(active)setBusy(false)});return()=>{active=false}},[refresh,selected])
