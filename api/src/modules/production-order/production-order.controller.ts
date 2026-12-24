@@ -29,8 +29,8 @@ export class ProductionOrderController {
   ) {
     return this.svc.findAll({
       status, q, dueFrom, dueTo,
-      page: page ? parseInt(page) : undefined,
-      limit: limit ? parseInt(limit) : undefined,
+      page: page !== undefined ? Number(page) : undefined,
+      limit: limit !== undefined ? Number(limit) : undefined,
     })
   }
 
