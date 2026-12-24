@@ -18,7 +18,8 @@ async function check(id,fn){try{await fn();results.push({id,pass:true});console.
   {machineId:machine.id,status:'RUNNING',startedAt:new Date(midnight.getTime()+5*60000),endedAt:null,reason:'synthetic overlapping duplicate interval'},
  ]});
  const itemA=await prisma.item.create({data:{itemCode:'P19-EA-'+suffix,name:'P19 synthetic EA item',itemType:'PRODUCT',unit:'EA'}});
- const itemB=await prisma.item.create({data:{itemCode:'P19-KG-'+suffix,name:'P19 synthetic KG item',itemType:'PRODUCT',unit:'KG'}});\n const itemC=await prisma.item.create({data:{itemCode:'P19-BOX-'+suffix,name:'P19 zero-output item',itemType:'PRODUCT',unit:'BOX'}});
+ const itemB=await prisma.item.create({data:{itemCode:'P19-KG-'+suffix,name:'P19 synthetic KG item',itemType:'PRODUCT',unit:'KG'}});
+ const itemC=await prisma.item.create({data:{itemCode:'P19-BOX-'+suffix,name:'P19 zero-output item',itemType:'PRODUCT',unit:'BOX'}});
  const rows=[];
  for(const [item,mark] of [[itemA,'A'],[itemB,'B'],[itemC,'C']]){
   const routing=await prisma.routing.create({data:{itemId:item.id,version:'1',steps:{create:[{sequence:1,operationCode:'P19-FINAL',operationName:'P19 final step',workCenterId:wc.id}]}}});
