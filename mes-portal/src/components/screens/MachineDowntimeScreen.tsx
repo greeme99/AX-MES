@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, Clock3, RefreshCw, Wrench, CircleStop, Play } from 'lucide-react'
+import { AlertCircle, Clock, RefreshCw, Wrench, XCircle, CheckCircle } from 'lucide-react'
 import { DESIGN_DEMO_MODE, machineApi, type Machine, type MachineStatusLog, type MachineStatus } from '@/lib/api-client'
 import { useAuth } from '@/hooks/useAuth'
 
@@ -80,8 +80,8 @@ export default function MachineDowntimeScreen({ mode = 'equipment-downtime' }: {
               <label className="flex min-w-64 flex-1 flex-col gap-1 text-[11px] text-gray-600">상태 변경 사유
                 <input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder={canResume ? '복귀 사유를 입력하세요' : '정지 사유를 입력하세요'} className="rounded border px-3 py-2 text-xs" />
               </label>
-              {canStartStop && <button type="button" disabled={saving || !reason.trim()} onClick={() => void change('DOWN')} className="inline-flex items-center gap-2 rounded bg-rose-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"><CircleStop className="h-4 w-4" />정지 등록</button>}
-              {canResume && <button type="button" disabled={saving || !reason.trim()} onClick={() => void change('IDLE')} className="inline-flex items-center gap-2 rounded bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"><Play className="h-4 w-4" />가동 복귀</button>}
+              {canStartStop && <button type="button" disabled={saving || !reason.trim()} onClick={() => void change('DOWN')} className="inline-flex items-center gap-2 rounded bg-rose-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"><XCircle className="h-4 w-4" />정지 등록</button>}
+              {canResume && <button type="button" disabled={saving || !reason.trim()} onClick={() => void change('IDLE')} className="inline-flex items-center gap-2 rounded bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"><CheckCircle className="h-4 w-4" />가동 복귀</button>}
             </>
           )}
           {DESIGN_DEMO_MODE && <span className="text-[11px] text-indigo-700">데모 조회 전용</span>}
@@ -95,7 +95,7 @@ export default function MachineDowntimeScreen({ mode = 'equipment-downtime' }: {
              {history.map(row => <article key={row.id} className="grid gap-2 px-4 py-3 text-xs md:grid-cols-[1fr_1fr_1fr_2fr]">
                <div><span className="text-gray-400">정지 시작</span><div className="font-medium">{fmt(row.startedAt)}</div></div>
                <div><span className="text-gray-400">종료 시각</span><div className="font-medium">{row.endedAt ? fmt(row.endedAt) : '진행 중'}</div></div>
-               <div><span className="text-gray-400">경과</span><div className="inline-flex items-center gap-1 font-medium"><Clock3 className="h-3 w-3" />{minutes(row.startedAt, row.endedAt)}분</div></div>
+               <div><span className="text-gray-400">경과</span><div className="inline-flex items-center gap-1 font-medium"><Clock className="h-3 w-3" />{minutes(row.startedAt, row.endedAt)}분</div></div>
                <div><span className="text-gray-400">입력 사유</span><div className="font-medium">{row.reason?.trim() || '사유 미입력'}</div></div>
              </article>)}
            </div>}
