@@ -325,7 +325,7 @@ export default function NcrScreen({ reworkOnly = false }: { reworkOnly?: boolean
   async function linkSelectedRework() {
     if (!selected || !reworkWoId || !canWrite) return
     setLinkBusy(true); setLinkError(null)
-    try { await ncrApi.linkReworkWo(selected.id, reworkWoId); refresh(); setSelected(null) }
+    try { const linked = await ncrApi.linkReworkWo(selected.id, reworkWoId); refresh(); setSelected(linked) }
     catch (e) { setLinkError(e instanceof Error ? e.message : '재작업 WO 연결 실패') }
     finally { setLinkBusy(false) }
   }
