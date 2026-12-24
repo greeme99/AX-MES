@@ -26,8 +26,7 @@ async function check(id,fn){try{await fn();results.push({id,pass:true});console.
  await login('p18-manager',leadRoute);
  await check('P18-01 completed WO lead time uses absolute timestamps and remains per-WO',async()=>{
   await page.getByRole('heading',{name:'Lead Time 분석'}).waitFor({timeout:8000});const rows=page.locator('tbody tr[data-wo-id]');await page.locator('tr[data-wo-id="'+done.id+'"]').waitFor({timeout:8000});assert.equal(await rows.count(),3);
-  const row=page.locator('tr[data-wo-id="'+done.id+'"]');await row.getByText('2.00시간 (120분)',{exact:true}).waitFor({timeout:5000});await row.getByText('3.00시간 (180분)',{exact:true}).waitFor({timeout:5000});await row.getByText('완료 2.00시간 (120분)',{exact:true}).waitFor({timeout:5000});
-  const running=page.locator('tr[data-wo-id="'+active.id+'"]');await running.getByText(/^진행 중 경과 /).waitFor({timeout:5000});await running.getByText('기간 데이터 없음\/오류',{exact:true}).count().then(n=>assert.equal(n,0));
+  const row=page.locator('tr[data-wo-id="'+done.id+'"]');await row.getByText('완료 2.00시간 (120분)',{exact:true}).waitFor({timeout:5000});await row.getByText('3.00시간 (180분)',{exact:true}).waitFor({timeout:5000});const running=page.locator('tr[data-wo-id="'+active.id+'"]');await running.getByText(/^진행 중 경과 /).waitFor({timeout:5000});await running.getByText('기간 데이터 없음\/오류',{exact:true}).count().then(n=>assert.equal(n,0));
   const zeroRow=page.locator('tr[data-wo-id="'+zero.id+'"]');await zeroRow.getByText('기간 데이터 없음/오류',{exact:true}).waitFor({timeout:5000});assert.notEqual(await row.getAttribute('data-wo-id'),await running.getAttribute('data-wo-id'));
  });
  await check('P18-02 search and status filters handle no rows and keep units per work order',async()=>{
@@ -36,10 +35,10 @@ async function check(id,fn){try{await fn();results.push({id,pass:true});console.
  });
  await check('P18-03 production history uses actual LOT trace and reported result',async()=>{
   await page.goto(web.origin+historyRoute);await page.getByPlaceholder('LOT-… 또는 WO-…').fill('P18-LOT-'+suffix);await page.getByRole('button',{name:/P18-LOT-/}).click({timeout:8000});
-  await page.getByText('LOT 계보: P18-LOT-'+suffix,{exact:true}).waitFor({timeout:7000});await page.getByText('Synthetic production history',{exact:true}).waitFor({timeout:7000});await page.getByText('양품',{exact:false}).waitFor({timeout:5000});await page.getByText('생산실적',{exact:true}).waitFor({timeout:5000});
+  await page.getByText('LOT 계보: P18-LOT-'+suffix,{exact:true}).waitFor({timeout:7000});await page.getByText('생산실적',{exact:true}).waitFor({timeout:5000});await page.getByText(/양품 8/).waitFor({timeout:7000});await page.getByText(/불량 2/).waitFor({timeout:7000});
  });
  await check('P18-04 viewer reads history but cannot report production results',async()=>{
-  await page.context().close();await login('p18-viewer',historyRoute);await page.goto(web.origin+historyRoute);await page.getByPlaceholder('LOT-… 또는 WO-…').fill('P18-LOT-'+suffix);await page.getByRole('button',{name:/P18-LOT-/}).click({timeout:8000});await page.getByText('Synthetic production history',{exact:true}).waitFor({timeout:7000});
+  await page.context().close();await login('p18-viewer',historyRoute);await page.goto(web.origin+historyRoute);await page.getByPlaceholder('LOT-… 또는 WO-…').fill('P18-LOT-'+suffix);await page.getByRole('button',{name:/P18-LOT-/}).click({timeout:8000});await page.getByText(/양품 8/).waitFor({timeout:7000});await page.getByText(/불량 2/).waitFor({timeout:7000});
   assert.equal(await page.getByRole('button',{name:/실적 입력|결과 보고|등록/}).count(),0);const denied=await req('POST','/operations/'+operations[done.id].id+'/results',{goodQty:1,defectQty:0},viewer);assert.equal(denied.status,403);
  });
  console.log(JSON.stringify(results));if(results.some(x=>!x.pass))process.exitCode=1;
