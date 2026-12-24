@@ -149,6 +149,7 @@ model WorkCenter {
   machines      Machine[]
   routingSteps  RoutingStep[]
   operations    Operation[]
+  qualityImprovementCases QualityImprovementCase[]
 
   @@index([code])
 }
@@ -492,8 +493,85 @@ model NonConformanceReport {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 
+  qualityImprovementCases QualityImprovementCase[]
+
   @@index([workOrderId])
   @@index([status])
+}
+
+
+/// Internal improvement tracking only; does not approve corrective action or change NCR disposition.
+model QualityImprovementCase {
+  id              String   @id @default(cuid())
+  caseCode        String   @unique
+  title           String
+  description     String?
+  workCenterId    String
+  workCenter      WorkCenter @relation(fields: [workCenterId], references: [id], onDelete: Restrict)
+  ownerId         String
+  owner           User @relation("QualityImprovementOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  ownerName       String
+  dueAt           DateTime?
+  sourceNcrId     String?
+  sourceNcr       NonConformanceReport? @relation(fields: [sourceNcrId], references: [id], onDelete: Restrict)
+  evidenceDocumentId String?
+  evidenceDocument Document? @relation("QualityImprovementCaseEvidence", fields: [evidenceDocumentId], references: [id], onDelete: Restrict)
+  status          String @default("OPEN") // Internal follow-up only; not corrective-action approval.
+  revision        Int @default(1)
+  createdById     String
+  createdByName   String
+  updatedById     String
+  updatedByName   String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  activities      QualityImprovementActivity[]
+  history         QualityImprovementHistory[] @relation("QualityImprovementCaseHistory")
+  @@index([workCenterId, status, dueAt])
+  @@index([ownerId, status])
+  @@index([sourceNcrId])
+}
+
+model QualityImprovementActivity {
+  id                String @id @default(cuid())
+  caseId            String
+  improvementCase   QualityImprovementCase @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  activityCode      String
+  title             String
+  description       String?
+  ownerId           String
+  owner             User @relation("QualityImprovementActivityOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  ownerName         String
+  dueAt             DateTime?
+  evidenceDocumentId String?
+  evidenceDocument  Document? @relation("QualityImprovementActivityEvidence", fields: [evidenceDocumentId], references: [id], onDelete: Restrict)
+  status            String @default("OPEN") // DONE means the activity record is marked done, not effectiveness verified.
+  revision          Int @default(1)
+  createdById       String
+  createdByName     String
+  updatedById       String
+  updatedByName     String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  history           QualityImprovementHistory[] @relation("QualityImprovementActivityHistory")
+  @@unique([caseId, activityCode])
+  @@index([ownerId, status, dueAt])
+}
+
+model QualityImprovementHistory {
+  id          String @id @default(cuid())
+  caseId      String?
+  improvementCase QualityImprovementCase? @relation("QualityImprovementCaseHistory", fields: [caseId], references: [id], onDelete: Restrict)
+  activityId  String?
+  activity    QualityImprovementActivity? @relation("QualityImprovementActivityHistory", fields: [activityId], references: [id], onDelete: Restrict)
+  action      String
+  revision    Int
+  actorId     String
+  actorName   String
+  beforeJson  Json?
+  afterJson   Json
+  createdAt   DateTime @default(now())
+  @@index([caseId, createdAt])
+  @@index([activityId, createdAt])
 }
 
 // ─────────────────────────────────────────────
@@ -608,6 +686,9 @@ model User {
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
+  qualityImprovementCases QualityImprovementCase[] @relation("QualityImprovementOwner")
+  qualityImprovementActivities QualityImprovementActivity[] @relation("QualityImprovementActivityOwner")
+
   @@index([roleId])
   @@index([status])
 }
@@ -664,6 +745,9 @@ model Document {
   @@index([type])
   @@index([status])
   @@index([workCenterId])
+  improvementEvidenceCases QualityImprovementCase[] @relation("QualityImprovementCaseEvidence")
+  improvementEvidenceActivities QualityImprovementActivity[] @relation("QualityImprovementActivityEvidence")
+
   @@index([itemId])
 }
 

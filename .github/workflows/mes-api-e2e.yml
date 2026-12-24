@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping]
+        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement]
     services:
       postgres:
         image: postgres:16
@@ -52,6 +52,9 @@ jobs:
       - name: Additive P26-to-P27 migration preserves synthetic data
         if: matrix.suite == 'p27-inspection-mapping'
         run: bash test/p27-migration-preservation.sh
+      - name: Additive P27-to-P28 migration preserves synthetic data
+        if: matrix.suite == 'p28-quality-improvement'
+        run: bash test/p28-migration-preservation.sh
       - name: HTTP workflow and transaction invariants
         shell: bash
         run: |
