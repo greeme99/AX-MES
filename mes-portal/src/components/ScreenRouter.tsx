@@ -13,6 +13,7 @@ const OperationScreen     = lazy(() => import('@/components/screens/OperationScr
 const MachineScreen       = lazy(() => import('@/components/screens/MachineScreen'))
 const EquipmentMasterScreen = lazy(() => import('@/components/screens/EquipmentMasterScreen'))
 const EquipmentItemReferenceScreen = lazy(() => import('@/components/screens/EquipmentItemReferenceScreen'))
+const SparePartsStockScreen = lazy(() => import('@/components/screens/SparePartsStockScreen'))
 const MachineEventScreen = lazy(() => import('@/components/screens/MachineEventScreen'))
 const ObservedRuntimeScreen = lazy(() => import('@/components/screens/ObservedRuntimeScreen'))
 const MachineDowntimeScreen = lazy(() => import('@/components/screens/MachineDowntimeScreen'))
@@ -68,6 +69,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'mrm-010':      EquipmentMasterScreen, // 장비 기준정보 (Machine contract)
   'mrm-011':      () => <EquipmentItemReferenceScreen kind="JIG" />,
   'mrm-012':      () => <EquipmentItemReferenceScreen kind="SPARE_PART" />,
+  'eqp-010':      SparePartsStockScreen, // 기준 연결된 예비부품의 위치·LOT별 실제 재고 조회
   'prod-031':     MachineEventScreen, // 저장된 설비 이벤트만
 
   // ── MRM > 기준정보(MES) ────────────────────────

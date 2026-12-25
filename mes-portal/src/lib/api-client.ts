@@ -594,6 +594,7 @@ export interface EquipmentItemReference {
 }
 export const equipmentItemReferenceApi = {
   list:(params?:{machineId?:string;kind?:EquipmentItemReferenceKind;activeOnly?:boolean})=>api.get<EquipmentItemReference[]>('/machines/item-references',params),
+  page:(params:{machineId:string;kind:EquipmentItemReferenceKind;activeOnly:boolean;search?:string;page:number;limit:number})=>api.get<PaginatedResponse<EquipmentItemReference>>('/machines/item-references',params),
   history:(id:string)=>api.get<Array<{id:string;action:string;revision:number;actorId:string;actorName:string;createdAt:string}>>('/machines/item-references/'+id+'/history'),
   create:(body:{machineId:string;itemId:string;kind:EquipmentItemReferenceKind;maintenanceRequestId?:string;note?:string})=>api.post<EquipmentItemReference>('/machines/item-references',body),
   update:(id:string,body:{revision:number;note?:string|null;isActive?:boolean})=>api.patch<EquipmentItemReference>('/machines/item-references/'+id,body),
@@ -1604,8 +1605,11 @@ export interface CreateMovementDto {
 }
 
 export const inventoryApi = {
-  stocks(params?: { q?: string; locationCode?: string; shortageOnly?: boolean }) {
+  stocks(params?: { q?: string; itemId?: string; locationCode?: string; shortageOnly?: boolean }) {
     return api.get<InventoryStock[]>('/inventory/stocks', params as any)
+  },
+  stocksPage(params: { itemId: string; page: number; limit: number }) {
+    return api.get<PaginatedResponse<InventoryStock>>('/inventory/stocks', params as any)
   },
   wip(workOrderId?: string) {
     return api.get<WipRow[]>('/inventory/wip', workOrderId ? { workOrderId } : undefined)

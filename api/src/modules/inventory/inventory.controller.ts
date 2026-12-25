@@ -10,16 +10,26 @@ export class InventoryController {
   constructor(private readonly svc: InventoryService) {}
 
   @Get('stocks')
-  @ApiOperation({ summary: '재고 목록 (품목검색/위치/부족만 필터)' })
+  @ApiOperation({ summary: '재고 목록 (품목검색/품목ID/위치/부족만 필터)' })
   @ApiQuery({ name: 'q', required: false })
+  @ApiQuery({ name: 'itemId', required: false })
   @ApiQuery({ name: 'locationCode', required: false })
   @ApiQuery({ name: 'shortageOnly', required: false })
+  @ApiQuery({ name: 'page', required: false, description: 'page와 limit을 함께 지정하면 bounded PagedResult 응답' })
+  @ApiQuery({ name: 'limit', required: false })
   findStocks(
     @Query('q') q?: string,
+    @Query('itemId') itemId?: string,
     @Query('locationCode') locationCode?: string,
     @Query('shortageOnly') shortageOnly?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.svc.findStocks({ q, locationCode, shortageOnly: shortageOnly === 'true' })
+    return this.svc.findStocks({
+      q, itemId, locationCode, shortageOnly: shortageOnly === 'true',
+      page: page === undefined ? undefined : Number(page),
+      limit: limit === undefined ? undefined : Number(limit),
+    })
   }
 
   @Get('wip')

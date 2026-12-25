@@ -72,8 +72,22 @@ export class MachineController {
 
 
   @Get('item-references')
-  listItemReferences(@Query('machineId') machineId?: string, @Query('kind') kind?: EquipmentItemReferenceKind, @Query('activeOnly') activeOnly?: string) {
-    return this.machineService.listEquipmentItemReferences({ machineId, kind, activeOnly: activeOnly === 'true' })
+  listItemReferences(
+    @Query('machineId') machineId?: string,
+    @Query('kind') kind?: EquipmentItemReferenceKind,
+    @Query('activeOnly') activeOnly?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.machineService.listEquipmentItemReferences({
+      machineId,
+      kind,
+      activeOnly: activeOnly === 'true',
+      search,
+      page: page === undefined ? undefined : Number(page),
+      limit: limit === undefined ? undefined : Number(limit),
+    })
   }
 
   @Get('item-references/:id/history')
