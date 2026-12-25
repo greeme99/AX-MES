@@ -39,13 +39,14 @@ async function main(){
  await page.route(routeUrl,async route=>{
   sent.push(route.request().postDataJSON());const actual=await route.fetch();
   assert.equal(actual.status(),201,'server accepted the first report and duplicate retry');
-  const actualBody=await actual.json(),result=actualBody?.data?.data??actualBody?.data??actualBody?.result??actualBody;acceptedIds.push(result.id);
-  assert.ok(result.id,`server response includes the durable production result id: ${JSON.stringify(actualBody)}`);
+  const actualBody=await actual.json(),result=actualBody?.data?.data??actualBody?.data?.result??actualBody?.data??actualBody?.result??actualBody;acceptedIds.push(result?.id??null);
+  console.log('P42 synthetic HTTP response',JSON.stringify(actualBody));
   if(loseFirstResponse){loseFirstResponse=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Synthetic response lost after server commit'})});return}
   await route.fulfill({status:actual.status(),headers:actual.headers(),body:JSON.stringify(actualBody)});
  });
  await modal.getByRole('button',{name:'실적 보고',exact:true}).click();
  await page.getByText(/이전 제출 응답을 확인하지 못했습니다/).waitFor();
+ assert.ok(acceptedIds[0],`HTTP 201 response has no result id; response count=${acceptedIds.length}`);
  const accepted=await prisma.productionResult.findUnique({where:{id:acceptedIds[0]}});
  assert.ok(accepted,`HTTP 201 result ${acceptedIds[0]} is durable in the synthetic database`);
  assert.equal(accepted.operationId,op.id);
