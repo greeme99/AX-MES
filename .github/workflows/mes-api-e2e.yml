@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p33-release-candidate]
+        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p33-release-candidate, p36-equipment-items]
     services:
       postgres:
         image: postgres:16
@@ -72,7 +72,7 @@ jobs:
       - name: Main baseline to P32 cumulative additive migrations preserve seeded data
         if: matrix.suite == 'p33-release-candidate'
         run: bash test/p33-cumulative-migration-preservation.sh
-      - name: HTTP workflow and transaction invariants
+      - name: P36 additive equipment reference migration preserves existing data\n        if: matrix.suite == 'p36-equipment-items'\n        run: bash test/p36-equipment-item-reference-migration.sh\n      - name: HTTP workflow and transaction invariants
         shell: bash
         run: |
           set -o pipefail
