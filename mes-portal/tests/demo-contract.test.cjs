@@ -77,10 +77,18 @@ test('P40 resource operations demo route is explicitly read-only and does not im
  assert.ok(!screen.includes('planExceptionApi.addDraft')&&!screen.includes('planningMasterApi.createResource'));
 });
 test('demo mutation must reject before network',async()=>{
+ await assert.rejects(a.operationApi.reportResult('op-demo',{goodQty:1,defectQty:0,submissionKey:'c2a5db8b-4765-4b14-8da0-5880b40e4873'}),e=>e.status===403);
  await assert.rejects(a.inspectionApi.create({}),e=>e.status===403);
  await assert.rejects(a.inventoryApi.createMovement({}),e=>e.status===403);
  await assert.rejects(a.documentApi.uploadFile('demo',new File(['x'],'x.txt')),e=>e.status===403);
  assert.equal(network,0);
+});
+test('P42 production result demo modal keeps writes disabled and persists pending retry identity in live UI',()=>{
+ const screen=fs.readFileSync('src/components/screens/OperationScreen.tsx','utf8');
+ assert.ok(screen.includes('disabled={busy || DESIGN_DEMO_MODE}'));
+ assert.ok(screen.includes('ax-mes:pending-production-result:'));
+ assert.ok(screen.includes('window.crypto.randomUUID()'));
+ assert.ok(screen.includes('submissionKey: intent.submissionKey'));
 });
 test('partial shipment and KPI count match sample list',async()=>{
  const r=await a.shipmentApi.list();
