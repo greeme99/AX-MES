@@ -1,12 +1,9 @@
-case_id,reference,metric,expected,unit
-MES-P01,ERP-2026-001,planned_qty,500,EA
-MES-P01,ERP-2026-001,completed_qty,320,EA
-MES-P01,ERP-2026-001,progress_rate,64,percent
-MES-P02,LOT-DEMO-001,inspection_qty,80,EA
-MES-P02,LOT-DEMO-001,rejected_qty,8,EA
-MES-P03,WO-2026-001,kitting_rate,50,percent
-MES-P03,MT-2001,available_qty,-5000,EA
-MES-P04,MCH-C01,status,DOWN,state
-MES-P05,SH-003,planned_qty,100,EA
-MES-P05,SH-003,shipped_qty,60,EA
-MES-P05,SH-003,remaining_qty,40,EA
+case_id,title,roles,menu_ids,evidence_scope
+MES-P01,ERP 수주에서 생산완료 대사까지,"생산관리|최종공정 담당|ERP 대사 검토자","scm-ord-001|mes-wo-001|mes-op-001","합성 ERP-MES HTTP; 운영 UAT 별도"
+MES-P02,불합격 검사에서 NCR 재작업 추적,"품질담당|생산기술|재작업 작업지시 담당","mfgq-001|mfgq-ncr-001|mfgq-013|eqp-040","합성 API/DB/Chromium; 출하 HOLD 미승인"
+MES-P03,자재 이동과 반제품 재고 확인,"자재관리|창고담당|생산계획","mes-mat-001|log-010|log-060|log-090","합성 조회·이동 계약; ERP/WMS SoR 미확정"
+MES-P04,설비 DOWN과 PM 조치 후 복귀 확인,"설비보전|생산반장|설비 기준정보 담당","eqp-050|mes-alarm-001|eqp-002|prod-031","합성 PostgreSQL/HTTP/Chromium; PLC 실연동 없음"
+MES-P05,제조설계와 기준정보 변경 확인,"제조기술|BOM/공정 관리자|품질검토자","design-001|design-002|design-003|design-004","합성 제조설계 E2E; 운영 ERP master 적용 미검증"
+MES-P06,계획 예외와 변경 초안 검토,"생산계획자|자원 기준정보 담당|계획 승인자","mrm-030|prod-002|prod-003|prod-004","합성 API/DB/Chromium; 계획 자동 적용 없음"
+MES-P07,알람 확인과 ACK 권한 통제,"알람 담당자|IAM 권한 관리자|교대 책임자","mes-alarm-001|sys-role-001","합성 role-revoke 403; 운영 alarm:ack 미부여"
+MES-P08,예측 초안과 실제 수주 데이터 분리,"수요계획자|영업지원|수요예측 검토자","scm-fc-001|scm-fc-002|scm-ord-001","합성 draft/source 분리; accuracy key 미확정"

@@ -62,11 +62,16 @@ test('partial shipment and KPI count match sample list',async()=>{
  assert.equal(partial.plannedQty-partial.shippedQty,40);
  assert.equal((await a.shipmentApi.byItem()).find(x=>x.itemCode==='PA-3000').achieveRate,60);
 });
-test('guide IDs and all links match registered screens',()=>{
+test('guide IDs and all linked screens are registered',()=>{
  const {PLAYBOOKS,guideMenu}=require('../src/lib/guides/playbooks.ts');
  const router=fs.readFileSync('src/components/ScreenRouter.tsx','utf8');
- assert.equal(new Set(PLAYBOOKS.map(p=>p.id)).size,PLAYBOOKS.length);
- for(const p of PLAYBOOKS)for(const s of p.steps){assert.ok(guideMenu(s.screen),s.screen);assert.ok(router.includes("'"+s.screen+"':"),s.screen)}
+ assert.equal(PLAYBOOKS.length,8);
+ assert.equal(new Set(PLAYBOOKS.map(p=>p.id)).size,8);
+ for(const p of PLAYBOOKS){
+  for(const key of ['role','preconditions','exception','decision','completion','evidence','demoNote','limits'])assert.ok(p[key]?.trim(),p.id+': '+key);
+  assert.ok(p.steps.length>=2,p.id+' needs a workflow');
+  for(const s of p.steps){assert.ok(guideMenu(s.screen),s.screen);assert.ok(router.includes("'"+s.screen+"':"),s.screen)}
+ }
 });
 test('live mode uses the original API path and never sample fallback',async()=>{
  delete require.cache[require.resolve('../src/lib/api-client.ts')];
