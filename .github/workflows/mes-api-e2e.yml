@@ -84,3 +84,120 @@ jobs:
         with:
           name: mes-api-e2e-${{ matrix.suite }}
           path: /tmp/mes-api-e2e.txt
+  p33-cross-app:
+    name: P33 synthetic ERP-MES (${{ matrix.erp_case }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        erp_case: [main-only, pr6-pr7]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mes_test
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: mes_e2e
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U mes_test -d mes_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MES_DATABASE_URL: postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/mes_e2e
+      ERP_DATABASE_URL: postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/erp_e2e
+      ERP_MES_COMPLETION_KEY: synthetic-p9-completion-key-only-0001
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout ERP at exact main baseline and local test branches
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --no-tags https://github.com/greeme99/AX-ERP.git erp
+          git -C erp checkout --detach 8c9bf264d489cb77573c30c814ddce04fa6e670f
+          if [[ "${{ matrix.erp_case }}" == pr6-pr7 ]]; then
+            git -C erp fetch --no-tags origin \
+              refs/pull/6/head:refs/remotes/origin/pr-6 \
+              refs/pull/7/head:refs/remotes/origin/pr-7
+            test "$(git -C erp rev-parse refs/remotes/origin/pr-6)" = 0e2bba41335b5d56f253003ff89cea4ac64fb3d8
+            test "$(git -C erp rev-parse refs/remotes/origin/pr-7)" = d714ea8e45e0aa1e4e7be35d7378720c2096ab43
+            git -C erp merge --no-ff --no-edit refs/remotes/origin/pr-6
+            git -C erp merge --no-ff --no-edit refs/remotes/origin/pr-7
+          fi
+          echo "ERP test tree: $(git -C erp rev-parse HEAD)"
+          git -C erp diff --name-only 8c9bf264d489cb77573c30c814ddce04fa6e670f...HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install ERP test dependencies
+        run: python -m pip install -r erp/prototype/requirements.txt
+      - name: Create separate synthetic ERP database
+        run: docker exec "${{ job.services.postgres.id }}" createdb -U mes_test erp_e2e
+      - name: Prepare ERP 0010 to 0012 and seed legacy evidence
+        working-directory: erp/prototype
+        env:
+          DATABASE_URL: ${{ env.ERP_DATABASE_URL }}
+          P12_E2E: '1'
+        run: python scripts/p12_rollout_postgres_e2e.py prepare
+      - name: Start prepared ERP for synthetic fixture setup
+        working-directory: erp/prototype
+        env:
+          DATABASE_URL: ${{ env.ERP_DATABASE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 58000 >/tmp/p33-erp-${{ matrix.erp_case }}.log 2>&1 &
+          echo $! >/tmp/p33-erp-${{ matrix.erp_case }}.pid
+          for attempt in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:58000/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:58000/health
+      - name: Seed synthetic P9 to P11 ERP work orders
+        working-directory: erp/prototype
+        env:
+          DATABASE_URL: ${{ env.ERP_DATABASE_URL }}
+          P11_E2E: '1'
+        run: env -u P11_BROWSER_E2E python scripts/seed_p11_contract_e2e.py
+      - name: Verify durable inbox, reviewer permissions, and no posting
+        working-directory: erp/prototype
+        env:
+          DATABASE_URL: ${{ env.ERP_DATABASE_URL }}
+          P12_E2E: '1'
+        run: python scripts/p12_rollout_postgres_e2e.py verify_http
+          python scripts/p12_rollout_postgres_e2e.py verify_http
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Build MES candidate on isolated PostgreSQL
+        working-directory: api
+        env:
+          DATABASE_URL: ${{ env.MES_DATABASE_URL }}
+        run: |
+          npm ci
+          npm run db:generate
+          npm run build
+          npx prisma db push --skip-generate
+      - name: Run P9 real ERP HTTP relay and integration regression
+        working-directory: api
+        env:
+          DATABASE_URL: ${{ env.MES_DATABASE_URL }}
+          MES_E2E: '1'
+          P9_ERP_URL: http://127.0.0.1:58000/api/integrations/mes/work-order-completed
+          P9_ERP_KEY: synthetic-p9-completion-key-only-0001
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test test/mes-integration.test.cjs | tee "/tmp/p33-cross-app-${{ matrix.erp_case }}.tap"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p33-cross-app-${{ matrix.erp_case }}-evidence
+          path: |
+            /tmp/p33-cross-app-${{ matrix.erp_case }}.tap
+            /tmp/p33-erp-${{ matrix.erp_case }}.log
