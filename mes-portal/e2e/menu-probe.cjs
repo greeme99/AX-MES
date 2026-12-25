@@ -14,6 +14,7 @@ const required=['ai-quality-001','design-001','design-002','design-003','design-
 required.push('qa-002','qa-003','mfgq-031');
 required.push('mfgq-030','qa-020','qa-031','mrm-004','mrm-013');
 required.push('prod-050','prod-052','sys-cfg-002');
+required.push('qa-070');
 const mappedIds=new Set(mapped.map(x=>x.id));
 assert.deepEqual(required.filter(id=>!mappedIds.has(id)),[],'Previously implemented menu route was lost');
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -49,6 +50,7 @@ if((e.id==='qa-031'||e.id==='mfgq-030')&&process.env.NEXT_PUBLIC_DEMO_MODE==='tr
 if(e.id==='mrm-013'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.equal(mutations.length,0);assert.equal(await screen.getByRole('button',{name:'PM 등록'}).isEnabled(),false);}
 if(e.id==='prod-031'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.equal(mutations.length,0,'P23 demo event inquiry must not mutate data');assert.equal(await screen.getByRole('button',{name:/등록|추가|저장|삭제/}).count(),0,'P23 demo event inquiry must expose no write action');assert.match(await screen.innerText(),/실측 이벤트만/);}
 if(['prod-050','prod-052','sys-cfg-002'].includes(e.id)&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.match(await screen.innerText(),/데모 보기 전용/);assert.equal(mutations.length,0,'P26 demo code registry must not send writes');assert.equal(await screen.getByRole('button',{name:'추가'}).count(),0,'P26 demo registry must expose no create action');}
+if(e.id==='qa-070'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){await screen.getByRole('heading',{name:'검사항목 Mapping 정보'}).waitFor({state:'visible',timeout:15000});await screen.getByText('데모 보기 전용',{exact:false}).waitFor({state:'visible',timeout:15000});assert.match(await screen.innerText(),/데모 보기 전용/);assert.match(await screen.innerText(),/판정 규격이나 현장 검사 흐름에는 아직 적용되지 않습니다/);assert.equal(mutations.length,0,'P27 demo mapping screen must not send writes');assert.equal(await screen.getByRole('button',{name:'초안 추가'}).count(),0,'P27 demo mapping screen must expose no write action');}
 if(e.id==='prod-041')assert.match(await screen.innerText(),/Lead Time 분석/,'Lead Time screen must use work-order actual timestamps');
 if((e.id==='prod-034'||e.id==='prod-041')&&process.env.NEXT_PUBLIC_DEMO_MODE==='true')assert.equal(await screen.getByRole('button',{name:/실적 입력|결과 보고|등록|저장|삭제/}).count(),0,'P18 read-only analysis screen must not expose write actions');
 await page.waitForTimeout(650);const body=await page.locator('body').innerText();result.push({id:e.id,label:e.label,status:res.status(),implementationState,errors:[...errors],net:[...new Set(network)],issue:body.split('\n').filter(x=>/Failed to fetch|불러오지 못|로드 실패|연결 오류|데이터 로드|데이터 조회 실패|연결 실패|Application error|오류 발생/.test(x)).slice(0,4),sample:body.split('\n').slice(-25).join('|').slice(0,230)});}catch(err){result.push({id:e.id,issue:[String(err)]})}

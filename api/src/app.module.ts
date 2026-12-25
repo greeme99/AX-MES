@@ -31,6 +31,7 @@ import { AuditModule }           from './modules/audit/audit.module'
 import { ProductionOrderModule } from './modules/production-order/production-order.module'
 import { IntegrationModule }     from './modules/integration/integration.module'
 import { CodeMasterModule } from './modules/code-master/code-master.module'
+import { InspectionMappingModule } from './modules/inspection-mapping/inspection-mapping.module'
 
 @Module({
   imports: [
@@ -101,6 +102,7 @@ import { CodeMasterModule } from './modules/code-master/code-master.module'
     ProductionOrderModule,
     IntegrationModule,
     CodeMasterModule,
+    InspectionMappingModule,
 
     // ── 실시간 KPI (Step 2 4순위) ─────────────
     KpiModule,

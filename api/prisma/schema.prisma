@@ -93,6 +93,7 @@ model Item {
   logisticsMoves LogisticsMove[]
   inventoryStocks InventoryStock[]
   productionOrders ProductionOrder[]
+  inspectionMappingDrafts InspectionMappingDraft[]
 
   @@index([itemCode])
   @@index([itemType])
@@ -243,6 +244,7 @@ model RoutingStep {
   note              String?
 
   operations        Operation[]
+  inspectionMappingDrafts InspectionMappingDraft[]
 
   @@unique([routingId, sequence])
   @@index([routingId])
@@ -373,6 +375,55 @@ model Inspection {
 
   @@index([operationId])
   @@index([inspectionType])
+}
+
+/// Draft mapping only. It is not read by Inspection.create or any pass/fail decision path.
+model InspectionMappingDraft {
+  id                    String        @id @default(cuid())
+  item                  Item          @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemId                String
+  routingStep           RoutingStep   @relation(fields: [routingStepId], references: [id], onDelete: Restrict)
+  routingStepId         String
+  inspectionType        InspectionType
+  inspectionItemCode    String
+  inspectionItemName    String
+  unitCode              String
+  version               String        @default("1")
+  effectiveFrom         DateTime?
+  effectiveTo           DateTime?
+  status                String        @default("DRAFT") // DRAFT | REVIEW_ASSIGNED; never an accepted spec
+  isActive              Boolean       @default(true)
+  reviewerId            String?
+  reviewerName          String?
+  reviewerAssignedAt    DateTime?
+  revision              Int           @default(1)
+  createdById           String
+  createdByName         String
+  updatedById           String
+  updatedByName         String
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  history               InspectionMappingHistory[]
+
+  @@unique([itemId, routingStepId, inspectionType, inspectionItemCode, version])
+  @@index([itemId, routingStepId, isActive])
+  @@index([status, reviewerId])
+}
+
+/// Append-only audit snapshots for mapping draft edits and reviewer assignment.
+model InspectionMappingHistory {
+  id         String                @id @default(cuid())
+  entryId    String
+  entry      InspectionMappingDraft @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  action     String
+  revision   Int
+  actorId    String
+  actorName  String
+  beforeJson Json?
+  afterJson  Json
+  createdAt  DateTime              @default(now())
+
+  @@index([entryId, createdAt])
 }
 
 // ─────────────────────────────────────────────

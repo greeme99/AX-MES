@@ -159,6 +159,27 @@ export const codeMasterApi = {
   setActive(id: string, revision: number, isActive: boolean) { return api.patch<CodeMasterEntry>(`/code-master/${id}/active`, { revision, isActive }) },
 }
 
+export interface InspectionMappingDraft {
+  id:string; itemId:string; routingStepId:string; inspectionType:'INCOMING'|'IN_PROCESS'|'FINAL'|'OUTGOING'
+  inspectionItemCode:string; inspectionItemName:string; unitCode:string; version:string
+  effectiveFrom:string|null; effectiveTo:string|null; status:string; isActive:boolean; revision:number
+  reviewerId:string|null; reviewerName:string|null; reviewerAssignedAt:string|null; createdById:string
+  item:{itemCode:string;name:string}; routingStep:{sequence:number;operationCode:string;operationName:string;workCenter:{code:string;name:string};routing:{version:string}}
+}
+export interface InspectionMappingOptionItem { id:string; itemCode:string; name:string; unit:string; itemType:string }
+export interface InspectionMappingOptionStep { id:string; sequence:number; operationCode:string; operationName:string; routing:{itemId:string;version:string}; workCenter:{code:string;name:string} }
+export interface InspectionMappingReviewer { id:string;username:string;name:string }
+export const inspectionMappingApi = {
+  options(itemId?:string) { return api.get<{items:InspectionMappingOptionItem[];steps:InspectionMappingOptionStep[]}>('/inspection-mappings/options',{itemId}) },
+  reviewers() { return api.get<InspectionMappingReviewer[]>('/inspection-mappings/reviewers') },
+  list(includeInactive=true) { return api.get<InspectionMappingDraft[]>('/inspection-mappings',{includeInactive}) },
+  history(id:string) { return api.get<Array<{id:string;action:string;revision:number;actorName:string;createdAt:string}>>(`/inspection-mappings/${id}/history`) },
+  create(body:Pick<InspectionMappingDraft,'itemId'|'routingStepId'|'inspectionType'|'inspectionItemCode'|'inspectionItemName'|'unitCode'|'version'> & {effectiveFrom?:string;effectiveTo?:string}) { return api.post<InspectionMappingDraft>('/inspection-mappings',body) },
+  update(id:string,body:{revision:number;inspectionItemName?:string;unitCode?:string}) { return api.patch<InspectionMappingDraft>(`/inspection-mappings/${id}`,body) },
+  assignReviewer(id:string,revision:number,reviewerId:string) { return api.patch<InspectionMappingDraft>(`/inspection-mappings/${id}/reviewer`,{revision,reviewerId}) },
+  setActive(id:string,revision:number,isActive:boolean) { return api.patch<InspectionMappingDraft>(`/inspection-mappings/${id}/active`,{revision,isActive}) },
+}
+
 // ── WorkOrder ─────────────────────────────────────────────────
 export type WoStatus =
   | 'PLANNED' | 'RELEASED' | 'IN_PROGRESS'
