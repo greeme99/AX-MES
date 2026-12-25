@@ -227,6 +227,7 @@ function CreateWoModal({ onClose, onCreate }: { onClose: () => void; onCreate: (
           <div className="text-[12px] text-gray-400 py-1">품목 불러오는 중…</div>
         ) : (
           <select
+            aria-label="작업지시 품목 선택"
             value={form.itemId}
             onChange={e => { setForm(p => ({ ...p, itemId: e.target.value })); setSelectedItem(items.find(i => i.id === e.target.value) ?? selectedItem) }}
             className="w-full border border-gray-300 rounded px-3 py-1.5 text-[12px] focus:outline-none focus:border-blue-400 bg-white"
