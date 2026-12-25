@@ -52,7 +52,6 @@ jobs:
             /tmp/ax-field-flows.json
             /tmp/mes-server.log
   live-operation:
-    if: github.base_ref != 'feat/p43-cumulative-release-e2e' || matrix.suite == 'p44-inventory-idempotency'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
