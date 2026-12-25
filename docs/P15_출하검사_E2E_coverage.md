@@ -68,3 +68,13 @@ P17 E2E는 `live-p17-loss-stop-flow.cjs`로 합성 PostgreSQL과 실제 브라�
 |eqp-021 가동효율 분석 (보류)|현재 `GET /api/machines/:id/oee`는 server-local 오늘 자정부터 elapsed wall-clock를 분모로 하고 오늘 내 시작된 RUNNING 로그만 합산|생산 계획/교대 calendar 분모가 없어 계획 대비 가동효율/OEE로 표현 불가. 자정 전에 시작해 자정 후에도 지속되는 RUNNING interval도 현재 query에서 빠질 수 있어 단순 값 노출도 하지 않음. 별도 승인/계약 개선 후 재검토|미구현 유지, menu probe에서 placeholder로 구분|
 
 P18 suite `live-p18-history-leadtime-flow.cjs`는 합성 DB와 실제 브라우저에서 생산이력 조회, 고정 timestamp 시간 차이, 미완료·0분모, 같은 품목의 복수 WO 분리, viewer 권한/읽기 전용을 검증한다. KPI의 계획시간/OEE/Line Stop 원인 또는 rework 관계를 추정하지 않는다.
+
+
+## P19 설비 상태시간·최종공정 품질 범위
+
+|화면|실제 원자료/계산|표현 한계|E2E|
+|---|---|---|---|
+|eqp-021 설비 관측 상태시간|`MachineStatusLog`의 `startedAt/endedAt/status`를 Asia/Seoul 업무일 자정~현재 구간과 교차 절단. 하루 경계를 넘어 열린 로그를 포함하고, 다음 상태 시작 시각에서 앞 로그를 잘라 겹친 구간을 이중 합산하지 않는다. 미관측 시간도 별도로 표시|계획/교대시간 분모가 없으므로 OEE나 계획 대비 가동률이 아니다. 호환을 위해 이전 `/machines/:id/oee` 경로는 유지하지만 응답 설명 및 화면 명칭을 관측 상태시간으로 바꾼다. 기본 업무 시간대는 `MES_BUSINESS_TIME_ZONE` 설정, 미설정 시 Asia/Seoul|P19-01 자정 전 시작 열린 RUNNING, 동일 상태 중첩 로그, 관측 합계 상한·연속시간, 실제 브라우저 화면|
+|mfgq-003 최종공정 불량률|기존 `GET /api/kpi/production-analysis?days=`의 마지막 routing operation `ProductionResult` 양품/불량 실적. 같은 단위 내 집계만 가능|이 데이터는 생산보고이며 `Inspection` 누계가 아니다. 작업지시별 마지막 공정만 조회하므로 전체 공정 불량률로 일반화하지 않는다. 품목 단위별 그룹을 분리하고 분모 0은 계산하지 않는다|P19-02 동일 최종공정 partial report 합산, EA/KG 그룹 분리, 실제 브라우저 확인; P19-03 viewer read-only|
+
+P19 후 메뉴 inventory는 164개 중 54개 구현 / 110개 placeholder다. 추가 구현은 eqp-021 관측 상태시간 및 mfgq-003 최종공정 불량률 두 화면이다. CI suite `live-p19-runtime-quality-flow.cjs`는 격리 PostgreSQL·Nest API·Chromium에서 합성 데이터만 사용한다. 설비 상태는 읽기 전용이며 viewer 직접 상태 변경은 403을 기대한다. `mfgq-014` 출하중지 정책과 운영 전표/재고 반영에는 영향을 주지 않는다.

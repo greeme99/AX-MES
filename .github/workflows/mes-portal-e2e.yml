@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [operation, session, bootstrap-role, quality, material, logistics, orders, planning, design, p14-ops, p15-outgoing, p16-lot-inspection, p17-loss-stop, p18-history-leadtime]
+        suite: [operation, session, bootstrap-role, quality, material, logistics, orders, planning, design, p14-ops, p15-outgoing, p16-lot-inspection, p17-loss-stop, p18-history-leadtime, p19-runtime-quality]
     services:
       postgres:
         image: postgres:16

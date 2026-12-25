@@ -123,7 +123,7 @@ export const MENU_DATA: MenuCategoryData[] = [
           { id: 'mfgq-001', label: '공정검사', screenId: 'QMS-001', screenType: 'list', enabled: true, tags: ['검사', '공정'] },
           { id: 'mfgq-002', label: '공정품질 현황', screenId: 'QMS-002', screenType: 'dashboard', enabled: true, tags: ['품질', '현황'], hasQuickIcon: true },
           { id: 'mfgq-ncr-001', label: 'NCR / 부적합 관리', screenType: 'list', enabled: true, tags: ['NCR', '부적합', '재작업', 'Hold'], hasQuickIcon: true },
-          { id: 'mfgq-003', label: '총공정 불량률', screenId: 'QMS-003', screenType: 'analysis', enabled: true, tags: ['불량률'] },
+          { id: 'mfgq-003', label: '최종공정 불량률', screenId: 'QMS-003', screenType: 'analysis', enabled: true, tags: ['불량률'] },
           { id: 'mfgq-004', label: 'LCM 총불량률', screenId: 'QMS-004', screenType: 'analysis', enabled: true, tags: ['LCM', '불량'] },
           { id: 'mfgq-005', label: '통계적 공정관리', screenId: 'QMS-005', screenType: 'analysis', enabled: true, tags: ['SPC', '통계'], hasQuickIcon: true },
           { id: 'mfgq-006', label: 'Foolproof 현황', screenId: 'QMS-006', screenType: 'dashboard', enabled: true, tags: ['Foolproof'] },
@@ -202,7 +202,7 @@ export const MENU_DATA: MenuCategoryData[] = [
         title: '효율/이상감지',
         items: [
           { id: 'eqp-020', label: '모니터링', screenId: 'EQP-020', screenType: 'dashboard', enabled: true, tags: ['모니터링'] },
-          { id: 'eqp-021', label: '가동효율 분석', screenId: 'EQP-021', screenType: 'analysis', enabled: true, tags: ['OEE', '가동'] },
+          { id: 'eqp-021', label: '설비 관측 상태시간', screenId: 'EQP-021', screenType: 'analysis', enabled: true, tags: ['상태시간', '가동'] },
           { id: 'eqp-022', label: '유실 등록/분석', screenId: 'EQP-022', screenType: 'list', enabled: true, tags: ['유실'] },
         ],
       },

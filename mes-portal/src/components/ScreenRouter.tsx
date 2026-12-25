@@ -11,6 +11,7 @@ import DetailPlaceholder from '@/components/DetailPlaceholder'
 const WorkOrderScreen     = lazy(() => import('@/components/screens/WorkOrderScreen'))
 const OperationScreen     = lazy(() => import('@/components/screens/OperationScreen'))
 const MachineScreen       = lazy(() => import('@/components/screens/MachineScreen'))
+const ObservedRuntimeScreen = lazy(() => import('@/components/screens/ObservedRuntimeScreen'))
 const MachineDowntimeScreen = lazy(() => import('@/components/screens/MachineDowntimeScreen'))
 const ItemScreen          = lazy(() => import('@/components/screens/ItemScreen'))
 const ProductionDashboard = lazy(() => import('@/components/screens/ProductionDashboard'))
@@ -58,6 +59,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'mfgq-001':  QualityInspectionScreen,  // 공정검사
   'mfgq-002':  QualityInspectionScreen,  // 공정품질 현황
   'mfgq-010':  () => <QualityInspectionScreen inspectionType="OUTGOING" />, // 출하검사 실시
+  'mfgq-003':  () => <ProductionAnalysisScreen processQuality />, // 최종공정 불량률
   'mfgq-012':  () => <TraceabilityScreen inspectionOnly />, // LOT 검사결과 조회
 
   // ── Step 2: 알람 & 예외 ────────────────────────────
@@ -106,6 +108,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
 
   // ── 기존 메뉴 중 가장 근접한 화면으로 연결 ────────
   'eqp-020':      MachineScreen,       // 모니터링 (설비)
+  'eqp-021':      ObservedRuntimeScreen, // 관측 상태시간 (계획 대비 효율/OEE 아님)
   'eqp-011':      MachineScreen,       // 운영현황 (설비)
   'mrm-020':      ItemScreen,          // 자재정보
 
