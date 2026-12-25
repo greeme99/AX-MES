@@ -59,7 +59,7 @@ async function login(username,dest){await page.goto(web.origin+'/login?callbackU
  await spare.getByText('설비·품목 기준 연결을 등록했습니다.',{exact:true}).waitFor({timeout:10000})
  const spareRef=await prisma.equipmentItemReference.findFirst({where:{machineId:lastMachine.id,itemId:lastItem.id,kind:'SPARE_PART'}});assert.ok(spareRef,'expected persisted SPARE_PART reference for selected 101st machine and item');assert.equal(spareRef.maintenanceRequestId,pm.id)
 
- await page.goto(web.origin+menu('PROD','mes-wo-001'));await page.getByRole('button',{name:'작업지시 생성',exact:true}).click()
+ await page.goto(web.origin+menu('생산','mes-wo-001'));await page.getByRole('button',{name:'작업지시 생성',exact:true}).click()
  const woSearch=page.getByLabel('작업지시 품목 검색');await woSearch.fill(lastItem.itemCode)
  const woItem=page.getByLabel('작업지시 품목 선택');await woItem.locator('option[value="'+lastItem.id+'"]').waitFor({state:'attached',timeout:15000});await woItem.selectOption(lastItem.id)
  await woSearch.fill('P37-no-match-'+suffix);await page.waitForTimeout(400);assert.equal(await woItem.inputValue(),lastItem.id);await woItem.locator('option[value="'+lastItem.id+'"]').waitFor({state:'attached'})
