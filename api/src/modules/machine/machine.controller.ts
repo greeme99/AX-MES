@@ -36,7 +36,15 @@ export class MachineController {
   @Get()
   @ApiOperation({ summary: '설비 목록 (최신 상태 포함)' })
   findAll(@Query() query: QueryMachineDto) {
-    return this.machineService.findAll({ ...query, skip: query.skip, activeOnly: query.activeOnly === 'true' })
+    const page = query.page === undefined ? 1 : Number(query.page)
+    const limit = query.limit === undefined ? 20 : Number(query.limit)
+    return this.machineService.findAll({
+      ...query,
+      page,
+      limit,
+      skip: (page - 1) * limit,
+      activeOnly: query.activeOnly === 'true',
+    })
   }
 
   // ── 설비 이벤트 (Phase B) — ':id' 라우트보다 먼저 선언 ─────
