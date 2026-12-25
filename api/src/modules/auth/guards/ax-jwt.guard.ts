@@ -104,6 +104,23 @@ export class AxJwtGuard implements CanActivate {
     return true
   }
 
+  /** Validate a socket bearer with the same verifier and current account lookup as HTTP requests. */
+  async authenticateToken(token: string): Promise<AuthenticatedUser | null> {
+    if (typeof token !== 'string' || token.length === 0) return null
+    let user: AuthenticatedUser | null = null
+    if (this.verify) {
+      try {
+        const claims = await this.verify(token)
+        user = { source: 'keycloak', sub: claims.sub, username: claims.preferredUsername,
+          roleCode: toLegacyRoleCode(claims.roles), permissions: mapRolesToPermissions(claims, MES_ROLE_PERMISSIONS), claims }
+      } catch {
+        // dual mode follows the HTTP guard's legacy-token fallback; oidc mode does not.
+        if (this.mode === 'oidc') return null
+      }
+    }
+    return user ?? await this.verifyLegacyToken(token)
+  }
+
   private equalSecret(provided: string, expected: string): boolean {
     const actual = Buffer.from(provided)
     const wanted = Buffer.from(expected)

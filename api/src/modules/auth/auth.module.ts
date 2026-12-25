@@ -2,6 +2,7 @@ import { Module, OnModuleInit } from '@nestjs/common'
 import { PrismaModule } from '../../prisma/prisma.module'
 import { AuthService } from './auth.service'
 import { AuthController } from './auth.controller'
+import { AxJwtGuard } from './guards/ax-jwt.guard'
 
 /**
  * AuthModule — JWT 패키지 없이도 동작
@@ -11,8 +12,8 @@ import { AuthController } from './auth.controller'
 @Module({
   imports:     [PrismaModule],
   controllers: [AuthController],
-  providers:   [AuthService],
-  exports:     [AuthService],
+  providers:   [AuthService, AxJwtGuard],
+  exports:     [AuthService, AxJwtGuard],
 })
 export class AuthModule implements OnModuleInit {
   constructor(private readonly authService: AuthService) {}
