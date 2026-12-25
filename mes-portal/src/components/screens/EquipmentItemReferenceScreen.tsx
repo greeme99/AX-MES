@@ -79,6 +79,7 @@ export default function EquipmentItemReferenceScreen({ kind }: { kind: Equipment
       <label>정비 요청 참고 (선택)<select aria-label="정비 요청 참고" value={maintenanceRequestId} onChange={e => setMaintenanceRequestId(e.target.value)}><option value="">연결하지 않음</option>{maintenance.map(x => <option key={x.id} value={x.id}>{x.pmNumber} · {x.title} · {x.status}</option>)}</select></label>
       <label>참고 메모<input aria-label="기준 연결 메모" value={note} maxLength={1000} onChange={e => setNote(e.target.value)} placeholder="설치 위치/적용 설비 조건 등" /></label>
       <p className="text-xs text-slate-500">정비 요청 연결은 참고 관계이며 partsUsed 또는 재고/사용 원장을 변경하지 않습니다.</p>
+      <p role="note" className="text-xs text-amber-700">설비와 품목 후보는 각 API 첫 페이지 최대 100건입니다. 전체 검색·다음 페이지는 지원하지 않아 100건 초과 시 목록에 안 보이는 항목은 연결할 수 없습니다.</p>
       <button disabled={busy || !machineId || !itemId} onClick={create}>기준 연결 등록</button>
     </div>}
     {!DESIGN_DEMO_MODE && !canWrite && <p role="note">조회 전용 · 기준 연결 변경 권한이 없습니다.</p>}
