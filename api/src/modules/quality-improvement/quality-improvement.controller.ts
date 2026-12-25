@@ -11,6 +11,8 @@ export class QualityImprovementController {
  constructor(private readonly service: QualityImprovementService) {}
  private actor(req: { user?: { sub?: string; username?: string } }) { return { id: req.user?.sub || 'anonymous', name: req.user?.username || 'anonymous' } }
  @Get('options') options() { return this.service.options() }
+ @Get('mine') mine(@Req() req: any) { return this.service.mine(req.user?.sub || '') }
+ @Get('summary') summary() { return this.service.summary() }
  @Get() list(@Query('workCenterId') workCenterId?: string, @Query('status') status?: string) { return this.service.list({ workCenterId, status }) }
  @Get(':id/history') history(@Param('id') id: string) { return this.service.caseHistory(id) }
  @Get(':id/activities') activities(@Param('id') id: string) { return this.service.activities(id) }
