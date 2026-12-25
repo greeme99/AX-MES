@@ -1,5 +1,6 @@
 // 재고/WIP 서비스 — 재고 조회, 입출고 트랜잭션, 부족 감지 알람 (MES_개발명세서_v2 BE-05)
 import { Injectable, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common'
+import { createHash } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { serializable } from '../../common/db/serializable'
@@ -126,13 +127,38 @@ export class InventoryService {
     }
 
     const qty = new Prisma.Decimal(dto.qty)
+    const requestKey = dto.idempotencyKey?.trim()
+    if (dto.idempotencyKey !== undefined && !requestKey) {
+      throw new BadRequestException('idempotencyKey는 공백이 아닌 1~128자여야 합니다.')
+    }
+    const payloadHash = requestKey ? createHash('sha256').update(JSON.stringify({
+      itemId: dto.itemId,
+      locationCode: dto.locationCode,
+      lotNo: dto.lotNo ?? null,
+      movementType: dto.movementType,
+      qty: qty.toString(),
+      targetLocationCode: dto.targetLocationCode ?? null,
+      referenceNo: dto.referenceNo ?? null,
+      note: dto.note ?? null,
+      createdBy: dto.createdBy ?? null,
+    })).digest('hex') : null
+
     const result = await serializable(this.prisma, async (tx) => {
+      if (requestKey) {
+        const previous = await tx.inventoryMovementRequest.findUnique({ where: { idempotencyKey: requestKey } })
+        if (previous) {
+          if (previous.payloadHash !== payloadHash) {
+            throw new ConflictException('idempotencyKey가 다른 입출고 요청에 이미 사용되었습니다.')
+          }
+          return { formatted: previous.response, replay: true as const }
+        }
+      }
       const source = await this._upsertStock(tx, dto.itemId, dto.locationCode, dto.lotNo, item.unit)
 
       const delta =
         dto.movementType === MovementTypeDto.RECEIPT ? qty
         : dto.movementType === MovementTypeDto.ADJUST ? qty
-        : qty.negated() // ISSUE, TRANSFER(원천 차감)
+        : qty.negated() // ISSUE, TRANSFER (원천 차감)
 
       const newQty = source.qtyOnHand.plus(delta)
       if (newQty.isNegative()) {
@@ -177,11 +203,23 @@ export class InventoryService {
         })
       }
 
-      return updated
+      const formatted = this._formatStock(updated)
+      if (requestKey) {
+        await tx.inventoryMovementRequest.create({
+          data: {
+            idempotencyKey: requestKey,
+            payloadHash: payloadHash!,
+            response: JSON.parse(JSON.stringify(formatted)) as Prisma.InputJsonValue,
+          },
+        })
+      }
+      return { formatted, replay: false as const }
     }, true)
 
+    // Retries return the original response and do not create another movement or alarm.
+    if (result.replay) return result.formatted as any
+    const formatted = result.formatted as any
     // 부족 감지 → 알람 (inventory.shortage.detected)
-    const formatted = this._formatStock(result)
     if (formatted.isShortage) {
       await this.alarmService.create({
         severity: 'WARNING',
