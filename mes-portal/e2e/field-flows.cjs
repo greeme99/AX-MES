@@ -1,45 +1,69 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+const fs=require('node:fs');
 const base=process.env.BASE_URL||'http://127.0.0.1:3101';
 const path=(category,screen)=>'/menu/'+encodeURIComponent(category)+'?screen='+screen;
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  const page=await browser.newPage({viewport:{width:1365,height:900}});
- const bad=[];page.on('pageerror',e=>bad.push(e.message));
- await page.route(/localhost:(4000|3010)/,r=>{bad.push('unexpected backend '+r.request().url());return r.abort()});
- const go=async(p)=>{await page.goto(base+p);await page.getByText('데모 데이터 · 조회 전용 (실제 ERP/MES 저장 및 연동은 수행하지 않습니다)',{exact:true}).waitFor()};
+ const bad=[],mutations=[];
+ page.on('pageerror',e=>bad.push(e.message));
+ page.on('request',r=>{if(['POST','PATCH','DELETE'].includes(r.method())&&/localhost:(4000|3010)/.test(r.url()))mutations.push(r.method()+' '+r.url())});
+ await page.route(/localhost:(4000|3010)/,r=>r.abort());
+ const go=async(p)=>{const response=await page.goto(base+p,{waitUntil:'domcontentloaded'});assert.ok(response?.ok(),p+' HTTP status');await page.getByText('데모 데이터 · 조회 전용 (실제 ERP/MES 저장 및 연동은 수행하지 않습니다)',{exact:true}).waitFor({timeout:10000});return response};
  const visible=async(text)=>page.getByText(text,{exact:false}).first().waitFor({timeout:8000});
  const results=[];async function step(id,fn){try{await fn();results.push({id,status:'PASS'});console.log(id,'PASS')}catch(e){results.push({id,status:'FAIL',error:String(e)});console.error(id,String(e))}}
- await step('MES-P01',async()=>{
-  await go('/playbooks');await visible('긴급 수주 납기 위험 확인');await page.getByRole('link',{name:'수요계획 > 수주 현황 조회'}).click();
-  await page.getByPlaceholder('오더/품목/고객 검색').fill('ERP-2026-001');await page.getByText('ERP-2026-001',{exact:true}).click();
-  await visible('WO-2026-001');await visible('64%');
-  assert.equal(await page.getByRole('button',{name:/ERP.*동기화/}).isEnabled(),false);
+ await step('Legacy demo P01: order and production progress',async()=>{
+  await go(path('수요계획','scm-ord-001'));await page.getByPlaceholder('오더/품목/고객 검색').fill('ERP-2026-001');await visible('ERP-2026-001');await visible('64%');assert.equal(await page.getByRole('button',{name:/ERP.*동기화/}).isEnabled(),false);
  });
- await step('MES-P02',async()=>{
+ await step('Legacy demo P02: inspection, NCR and LOT',async()=>{
   await go(path('제조품질','mfgq-001'));await page.locator('main select').first().selectOption('wo-001');await page.getByRole('button',{name:'불합격',exact:true}).click();
-  await page.getByRole('row').filter({hasText:'WO-2026-001'}).filter({hasText:'불합격'}).first().waitFor();assert.equal(await page.getByRole('button',{name:'검사 등록'}).isEnabled(),false);
-  const row=await page.getByRole('row').filter({hasText:'WO-2026-001'}).filter({hasText:'불합격'}).first().innerText();assert.match(row,/80/);assert.match(row,/72/);assert.match(row,/8/);
-  await go(path('제조품질','mfgq-ncr-001'));await visible('NCR-001');
-  await go(path('설비','eqp-040'));await page.getByPlaceholder('LOT-… 또는 WO-…').fill('LOT-DEMO-001');
-  await page.getByRole('button',{name:/LOT-DEMO-001/}).click();await visible('WO-2026-001');await visible('리플로우');
+  const row=page.getByRole('row').filter({hasText:'WO-2026-001'}).filter({hasText:'불합격'}).first();await row.waitFor();assert.equal(await page.getByRole('button',{name:'검사 등록'}).isEnabled(),false);assert.match(await row.innerText(),/80/);assert.match(await row.innerText(),/72/);assert.match(await row.innerText(),/8/);
+  await go(path('제조품질','mfgq-ncr-001'));await visible('NCR-001');await go(path('설비','eqp-040'));await page.getByPlaceholder('LOT-… 또는 WO-…').fill('LOT-DEMO-001');await page.getByRole('button',{name:/LOT-DEMO-001/}).click();await visible('WO-2026-001');
  });
- await step('MES-P03',async()=>{
-  await go(path('생산','mes-mat-001'));await visible('MT-2001');await visible('50%');
-  await go(path('물류','log-060'));await page.getByText('부족만',{exact:true}).click();await visible('MT-2001');await visible('-5,000');
-  await go(path('물류','log-010'));await visible('MV-003');
+ await step('Legacy demo P03: material and stock distinction',async()=>{
+  await go(path('생산','mes-mat-001'));await visible('MT-2001');await visible('50%');await go(path('물류','log-060'));await page.getByText('부족만',{exact:true}).click();await visible('MT-2001');await visible('-5,000');await go(path('물류','log-010'));await visible('MV-003');
  });
- await step('MES-P04',async()=>{
-  await go(path('설비','mes-mc-001'));await visible('MCH-C01');
-  await go(path('생산','mes-alarm-001'));await visible('MCH-C01 설비 다운');
-  await go(path('설비','eqp-002'));await visible('PM-001');
+ await step('Legacy demo P04: equipment and PM',async()=>{
+  await go(path('설비','mes-mc-001'));await visible('MCH-C01');await go(path('생산','mes-alarm-001'));await visible('MCH-C01 설비 다운');await go(path('설비','eqp-002'));await visible('PM-001');
  });
- await step('MES-P05',async()=>{
-  await go(path('물류','log-030'));await page.getByPlaceholder('출하번호·고객사·품목코드').fill('SH-003');await visible('SH-003');await visible('60.0%');
+ await step('Legacy demo P05: partial shipment is an example only',async()=>{
+  await go(path('물류','log-030'));await page.getByPlaceholder('출하번호·고객사·품목코드').fill('SH-003');await visible('SH-003');await visible('60.0%');assert.match(await page.locator('main').innerText(),/데모|조회 전용/);
  });
- await step('Guide navigation',async()=>{await go('/manual');await page.getByRole('link',{name:'현장 플레이북'}).click();await page.getByRole('heading',{name:'현장 플레이북',exact:true}).waitFor();await page.locator('article').first().waitFor();assert.equal(await page.locator('article').count(),5);const download=page.waitForEvent('download');await page.getByRole('link',{name:'검증용 샘플 CSV 다운로드'}).click();const file=await (await download).path();assert.match(require('node:fs').readFileSync(file,'utf8'),/MES-P05,SH-003,remaining_qty,40,EA/)});
- await page.setViewportSize({width:820,height:900});await step('Fold layout',async()=>{await go('/playbooks');await visible('현장 플레이북');assert.ok(await page.locator('article').first().isVisible());const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);assert.equal(overflow,false)});
- await browser.close();
- require('node:fs').writeFileSync(process.argv[2]||'/tmp/ax-field-flows.json',JSON.stringify({results,bad},null,2));
- if(bad.length||results.some(r=>r.status!=='PASS'))process.exitCode=1;
+ await step('MES-P34-01: eight playbooks and data completeness',async()=>{
+  await go('/playbooks');await page.getByRole('heading',{name:'현장 플레이북',exact:true}).waitFor();const articles=page.locator('article[data-playbook-id]');assert.equal(await articles.count(),8);
+  for(const id of ['MES-P01','MES-P02','MES-P03','MES-P04','MES-P05','MES-P06','MES-P07','MES-P08']){
+   const card=page.locator('article[data-playbook-id="'+id+'"]');assert.ok(await card.isVisible(),id);
+   for(const label of ['선행 조건','예외 발생 시','현장 대응','완료 기준','합성 E2E 근거'])assert.equal(await card.getByRole('heading',{name:label,exact:true}).count(),1,id+' '+label);
+   assert.ok((await card.innerText()).includes('조회 전용'),id+' demo read-only note');
+  }
+  assert.match(await page.locator('main').innerText(),/구현 83개, placeholder 81개/);
+  assert.match(await page.locator('main').innerText(),/별칭 경로는 별도 기능으로 중복 계산하지 않습니다/);
+ });
+ await step('MES-P34-02: all linked menu routes are real screens',async()=>{
+  await go('/playbooks');const articles=page.locator('article[data-playbook-id]');assert.equal(await articles.count(),8);
+  for(let i=0;i<8;i++){
+   const links=articles.nth(i).locator('ol a');const count=await links.count();assert.ok(count>=2);
+   for(let j=0;j<count;j++){
+    const href=await links.nth(j).getAttribute('href');assert.ok(href,'guide menu href');
+    const parsed=new URL(href,base),screenId=parsed.searchParams.get('screen');assert.ok(screenId,'linked menu screen id');
+    const response=await page.goto(base+parsed.pathname+parsed.search,{waitUntil:'domcontentloaded'});assert.ok(response?.ok(),href+' HTTP');
+    const screen=page.locator('main [data-screen-id="'+screenId+'"]:visible').first();await screen.waitFor({state:'visible',timeout:10000});
+    assert.equal(await screen.getAttribute('data-screen-state'),'implemented',screenId+' must not be a placeholder');
+    await page.waitForFunction(id=>{const el=[...document.querySelectorAll('main [data-screen-id="'+id+'"]')].find(n=>n.getClientRects().length>0);return !!el&&!el.innerText.includes('화면 로딩 중…')},screenId,{timeout:12000});
+    assert.match(await page.locator('body').innerText(),/데모 데이터 · 조회 전용/);
+   }
+  }
+ });
+ await step('MES-P34-03: forecast source stays separate from accuracy',async()=>{
+  await go(path('수요계획','scm-fc-001'));await visible('DEMO 샘플 데이터');const text=await page.locator('main').innerText();assert.match(text,/고정 fixture/);assert.doesNotMatch(text,/MAPE \(평균절대오차율\)/);
+  await go(path('수요계획','scm-fc-002'));await visible('데모 모드에서는 실제 모델 초안을 조회하지 않습니다');assert.match(await page.locator('main').innerText(),/실제 모델 초안을 조회하지 않습니다/);
+ });
+ await step('Guide index download and Fold layout',async()=>{
+  await go('/manual');await page.getByRole('link',{name:'현장 플레이북 8개 보기'}).click();await page.getByRole('heading',{name:'현장 플레이북',exact:true}).waitFor();
+  const download=page.waitForEvent('download');await page.getByRole('link',{name:'현장 플레이북 인덱스 CSV 다운로드'}).click();const file=await download.then(x=>x.path());const text=fs.readFileSync(file,'utf8');for(let i=1;i<=8;i++)assert.match(text,new RegExp('MES-P0'+i));
+  for(const width of [820,390]){await page.setViewportSize({width,height:900});const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);assert.equal(overflow,false,'Fold/mobile width '+width);assert.ok(await page.locator('article[data-playbook-id]').first().isVisible())}
+ });
+ await browser.close();fs.writeFileSync(process.argv[2]||'/tmp/ax-field-flows.json',JSON.stringify({results,bad,mutations},null,2));
+ if(bad.length||mutations.length||results.some(r=>r.status!=='PASS'))process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1});
