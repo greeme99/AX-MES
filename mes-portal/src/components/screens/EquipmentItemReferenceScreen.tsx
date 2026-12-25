@@ -17,6 +17,7 @@ export default function EquipmentItemReferenceScreen({ kind }: { kind: Equipment
   const [machineId, setMachineId] = useState('')
   const [itemId, setItemId] = useState('')
   const [maintenanceRequestId, setMaintenanceRequestId] = useState('')
+  const [note, setNote] = useState('')
   const [machineSearch, setMachineSearch] = useState('')
   const [itemSearch, setItemSearch] = useState('')
   const [maintenanceSearch, setMaintenanceSearch] = useState('')
@@ -91,8 +92,8 @@ export default function EquipmentItemReferenceScreen({ kind }: { kind: Equipment
     if (!canWrite || !machineId || !itemId) return
     setBusy(true); setError(''); setNotice('')
     try {
-      await equipmentItemReferenceApi.create({ machineId, itemId, kind, maintenanceRequestId: maintenanceRequestId || undefined, note: undefined })
-      setMaintenanceRequestId(''); setNotice('설비·품목 기준 연결을 등록했습니다.'); await refresh()
+      await equipmentItemReferenceApi.create({ machineId, itemId, kind, maintenanceRequestId: maintenanceRequestId || undefined, note: note.trim() || undefined })
+      setMaintenanceRequestId(''); setNote(''); setNotice('설비·품목 기준 연결을 등록했습니다.'); await refresh()
     } catch (e) { setError(e instanceof Error ? e.message : '연결 등록에 실패했습니다.') }
     finally { setBusy(false) }
   }
@@ -132,8 +133,8 @@ export default function EquipmentItemReferenceScreen({ kind }: { kind: Equipment
         <label>정비 요청 참고 (선택)<select aria-label="정비 요청 참고" value={maintenanceRequestId} onChange={e => setMaintenanceRequestId(e.target.value)}><option value="">연결하지 않음</option>{maintenance.map(x => <option key={x.id} value={x.id}>{x.pmNumber} · {x.title} · {x.status}</option>)}</select></label>
         <div className="flex items-center gap-2"><button type="button" disabled={maintenanceLoading || maintenancePage <= 1} onClick={() => setMaintenancePage(p => p - 1)}>이전 정비 요청</button><span>정비 요청 {maintenancePage}페이지</span><button type="button" disabled={maintenanceLoading || !maintenanceHasMore} onClick={() => setMaintenancePage(p => p + 1)}>다음 정비 요청</button></div>
       </div>
+      <label>참고 메모<input aria-label="기준 연결 메모" value={note} maxLength={1000} onChange={e => setNote(e.target.value)} placeholder="설치 위치/적용 설비 조건 등" /></label>
       <p className="text-xs text-slate-500">정비 요청 연결은 참고 관계이며 partsUsed 또는 재고/사용 원장을 변경하지 않습니다.</p>
-      <button disabled={busy || optionsLoading || !machineId || !itemId}> </button>
       <button disabled={busy || optionsLoading || !machineId || !itemId} onClick={create}>기준 연결 등록</button>
     </div>}
     {!DESIGN_DEMO_MODE && !canWrite && <p role="note">조회 전용 · 기준 연결 변경 권한이 없습니다.</p>}
