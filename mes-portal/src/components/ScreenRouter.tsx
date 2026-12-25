@@ -77,6 +77,8 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'qa-070': InspectionMappingScreen,
   'mfgq-021': () => <QualityImprovementScreen mode="cases" />,
   'mfgq-024': () => <QualityImprovementScreen mode="activities" />,
+  'qa-060': () => <QualityImprovementScreen mode="mine" />,
+  'qa-061': () => <QualityImprovementScreen mode="summary" />,
   'mrm-030': () => <PlanningMasterScreen mode="calendar" />,
   'prod-002': () => <PlanningMasterScreen mode="resources" />,
   'prod-003': () => <PlanExceptionScreen mode="control" />,

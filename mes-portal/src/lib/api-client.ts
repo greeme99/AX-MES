@@ -1686,10 +1686,14 @@ export const integrationApi = {
   },
 }
 
-export type QualityImprovementCase = { id:string; caseCode:string; title:string; description:string|null; workCenterId:string; ownerId:string; ownerName:string; dueAt:string|null; sourceNcrId:string|null; evidenceDocumentId:string|null; status:string; revision:number; workCenter?:{code:string;name:string}; owner?:{username:string;name:string} }
+export type QualityImprovementCase = { id:string; caseCode:string; title:string; description:string|null; workCenterId:string; ownerId:string; ownerName:string; dueAt:string|null; sourceNcrId:string|null; evidenceDocumentId:string|null; status:string; revision:number; workCenter?:{code:string;name:string}; owner?:{username:string;name:string}; sourceNcr?:{ncrNumber:string;status:string}; evidenceDocument?:{docNumber:string;title:string;status:string} }
 export type QualityImprovementActivity = { id:string; caseId:string; activityCode:string; title:string; description:string|null; ownerId:string; ownerName:string; dueAt:string|null; evidenceDocumentId:string|null; status:string; revision:number; owner?:{username:string;name:string} }
+export type QualityImprovementMine = {cases:QualityImprovementCase[];activities:(QualityImprovementActivity&{improvementCase:{id:string;caseCode:string;title:string;status:string;ownerId:string}})[]}
+export type QualityImprovementSummary = {asOf:string;scope:'INTERNAL_TRACKING_ONLY';cases:{total:number;byStatus:Record<string,number>;overdue:number};activities:{total:number;byStatus:Record<string,number>;overdue:number}}
 export const qualityImprovementApi = {
  list: () => api.get<QualityImprovementCase[]>('/quality-improvements'),
+ mine: () => api.get<QualityImprovementMine>('/quality-improvements/mine'),
+ summary: () => api.get<QualityImprovementSummary>('/quality-improvements/summary'),
  options: () => api.get<{workCenters:{id:string;code:string;name:string}[];users:{id:string;username:string;name:string}[];ncrs:{id:string;ncrNumber:string;status:string}[];documents:{id:string;docNumber:string;title:string;status:string}[]}>('/quality-improvements/options'),
  create: (body:unknown) => api.post<QualityImprovementCase>('/quality-improvements',body),
  update: (id:string,body:unknown) => api.patch<QualityImprovementCase>('/quality-improvements/'+id,body),
