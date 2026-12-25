@@ -48,6 +48,9 @@ jobs:
       - run: npm run build
       # Only on the fresh, isolated GitHub Actions service database.
       - run: npx prisma db push --skip-generate
+      - name: P44 additive inventory request migration preserves prior ledger
+        if: matrix.suite == 'inventory' && github.base_ref == 'feat/p43-cumulative-release-e2e'
+        run: bash test/p44-inventory-idempotency-migration.sh
       - name: Additive P41-to-P42 submission key migration preserves legacy results
         if: matrix.suite == 'workflow' && github.base_ref == 'feat/p41-production-result-integrity'
         run: bash test/p42-production-result-key-migration.sh
