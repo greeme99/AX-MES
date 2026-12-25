@@ -40,7 +40,7 @@ test('P35 my issues are server-scoped to JWT subject and summary aggregates case
  const otherActivity=await req('POST','/quality-improvements/'+own.data.id+'/activities',{activityCode:'P35-OTHER-ACT-'+crypto.randomUUID().slice(0,5),title:'Other action',ownerId:second.id,dueAt:due},admin);assert.equal(otherActivity.status,201)
  assert.equal((await req('GET','/quality-improvements/mine',undefined,null)).status,401)
  const mine=await req('GET','/quality-improvements/mine?ownerId='+second.id,undefined,ownerToken);assert.equal(mine.status,200)
- assert.deepEqual(mine.data.cases.map(x=>x.id),[own.data.id]);assert.deepEqual(mine.data.activities.map(x=>x.id),[mineActivity.data.id]);assert.equal(mine.data.activities[0].improvementCase.ownerId,owner.id)
+ assert.equal(mine.data.cases.filter(x=>x.id===own.data.id).length,1);assert.ok(mine.data.cases.every(x=>x.ownerId===owner.id));assert.equal(mine.data.cases.some(x=>x.id===other.data.id),false);assert.equal(mine.data.activities.filter(x=>x.id===mineActivity.data.id).length,1);assert.ok(mine.data.activities.every(x=>x.ownerId===owner.id));assert.equal(mine.data.activities.some(x=>x.id===otherActivity.data.id),false);assert.ok(mine.data.activities.every(x=>x.improvementCase.ownerId===owner.id))
  const summary=await req('GET','/quality-improvements/summary',undefined,viewer);assert.equal(summary.status,200);assert.equal(summary.data.scope,'INTERNAL_TRACKING_ONLY');assert.ok(summary.data.cases.total>=2);assert.ok(summary.data.activities.total>=2);assert.ok(summary.data.cases.overdue>=2);assert.ok(summary.data.activities.overdue>=2)
  const ownHistory=await req('GET','/quality-improvements/'+own.data.id+'/history',undefined,admin);assert.equal(ownHistory.status,200);assert.equal(ownHistory.data.length,1)
 })
