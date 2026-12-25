@@ -22,7 +22,7 @@ jobs:
           POSTGRES_PASSWORD: ci_test_only
           POSTGRES_DB: mes_e2e
         ports:
-          - 55432:5432
+          - 5432/tcp
         options: >-
           --health-cmd "pg_isready -U mes_test -d mes_e2e"
           --health-interval 5s
@@ -32,10 +32,12 @@ jobs:
       run:
         working-directory: api
     env:
-      DATABASE_URL: postgresql://mes_test:ci_test_only@127.0.0.1:55432/mes_e2e
       MES_E2E: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Export randomized synthetic PostgreSQL URL
+        shell: bash
+        run: echo "DATABASE_URL=postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/mes_e2e" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

@@ -22,6 +22,13 @@
 
 이 작업은 기존 main baseline → P32 누적 SQL 업그레이드 가능성을 합성 스키마에서 검증한다. 운영 DB migration baseline/stamp, 실운영 데이터 적재, 운영 ERP, 재고·회계 전표는 검증하지 않는다. 이 환경에 로컬 PostgreSQL server가 없어 새 P33 PostgreSQL suite의 실행 결과는 GitHub Actions run에서 확정해야 한다.
 
+## 실제 ERP–MES 합성 HTTP 검증
+
+- Exact PR #41 head `40f36186b68de1df69344dfd63683adad1767935`에서 GitHub Actions cross-app matrix를 실행했다. `main-only`는 ERP main `8c9bf264d489cb77573c30c814ddce04fa6e670f`, `pr6-pr7`은 #6 `0e2bba41335b5d56f253003ff89cea4ac64fb3d8` + #7 `d714ea8e45e0aa1e4e7be35d7378720c2096ab43`를 runner 안에서만 병합한 tree `f01259a9cebb9f3efe513eb4a6301079ddb472dc`를 사용했다.
+- 각 variant에서 합성 PostgreSQL 16에 ERP DB를 분리 생성하고 0010→0011→0012 legacy 보존/재기동 검증 2/2, HTTP 권한/내구성/재고 불변 검증 4/4를 통과했다. `P11_BROWSER_E2E`를 해제한 채 P9–P11 fixture를 준비했다.
+- 실제 localhost ERP HTTP를 향한 MES integration TAP 결과는 variant별 8 tests, 8 pass, 0 fail, 0 skipped였다. P9-04 실제 ERP 수신·동일 이벤트 재전송/idempotency가 양쪽 모두 실행됐다. ERP receipt 보존과 재고 미반영도 P12 assertion으로 확인했다.
+- 이 실행에서 다른 기존 API matrix job은 `55432` 고정 host-port 충돌로 컨테이너 시작 전 실패했다. 이후 API 및 Portal PostgreSQL 서비스는 임의 매핑 host port를 export하도록 수정해 같은 runner 충돌 가능성을 제거한다. 이 수정 이후 전체 workflow 재실행 결과는 별도 기록한다.
+
 ## ERP #6/#7 조합 상태
 
 ERP main baseline은 `8c9bf264d489cb77573c30c814ddce04fa6e670f`다. PR #6 head `0e2bba41335b5d56f253003ff89cea4ac64fb3d8`은 P11 browser seed fixture 파일만 수정하고, exact-head CI `51599693701` 성공이다. PR #7 head `d714ea8e45e0aa1e4e7be35d7378720c2096ab43`은 JWT verifier/test/문서 3개 파일을 수정하고, exact-head CI `51599131329` 성공이다. 두 변경 경로는 서로 겹치지 않아 소스 수준 충돌은 확인되지 않았다. 다만 둘을 합친 ERP 브랜치나 ERP main을 포함한 신규 cross-app runtime을 P33에서 실행하지 않았으며 PR #6/#7은 여전히 별도 미병합 검증 후보로 취급한다.
