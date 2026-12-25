@@ -72,7 +72,10 @@ jobs:
       - name: Main baseline to P32 cumulative additive migrations preserve seeded data
         if: matrix.suite == 'p33-release-candidate'
         run: bash test/p33-cumulative-migration-preservation.sh
-      - name: P36 additive equipment reference migration preserves existing data\n        if: matrix.suite == 'p36-equipment-items'\n        run: bash test/p36-equipment-item-reference-migration.sh\n      - name: HTTP workflow and transaction invariants
+      - name: P36 additive equipment reference migration preserves existing data
+        if: matrix.suite == 'p36-equipment-items'
+        run: bash test/p36-equipment-item-reference-migration.sh
+      - name: HTTP workflow and transaction invariants
         shell: bash
         run: |
           set -o pipefail
