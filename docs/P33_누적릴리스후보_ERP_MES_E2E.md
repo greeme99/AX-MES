@@ -27,7 +27,7 @@
 - Exact PR #41 head `40f36186b68de1df69344dfd63683adad1767935`에서 GitHub Actions cross-app matrix를 실행했다. `main-only`는 ERP main `8c9bf264d489cb77573c30c814ddce04fa6e670f`, `pr6-pr7`은 #6 `0e2bba41335b5d56f253003ff89cea4ac64fb3d8` + #7 `d714ea8e45e0aa1e4e7be35d7378720c2096ab43`를 runner 안에서만 병합한 tree `f01259a9cebb9f3efe513eb4a6301079ddb472dc`를 사용했다.
 - 각 variant에서 합성 PostgreSQL 16에 ERP DB를 분리 생성하고 0010→0011→0012 legacy 보존/재기동 검증 2/2, HTTP 권한/내구성/재고 불변 검증 4/4를 통과했다. `P11_BROWSER_E2E`를 해제한 채 P9–P11 fixture를 준비했다.
 - 실제 localhost ERP HTTP를 향한 MES integration TAP 결과는 variant별 8 tests, 8 pass, 0 fail, 0 skipped였다. P9-04 실제 ERP 수신·동일 이벤트 재전송/idempotency가 양쪽 모두 실행됐다. ERP receipt 보존과 재고 미반영도 P12 assertion으로 확인했다.
-- 동적 포트 보완 후 exact head `2c59c245d960db8f633273649d1b36c66c1e290e` API CI는 19/19 성공했다. Portal에서 P23 `mrm-010` 화면 제목이 비동기 설비 행보다 먼저 나타나는 테스트 race를 재현했고, 행 표시를 기다리도록 브라우저 검증을 보완했다. 최신 exact head `a91281f6d42c155afa46d0df5a166bb883e95f4f`에서 API CI run `51694128166` 19/19, Portal CI run `51694128214` 29/29 성공했다. P23 설비 UI도 성공했으며 실제 ERP main/#6+#7 variant 각각 8/8, 실패 0, skip 0이다.
+- 동적 포트 보완 후 exact head `2c59c245d960db8f633273649d1b36c66c1e290e` API CI는 19/19 성공했다. Portal에서 P23 `mrm-010` 화면 제목이 비동기 설비 행보다 먼저 나타나는 테스트 race를 재현했고, 행 표시를 기다리도록 브라우저 검증을 보완했다. 최신 exact head `a91281f6d42c155afa46d0df5a166bb883e95f4f`에서 API CI run `51694128166` 19/19, Portal CI run `51694128214` 29/29 성공했다. 문서-only 검증 head `a9d28c5d066cb008e27125cbade0bb56d46275fd`에서는 병렬 메뉴 probe가 hidden 이전 화면을 잡는 race를 드러냈다. `menu-probe.cjs`가 visible screen element를 기다리도록 보완했다. P23 설비 UI와 ERP main/#6+#7 variant 각각 8/8, 실패 0, skip 0도 확인했다.
 
 ## ERP #6/#7 조합 상태
 
