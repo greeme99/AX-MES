@@ -27,7 +27,7 @@
 - Exact PR #41 head `40f36186b68de1df69344dfd63683adad1767935`에서 GitHub Actions cross-app matrix를 실행했다. `main-only`는 ERP main `8c9bf264d489cb77573c30c814ddce04fa6e670f`, `pr6-pr7`은 #6 `0e2bba41335b5d56f253003ff89cea4ac64fb3d8` + #7 `d714ea8e45e0aa1e4e7be35d7378720c2096ab43`를 runner 안에서만 병합한 tree `f01259a9cebb9f3efe513eb4a6301079ddb472dc`를 사용했다.
 - 각 variant에서 합성 PostgreSQL 16에 ERP DB를 분리 생성하고 0010→0011→0012 legacy 보존/재기동 검증 2/2, HTTP 권한/내구성/재고 불변 검증 4/4를 통과했다. `P11_BROWSER_E2E`를 해제한 채 P9–P11 fixture를 준비했다.
 - 실제 localhost ERP HTTP를 향한 MES integration TAP 결과는 variant별 8 tests, 8 pass, 0 fail, 0 skipped였다. P9-04 실제 ERP 수신·동일 이벤트 재전송/idempotency가 양쪽 모두 실행됐다. ERP receipt 보존과 재고 미반영도 P12 assertion으로 확인했다.
-- 이 실행에서 다른 기존 API matrix job은 `55432` 고정 host-port 충돌로 컨테이너 시작 전 실패했다. 이후 API 및 Portal PostgreSQL 서비스는 임의 매핑 host port를 export하도록 수정해 같은 runner 충돌 가능성을 제거한다. 이 수정 이후 전체 workflow 재실행 결과는 별도 기록한다.
+- 동적 포트 보완 후 exact head `2c59c245d960db8f633273649d1b36c66c1e290e` API CI는 19/19 성공했다. Portal에서 P23 `mrm-010` 화면 제목이 비동기 설비 행보다 먼저 나타나는 테스트 race를 재현했고, 행 표시를 기다리도록 브라우저 검증을 보완했다. 최신 exact head `a91281f6d42c155afa46d0df5a166bb883e95f4f`에서 API CI run `51694128166` 19/19, Portal CI run `51694128214` 29/29 성공했다. P23 설비 UI도 성공했으며 실제 ERP main/#6+#7 variant 각각 8/8, 실패 0, skip 0이다.
 
 ## ERP #6/#7 조합 상태
 
@@ -44,6 +44,4 @@ ERP 시나리오 영향: #6은 `P11_BROWSER_E2E=1`인 UI fixture 실행에서만
 
 ## 다음 우선순위
 
-1. P33 exact-head CI의 누적 migration job과 integration 회귀 결과를 확인한다.
-2. 승인된 ERP #6/#7 exact heads를 각각 별도 합성 ERP 환경에서 평가하고, P32 MES candidate와 ERP main/#6/#7 조합의 P9–P12 real HTTP event, idempotent inbox, routing evidence, reconciliation permissions, inventory unchanged assertions를 실행한다. 결과를 main-only와 test-branch combinations로 분리 보고한다.
-3. 그 뒤 현업 규격 승인 없이 출하/판정 자동화로 연결하지 않는 범위에서 B군 검사 기준정보 `qa-071/072` 설계 승인 또는 Audit/개선 증빙 schema 중 먼저 결정 가능한 업무를 선택한다.
+이 P33 누적 migration·ERP/MES cross-app 검증은 완료했다. 다음은 현업 규격 승인 없이 출하/판정 자동화로 연결하지 않는 범위에서 B군 검사 기준정보 `qa-071/072` 설계 승인 또는 Audit/개선 증빙 schema 중 먼저 결정 가능한 업무를 선택한다.
