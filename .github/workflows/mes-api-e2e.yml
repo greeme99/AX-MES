@@ -225,7 +225,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      ERP_MES_COMPLETION_KEY: synthetic-p43-completion-key-only-0001
+      ERP_MES_COMPLETION_KEY: synthetic-p9-completion-key-only-0001
     steps:
       - uses: actions/checkout@v4
       - name: Export isolated synthetic database URLs
