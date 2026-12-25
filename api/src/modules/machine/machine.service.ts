@@ -29,11 +29,12 @@ export class MachineService {
     @Optional() private readonly kpiGateway?:   KpiGateway,
   ) {}
 
-  async findAll(query: PaginationDto & { workCenterId?: string }): Promise<PagedResult<Machine>> {
-    const { page, limit, skip, search, workCenterId } = query
+  async findAll(query: PaginationDto & { workCenterId?: string; activeOnly?: boolean }): Promise<PagedResult<Machine>> {
+    const { page, limit, skip, search, workCenterId, activeOnly } = query
 
     const where: Prisma.MachineWhereInput = {
       ...(workCenterId && { workCenterId }),
+      ...(activeOnly && { isActive: true }),
       ...(search && {
         OR: [
           { machineCode: { contains: search, mode: 'insensitive' } },

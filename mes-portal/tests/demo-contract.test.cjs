@@ -48,6 +48,16 @@ test('maintenance and alarm refer to failed machine',async()=>{
  const alarms=await a.alarmApi.list({severity:'CRITICAL'});
  assert.ok(alarms.data.some(x=>x.title.includes(down.machineCode)));
 });
+test('P38 maintenance paging and active machine filtering remain synthetic and read-only in demo',async()=>{
+ const page=await a.maintenanceApi.listPage({page:1,limit:1});
+ assert.equal(page.page,1);assert.equal(page.limit,1);assert.equal(page.data.length,1);assert.ok(page.total>=page.data.length);
+ const matched=await a.maintenanceApi.listPage({search:page.data[0].pmNumber,page:1,limit:50});
+ assert.equal(matched.total,1);assert.equal(matched.data[0].id,page.data[0].id);
+ const machines=await a.machineApi.list({activeOnly:true,page:1,limit:100});
+ assert.ok(machines.data.every(machine=>machine.isActive));
+ await assert.rejects(a.maintenanceApi.create({machineId:machines.data[0].id,title:'demo blocked'}),e=>e.status===403);
+ assert.equal(network,0);
+});
 test('demo mutation must reject before network',async()=>{
  await assert.rejects(a.inspectionApi.create({}),e=>e.status===403);
  await assert.rejects(a.inventoryApi.createMovement({}),e=>e.status===403);
