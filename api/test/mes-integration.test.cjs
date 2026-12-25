@@ -237,7 +237,7 @@ test('P11-01 real MES partial allocations match ERP process codes and reserve di
  } finally {delete process.env.ERP_COMPLETION_URL;delete process.env.ERP_EVENT_API_KEY}
 });
 test('P11-02 actual ERP PostgreSQL concurrent distinct-WO reservations cannot exceed order quantity',
- {skip:!process.env.P9_ERP_URL},async()=>{
+ {skip:process.env.P43_RELEASE_E2E!=='1'||!process.env.P9_ERP_URL},async()=>{
  const endpoint=new URL(process.env.P9_ERP_URL);assert.equal(endpoint.hostname,'127.0.0.1');
  const root=endpoint.origin;
  const login=await fetch(root+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'production@standard-erp.local',password:'demo1234'})});
