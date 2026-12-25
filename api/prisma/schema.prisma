@@ -288,6 +288,8 @@ model WorkOrder {
   nonConformances   NonConformanceReport[]  @relation("NcrWorkOrder")
   reworkOf          NonConformanceReport[]  @relation("NcrReworkWo")
   wips              Wip[]
+  planExceptions    PlanException[]
+  planControlDrafts PlanControlDraft[]
 
   @@index([status])
   @@index([plannedStart])
@@ -521,6 +523,7 @@ model WorkCalendar {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   days        WorkCalendarDay[]
+  planControlDrafts PlanControlDraft[]
   @@index([isActive, validFrom, validTo])
 }
 
@@ -590,6 +593,7 @@ model ResourceBaseline {
   @@index([workCenterId])
   @@index([machineId])
   @@index([operatorId])
+  planControlDrafts PlanControlDraft[]
 }
 
 model PlanningBaselineHistory {
@@ -794,6 +798,7 @@ model User {
 
   qualityImprovementCases QualityImprovementCase[] @relation("QualityImprovementOwner")
   qualityImprovementActivities QualityImprovementActivity[] @relation("QualityImprovementActivityOwner")
+  planExceptions PlanException[] @relation("PlanExceptionOwner")
 
   @@index([roleId])
   @@index([status])
@@ -948,6 +953,7 @@ model ProductionOrder {
   updatedAt    DateTime              @updatedAt
 
   workOrders   WorkOrder[]
+  planExceptions PlanException[]
 
   @@index([status])
   @@index([dueDate])
@@ -1064,6 +1070,7 @@ model Alert {
   @@index([status])
   @@index([alertType])
   @@index([createdAt])
+  planExceptions PlanException[]
 }
 
 // ─────────────────────────────────────────────
@@ -1153,4 +1160,82 @@ model CodeMasterHistory {
   createdAt   DateTime @default(now())
 
   @@index([entryId, createdAt])
+}
+
+
+/// P30 internal exception follow-up; never mutates linked production orders, work orders, or alerts.
+model PlanException {
+  id String @id @default(cuid())
+  code String @unique
+  title String
+  description String?
+  causeEvidence String
+  actionText String?
+  ownerId String
+  owner User @relation("PlanExceptionOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  ownerName String
+  dueAt DateTime?
+  status String @default("OPEN")
+  productionOrderId String?
+  productionOrder ProductionOrder? @relation(fields: [productionOrderId], references: [id], onDelete: Restrict)
+  workOrderId String?
+  workOrder WorkOrder? @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  alertId String?
+  alert Alert? @relation(fields: [alertId], references: [id], onDelete: Restrict)
+  revision Int @default(1)
+  createdById String
+  createdByName String
+  updatedById String
+  updatedByName String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  controlDrafts PlanControlDraft[]
+  @@index([status, dueAt])
+  @@index([ownerId, status])
+  @@index([productionOrderId])
+  @@index([workOrderId])
+  @@index([alertId])
+}
+
+/// Suggested plan adjustment only. There is intentionally no apply/approve operation.
+model PlanControlDraft {
+  id String @id @default(cuid())
+  draftCode String @unique
+  exceptionId String
+  exception PlanException @relation(fields: [exceptionId], references: [id], onDelete: Restrict)
+  title String
+  justification String
+  proposedStart DateTime?
+  proposedEnd DateTime?
+  targetWorkOrderId String?
+  targetWorkOrder WorkOrder? @relation(fields: [targetWorkOrderId], references: [id], onDelete: Restrict)
+  calendarId String?
+  calendar WorkCalendar? @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+  resourceBaselineId String?
+  resourceBaseline ResourceBaseline? @relation(fields: [resourceBaselineId], references: [id], onDelete: Restrict)
+  status String @default("DRAFT")
+  revision Int @default(1)
+  createdById String
+  createdByName String
+  updatedById String
+  updatedByName String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([exceptionId, status])
+  @@index([targetWorkOrderId])
+}
+
+/// Append-only change evidence for exception and draft records.
+model PlanExceptionHistory {
+  id String @id @default(cuid())
+  targetType String
+  targetId String
+  action String
+  revision Int
+  actorId String
+  actorName String
+  beforeJson Json?
+  afterJson Json
+  createdAt DateTime @default(now())
+  @@index([targetType, targetId, createdAt])
 }
