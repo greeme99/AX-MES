@@ -12,6 +12,6 @@
 
 모든 URL은 loopback의 새 `mes_e2e`/`erp_e2e` 데이터베이스로 제한되고 별도 test-only API key를 씁니다. 운영 ERP/DB, 운영 MES, 실제 재고·전표, main 병합 및 배포를 사용하지 않습니다. ERP #6/#7 draft 조합은 이 P43 검증에 포함하지 않습니다.
 
-## CI 상태
+## CI 결과
 
-현재 PR #51 최신 head `f0cc8030d60201f22156f7fe19427e228d14ff8b`의 API와 Portal CI가 GitHub Actions queue에 있습니다. 이 문서에는 완료로 확인된 실행 결과를 CI 완료 후 기록합니다.
+PR #51 head `7913bd5f2753dfc1af343afd7848a401db01bd7e` 기준 API run [51764801188](https://github.com/greeme99/AX-MES/actions/runs/51764801188)와 Portal run [51764801139](https://github.com/greeme99/AX-MES/actions/runs/51764801139)가 모두 성공했습니다. P43 누적 migration 및 cross-app HTTP job은 성공했고, keyed production report 시나리오는 1/1 통과했습니다. Portal E2E 전체 30개 job도 모두 성공했습니다.
