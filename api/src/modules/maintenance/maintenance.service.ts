@@ -62,8 +62,8 @@ export class MaintenanceService {
     const { machineId, status, type, search } = opts ?? {}
     const page = Number(opts?.page ?? 1)
     const limit = Number(opts?.limit ?? 100)
-    if (!Number.isSafeInteger(page) || page < 1 || page > 1000000 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
-      throw new BadRequestException('page는 양의 정수, limit은 1~100이어야 합니다.')
+    if (!Number.isSafeInteger(page) || page < 1 || page > 1000000 || !Number.isInteger(limit) || limit < 1 || limit > 200) {
+      throw new BadRequestException('page는 양의 정수, limit은 1~200이어야 합니다.')
     }
     const term = search?.trim()
     const items = await this.prisma.maintenanceRequest.findMany({
