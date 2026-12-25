@@ -1685,3 +1685,15 @@ export const integrationApi = {
     return api.post<ErpSyncResult>('/integration/erp/orders/sync', dto)
   },
 }
+
+export type QualityImprovementCase = { id:string; caseCode:string; title:string; description:string|null; workCenterId:string; ownerId:string; ownerName:string; dueAt:string|null; sourceNcrId:string|null; evidenceDocumentId:string|null; status:string; revision:number; workCenter?:{code:string;name:string}; owner?:{username:string;name:string} }
+export type QualityImprovementActivity = { id:string; caseId:string; activityCode:string; title:string; description:string|null; ownerId:string; ownerName:string; dueAt:string|null; evidenceDocumentId:string|null; status:string; revision:number; owner?:{username:string;name:string} }
+export const qualityImprovementApi = {
+ list: () => api.get<QualityImprovementCase[]>('/quality-improvements'),
+ options: () => api.get<{workCenters:{id:string;code:string;name:string}[];users:{id:string;username:string;name:string}[];ncrs:{id:string;ncrNumber:string;status:string}[];documents:{id:string;docNumber:string;title:string;status:string}[]}>('/quality-improvements/options'),
+ create: (body:unknown) => api.post<QualityImprovementCase>('/quality-improvements',body),
+ update: (id:string,body:unknown) => api.patch<QualityImprovementCase>('/quality-improvements/'+id,body),
+ activities: (id:string) => api.get<QualityImprovementActivity[]>('/quality-improvements/'+id+'/activities'),
+ addActivity: (id:string,body:unknown) => api.post<QualityImprovementActivity>('/quality-improvements/'+id+'/activities',body),
+ updateActivity: (id:string,body:unknown) => api.patch<QualityImprovementActivity>('/quality-improvements/activities/'+id,body),
+}
