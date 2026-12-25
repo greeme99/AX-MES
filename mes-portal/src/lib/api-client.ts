@@ -1124,6 +1124,14 @@ export interface ProductionAnalysisRow {
 
 export const kpiAnalysisApi = {
   getTactTime() {
+    if (DESIGN_DEMO_MODE) {
+      return Promise.resolve(MOCK_ROUTINGS.flatMap(routing => (routing.steps ?? []).map(step => ({
+        stepId: step.id, routingId: routing.id, itemCode: routing.item.itemCode, itemName: routing.item.name,
+        sequence: step.sequence, operationCode: step.operationCode, operationName: step.operationName,
+        workCenterName: step.workCenter.name, standardTimeMin: Number(step.standardTimeMin),
+        actualAvgMin: null, sampleCount: 0, achieveRatio: null, status: 'no_data' as const,
+      }))))
+    }
     return api.get<TactTimeRow[]>('/kpi/tact-time')
   },
   getProductionAnalysis(days = 30) {
