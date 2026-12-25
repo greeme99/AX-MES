@@ -36,7 +36,9 @@ export default function EquipmentItemReferenceScreen({ kind }: { kind: Equipment
   const optionsRequest = useRef(0)
   const maintenanceRequest = useRef(0)
   const selectedIds = useRef({ machineId: '', itemId: '' })
+  const currentOptions = useRef({ machines, items })
   selectedIds.current = { machineId, itemId }
+  currentOptions.current = { machines, items }
 
   const refresh = useCallback(async () => {
     setError('')
@@ -58,8 +60,8 @@ export default function EquipmentItemReferenceScreen({ kind }: { kind: Equipment
       if (requestId !== optionsRequest.current) return
       const activeMachines = machineRows.data.filter(x => x.isActive)
       const activeItems = itemRows.data.filter(x => x.isActive)
-      const selectedMachine = machines.find(x => x.id === selectedIds.current.machineId)
-      const selectedItem = items.find(x => x.id === selectedIds.current.itemId)
+      const selectedMachine = currentOptions.current.machines.find(x => x.id === selectedIds.current.machineId)
+      const selectedItem = currentOptions.current.items.find(x => x.id === selectedIds.current.itemId)
       setMachines(selectedMachine && !activeMachines.some(x => x.id === selectedMachine.id) ? [selectedMachine, ...activeMachines] : activeMachines)
       setItems(selectedItem && !activeItems.some(x => x.id === selectedItem.id) ? [selectedItem, ...activeItems] : activeItems)
       setMachinePages(Math.max(1, Math.ceil(machineRows.total / PAGE_SIZE)))
