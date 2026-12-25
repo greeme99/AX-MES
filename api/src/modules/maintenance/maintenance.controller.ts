@@ -40,6 +40,32 @@ export class MaintenanceController {
     })
   }
 
+  @Get('paged')
+  @ApiOperation({ summary: 'PM 목록 페이지 및 전체 건수 조회' })
+  @ApiQuery({ name: 'machineId', required: false })
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'type', required: false })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'page', required: false })
+  @ApiQuery({ name: 'limit', required: false })
+  findPaged(
+    @Query('machineId') machineId?: string,
+    @Query('status') status?: string,
+    @Query('type') type?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.svc.findPaged({
+      machineId,
+      status,
+      type,
+      search,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    })
+  }
+
   @Get('summary')
   @ApiOperation({ summary: 'PM 현황 요약 (전체 집계)' })
   getSummary() {

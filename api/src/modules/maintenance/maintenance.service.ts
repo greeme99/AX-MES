@@ -84,6 +84,42 @@ export class MaintenanceService {
     return items.map(this._format)
   }
 
+  async findPaged(opts?: {
+    machineId?: string
+    status?: string
+    type?: string
+    search?: string
+    page?: number
+    limit?: number
+  }) {
+    const page = Number(opts?.page ?? 1)
+    const limit = Number(opts?.limit ?? 50)
+    if (!Number.isSafeInteger(page) || page < 1 || page > 1000000 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('page는 양의 정수, limit은 1~100이어야 합니다.')
+    }
+    const term = opts?.search?.trim()
+    const where = {
+      ...(opts?.machineId && { machineId: opts.machineId }),
+      ...(opts?.status && { status: opts.status as MaintenanceStatus }),
+      ...(opts?.type && { maintenanceType: opts.type as any }),
+      ...(term && { OR: [
+        { pmNumber: { contains: term, mode: 'insensitive' as const } },
+        { title: { contains: term, mode: 'insensitive' as const } },
+      ] }),
+    }
+    const [items, total] = await Promise.all([
+      this.prisma.maintenanceRequest.findMany({
+        where,
+        select: PM_SELECT,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.maintenanceRequest.count({ where }),
+    ])
+    return { data: items.map(this._format), total, page, limit }
+  }
+
   // ── 단건 조회 ─────────────────────────────────────────────────
   async findOne(id: string) {
     const item = await this.prisma.maintenanceRequest.findUnique({

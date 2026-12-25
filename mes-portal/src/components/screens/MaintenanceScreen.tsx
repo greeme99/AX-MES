@@ -5,7 +5,7 @@ import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 // Step 3-A: 유지보수 관리 (PM) 화면
 // 설비별 PM 요청 목록 + 등록 + 상태전이(REQUESTED→IN_PROGRESS→COMPLETED)
 // ─────────────────────────────────────────────────────────────
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   maintenanceApi,
   machineApi,
@@ -58,6 +58,9 @@ const NEXT_ACTION: Partial<Record<MaintenanceStatus, { label: string; next: Main
   IN_PROGRESS: { label: '완료 처리', next: 'COMPLETED'   },
   ON_HOLD:     { label: '재개',      next: 'IN_PROGRESS' },
 }
+
+const PM_PAGE_SIZE = 50
+const MACHINE_PAGE_SIZE = 50
 
 // ── KPI 카드 ─────────────────────────────────────────────────
 function KpiCard({ label, value, sub, color }: {
@@ -226,11 +229,9 @@ function PmRow({
 
 // ── 등록 모달 ─────────────────────────────────────────────────
 function CreateModal({
-  machines,
   onClose,
   onCreated,
 }: {
-  machines: Machine[]
   onClose: () => void
   onCreated: () => void
 }) {
@@ -240,6 +241,34 @@ function CreateModal({
   })
   const [saving, setSaving] = useState(false)
   const [error,  setError]  = useState('')
+  const [machines, setMachines] = useState<Machine[]>([])
+  const [machineSearch, setMachineSearch] = useState('')
+  const [machinePage, setMachinePage] = useState(1)
+  const [machineTotal, setMachineTotal] = useState(0)
+  const [machineLoading, setMachineLoading] = useState(false)
+  const [selectedMachine, setSelectedMachine] = useState<Machine | null>(null)
+  const machineRequest = useRef(0)
+  const machinePages = Math.max(1, Math.ceil(machineTotal / MACHINE_PAGE_SIZE))
+
+  useEffect(() => {
+    const requestId = ++machineRequest.current
+    setMachineLoading(true)
+    void machineApi.list({ activeOnly: true, search: machineSearch.trim() || undefined, page: machinePage, limit: MACHINE_PAGE_SIZE })
+      .then(result => {
+        if (requestId !== machineRequest.current) return
+        const rows = result.data
+        setMachines(selectedMachine && !rows.some(machine => machine.id === selectedMachine.id)
+          ? [selectedMachine, ...rows]
+          : rows)
+        setMachineTotal(result.total)
+      })
+      .catch(e => {
+        if (requestId === machineRequest.current) setError(e instanceof Error ? e.message : '설비 목록을 불러오지 못했습니다.')
+      })
+      .finally(() => {
+        if (requestId === machineRequest.current) setMachineLoading(false)
+      })
+  }, [machineSearch, machinePage, selectedMachine])
 
   async function handleSubmit() {
     if (!form.machineId || !form.title) {
@@ -273,9 +302,20 @@ function CreateModal({
           {/* 설비 */}
           <div>
             <label className="block text-[11px] font-medium text-gray-600 mb-1">설비 *</label>
+            <input
+              aria-label="PM 설비 검색"
+              value={machineSearch}
+              onChange={(e) => { setMachineSearch(e.target.value); setMachinePage(1) }}
+              placeholder="설비 코드 또는 명칭 검색"
+              className="w-full mb-1 border border-gray-200 rounded-lg px-3 py-2 text-[12px]"
+            />
             <select
+              aria-label="PM 설비 선택"
               value={form.machineId ?? ''}
-              onChange={(e) => setForm({ ...form, machineId: e.target.value })}
+              onChange={(e) => {
+                setForm({ ...form, machineId: e.target.value })
+                setSelectedMachine(machines.find(machine => machine.id === e.target.value) ?? selectedMachine)
+              }}
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-[12px] focus:outline-none focus:ring-2 focus:ring-blue-400"
             >
               <option value="">— 선택 —</option>
@@ -283,6 +323,13 @@ function CreateModal({
                 <option key={m.id} value={m.id}>[{m.machineCode}] {m.name}</option>
               ))}
             </select>
+            <div className="flex items-center justify-between mt-1 text-[11px]">
+              <span>설비 {machinePage}/{machinePages} · 총 {machineTotal}건</span>
+              <span className="flex gap-1">
+                <button type="button" disabled={machineLoading || machinePage <= 1} onClick={() => setMachinePage(page => Math.max(1, page - 1))}>이전 설비</button>
+                <button type="button" disabled={machineLoading || machinePage >= machinePages} onClick={() => setMachinePage(page => page + 1)}>다음 설비</button>
+              </span>
+            </div>
           </div>
 
           {/* 유형 + 우선순위 */}
@@ -317,8 +364,9 @@ function CreateModal({
 
           {/* 제목 */}
           <div>
-            <label className="block text-[11px] font-medium text-gray-600 mb-1">작업 제목 *</label>
+            <label htmlFor="pm-title" className="block text-[11px] font-medium text-gray-600 mb-1">작업 제목 *</label>
             <input
+              id="pm-title"
               value={form.title ?? ''}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-[12px] focus:outline-none focus:ring-2 focus:ring-blue-400"
@@ -365,7 +413,7 @@ function CreateModal({
 
         <div className="flex justify-end gap-2 px-5 py-4 border-t">
           <button onClick={onClose} className="px-4 py-1.5 text-[12px] text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg">취소</button>
-          <button onClick={handleSubmit} disabled={saving} className="px-4 py-1.5 text-[12px] text-white bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded-lg">
+          <button onClick={handleSubmit} disabled={saving || machineLoading || !form.machineId} className="px-4 py-1.5 text-[12px] text-white bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded-lg">
             {saving ? '등록 중…' : '등록'}
           </button>
         </div>
@@ -382,42 +430,86 @@ export default function MaintenanceScreen() {
   const [items,       setItems]       = useState<MaintenanceRequest[]>([])
   const [summary,     setSummary]     = useState<MaintenanceSummary | null>(null)
   const [loading,     setLoading]     = useState(false)
+  const [listError,   setListError]   = useState('')
+  const [total,       setTotal]       = useState(0)
+  const [page,        setPage]        = useState(1)
+  const [search,      setSearch]      = useState('')
   const [showCreate,  setShowCreate]  = useState(false)
   const [filterStatus, setFilterStatus] = useState<string>('')
   const [filterType,   setFilterType]   = useState<string>('')
   const [filterMachine, setFilterMachine] = useState<string>('')
+  const [machineSearch, setMachineSearch] = useState('')
+  const [machinePage, setMachinePage] = useState(1)
+  const [machineTotal, setMachineTotal] = useState(0)
+  const [machineLoading, setMachineLoading] = useState(false)
+  const [selectedMachineOption, setSelectedMachineOption] = useState<Machine | null>(null)
+  const listRequest = useRef(0)
+  const machineListRequest = useRef(0)
+  const pageCount = Math.max(1, Math.ceil(total / PM_PAGE_SIZE))
+  const machinePageCount = Math.max(1, Math.ceil(machineTotal / MACHINE_PAGE_SIZE))
 
   useEffect(() => {
-    machineApi.list().then((res) => setMachines(res.data ?? []))
-  }, [])
+    const requestId = ++machineListRequest.current
+    setMachineLoading(true)
+    void machineApi.list({ activeOnly: true, search: machineSearch.trim() || undefined, page: machinePage, limit: MACHINE_PAGE_SIZE })
+      .then(result => {
+        if (requestId !== machineListRequest.current) return
+        const rows = result.data
+        setMachines(selectedMachineOption && !rows.some(machine => machine.id === selectedMachineOption.id)
+          ? [selectedMachineOption, ...rows]
+          : rows)
+        setMachineTotal(result.total)
+      })
+      .catch(e => {
+        if (requestId === machineListRequest.current) setListError(e instanceof Error ? e.message : '설비 목록을 불러오지 못했습니다.')
+      })
+      .finally(() => {
+        if (requestId === machineListRequest.current) setMachineLoading(false)
+      })
+  }, [machineSearch, machinePage, selectedMachineOption])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (targetPage = page) => {
+    const requestId = ++listRequest.current
     setLoading(true)
+    setListError('')
     try {
       const [list, summ] = await Promise.all([
-        maintenanceApi.list({
+        maintenanceApi.listPage({
           status:    filterStatus    || undefined,
           type:      filterType      || undefined,
           machineId: filterMachine   || undefined,
-          limit: 200,
+          search: search.trim() || undefined,
+          page: targetPage,
+          limit: PM_PAGE_SIZE,
         }),
         maintenanceApi.summary(),
       ])
-      setItems(Array.isArray(list) ? list : [])
+      if (requestId !== listRequest.current) return
+      setItems(list.data)
+      setTotal(list.total)
       setSummary(summ)
+    } catch (e) {
+      if (requestId === listRequest.current) {
+        setItems([])
+        setTotal(0)
+        setListError(e instanceof Error ? e.message : '유지보수 목록을 불러오지 못했습니다.')
+      }
     } finally {
-      setLoading(false)
+      if (requestId === listRequest.current) setLoading(false)
     }
-  }, [filterStatus, filterType, filterMachine])
+  }, [filterStatus, filterType, filterMachine, search, page])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load(page) }, [load, page])
 
   async function handleStatusChange(id: string, dto: UpdateMaintenanceDto) {
     await maintenanceApi.update(id, dto)
-    await load()
+    await load(page)
   }
 
   const criticalCount = items.filter((i) => i.priority === 'CRITICAL' && i.status !== 'COMPLETED' && i.status !== 'CANCELLED').length
+  const resetFilters = () => {
+    setSearch(''); setFilterStatus(''); setFilterType(''); setFilterMachine(''); setPage(1)
+  }
 
   return (
     <div className="h-full flex flex-col bg-gray-50 overflow-hidden">
@@ -429,9 +521,16 @@ export default function MaintenanceScreen() {
 
         {/* 필터 */}
         <div className="flex items-center gap-2 ml-4">
+          <input
+            aria-label="PM 검색"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+            placeholder="PM 번호 또는 제목"
+            className="border border-gray-200 rounded-lg px-2 py-1.5 text-[11px] bg-white min-w-[160px]"
+          />
           <select
             value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
+            onChange={(e) => { setFilterStatus(e.target.value); setPage(1) }}
             className="border border-gray-200 rounded-lg px-2 py-1.5 text-[11px] bg-white focus:outline-none"
           >
             <option value="">전체 상태</option>
@@ -443,7 +542,7 @@ export default function MaintenanceScreen() {
           </select>
           <select
             value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
+            onChange={(e) => { setFilterType(e.target.value); setPage(1) }}
             className="border border-gray-200 rounded-lg px-2 py-1.5 text-[11px] bg-white focus:outline-none"
           >
             <option value="">전체 유형</option>
@@ -451,25 +550,43 @@ export default function MaintenanceScreen() {
             <option value="PREVENTIVE">예방 PM</option>
             <option value="INSPECTION">정기 점검</option>
           </select>
-          <select
-            value={filterMachine}
-            onChange={(e) => setFilterMachine(e.target.value)}
-            className="border border-gray-200 rounded-lg px-2 py-1.5 text-[11px] bg-white focus:outline-none min-w-[140px]"
-          >
-            <option value="">전체 설비</option>
-            {machines.map((m) => (
-              <option key={m.id} value={m.id}>[{m.machineCode}] {m.name}</option>
-            ))}
-          </select>
+          <div className="flex items-center gap-1">
+            <input
+              aria-label="설비 필터 검색"
+              value={machineSearch}
+              onChange={(e) => { setMachineSearch(e.target.value); setMachinePage(1) }}
+              placeholder="설비 검색"
+              className="border border-gray-200 rounded-lg px-2 py-1.5 text-[11px] bg-white w-[100px]"
+            />
+            <select
+              aria-label="설비 필터 선택"
+              value={filterMachine}
+              onChange={(e) => {
+                const selected = machines.find(machine => machine.id === e.target.value) ?? null
+                setSelectedMachineOption(selected)
+                setFilterMachine(e.target.value)
+                setPage(1)
+              }}
+              className="border border-gray-200 rounded-lg px-2 py-1.5 text-[11px] bg-white focus:outline-none min-w-[140px]"
+            >
+              <option value="">전체 설비</option>
+              {machines.map((m) => (
+                <option key={m.id} value={m.id}>[{m.machineCode}] {m.name}</option>
+              ))}
+            </select>
+            <button type="button" aria-label="이전 설비 필터 페이지" disabled={machineLoading || machinePage <= 1} onClick={() => setMachinePage(p => p - 1)}>‹</button>
+            <span className="text-[10px] text-gray-500">{machinePage}/{machinePageCount}</span>
+            <button type="button" aria-label="다음 설비 필터 페이지" disabled={machineLoading || machinePage >= machinePageCount} onClick={() => setMachinePage(p => p + 1)}>›</button>
+          </div>
         </div>
 
         <div className="ml-auto flex items-center gap-2">
           {criticalCount > 0 && (
             <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold bg-red-500 text-white animate-pulse">
-              ⚠ CRITICAL {criticalCount}건
+              ⚠ 현재 페이지 CRITICAL {criticalCount}건
             </span>
           )}
-          <button onClick={load} disabled={loading} className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg">
+          <button onClick={() => void load(page)} disabled={loading} className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg">
             <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> 새로고침
           </button>
           <button disabled={DESIGN_DEMO_MODE} onClick={() => setShowCreate(true)} className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] text-white bg-blue-500 hover:bg-blue-600 rounded-lg">
@@ -490,6 +607,7 @@ export default function MaintenanceScreen() {
 
       {/* ── 테이블 ──────────────────────────────────────────────── */}
       <div className="flex-1 overflow-auto px-4 pb-4">
+        {listError && <p role="alert" className="mb-2 text-[12px] text-red-700">{listError}</p>}
         <div className="bg-white rounded-lg border border-gray-100 shadow-sm overflow-hidden">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -517,8 +635,9 @@ export default function MaintenanceScreen() {
                 <tr>
                   <td colSpan={9} className="px-3 py-12 text-center text-[12px] text-gray-400">
                     <Wrench size={32} className="mx-auto mb-2 text-gray-300" />
-                    <p>등록된 PM 요청이 없습니다.</p>
-                    <p className="text-[11px] mt-1">"PM 등록" 버튼으로 유지보수 요청을 추가하세요.</p>
+                    <p>{search || filterStatus || filterType || filterMachine ? '조건에 맞는 PM 요청이 없습니다.' : '등록된 PM 요청이 없습니다.'}</p>
+                    {(search || filterStatus || filterType || filterMachine) && <button type="button" className="mt-2 underline" onClick={resetFilters}>필터 초기화</button>}
+                    {!search && !filterStatus && !filterType && !filterMachine && <p className="text-[11px] mt-1">"PM 등록" 버튼으로 유지보수 요청을 추가하세요.</p>}
                   </td>
                 </tr>
               )}
@@ -528,13 +647,20 @@ export default function MaintenanceScreen() {
             </tbody>
           </table>
         </div>
+        <div className="flex items-center justify-between px-2 py-2 text-[11px] text-gray-500">
+          <span>PM {total === 0 ? '0' : `${(page - 1) * PM_PAGE_SIZE + 1}–${Math.min(page * PM_PAGE_SIZE, total)}`} / 전체 {total}건</span>
+          <div className="flex items-center gap-2">
+            <button type="button" aria-label="이전 PM 페이지" disabled={loading || page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>이전</button>
+            <span>페이지 {page}/{pageCount}</span>
+            <button type="button" aria-label="다음 PM 페이지" disabled={loading || page >= pageCount} onClick={() => setPage(p => p + 1)}>다음</button>
+          </div>
+        </div>
       </div>
 
       {showCreate && (
         <CreateModal
-          machines={machines}
           onClose={() => setShowCreate(false)}
-          onCreated={load}
+          onCreated={() => { setPage(1); void load(1) }}
         />
       )}
     </div>

@@ -373,7 +373,7 @@ export interface Machine {
 }
 
 export const machineApi = {
-  list(params?: { workCenterId?: string; search?: string; page?: number; limit?: number }) {
+  list(params?: { workCenterId?: string; activeOnly?: boolean; search?: string; page?: number; limit?: number }) {
     return api.get<PaginatedResponse<Machine>>('/machines', params)
   },
 
@@ -984,6 +984,13 @@ export interface MaintenanceSummary {
   avgDowntimeMin:  number
 }
 
+export interface MaintenancePage {
+  data: MaintenanceRequest[]
+  total: number
+  page: number
+  limit: number
+}
+
 export interface CreateMaintenanceDto {
   machineId:       string
   maintenanceType?: MaintenanceType
@@ -1011,6 +1018,9 @@ export interface UpdateMaintenanceDto {
 export const maintenanceApi = {
   list(params?: { machineId?: string; status?: string; type?: string; search?: string; page?: number; limit?: number }) {
     return api.get<MaintenanceRequest[]>('/maintenance', params)
+  },
+  listPage(params?: { machineId?: string; status?: string; type?: string; search?: string; page?: number; limit?: number }) {
+    return api.get<MaintenancePage>('/maintenance/paged', params)
   },
   summary() {
     return api.get<MaintenanceSummary>('/maintenance/summary')
