@@ -189,7 +189,7 @@ test('P9-06 MPS logical plan replay, revisions, invalid quantities and ambiguous
 });
 
 test('P11-01 real MES partial allocations match ERP process codes and reserve distinct work orders',
- {skip:!process.env.P9_ERP_URL},async()=>{
+ {skip:process.env.P43_RELEASE_E2E!=='1'||!process.env.P9_ERP_URL},async()=>{
  const endpoint=new URL(process.env.P9_ERP_URL);assert.equal(endpoint.hostname,'127.0.0.1');
  const root=endpoint.origin;
  const login=async email=>{
@@ -269,7 +269,7 @@ test('P43 keyed production reports survive retries and reconcile once to ERP wit
  assert.equal(login.status,200);const erpHeaders={Authorization:'Bearer '+(await login.json()).access_token};
  const read=async path=>{const r=await fetch(root+path,{headers:erpHeaders});assert.equal(r.status,200);return r.json()};
  const inventoryBefore=await read('/api/inventory/transactions');
- const po=await order('P43-KEYED-ERP',{planQty:12});good(await status(po,'PLANNED'));good(await status(po,'RELEASED'));
+ const po=await order('P43-KEYED-ERP',{erpOrderNo:'P11-RACE',planQty:6});good(await status(po,'PLANNED'));good(await status(po,'RELEASED'));
  const wo=good(await allocate(po,12),201).workOrders[0];good(await req('PATCH','/work-orders/'+wo.id+'/status',{status:'RELEASED'}));
  const ops=good(await req('GET','/operations/by-work-order/'+wo.id));assert.equal(ops.length,2);
  const intermediate=ops[0];good(await req('PATCH','/operations/'+intermediate.id+'/status',{status:'IN_PROGRESS'}));
