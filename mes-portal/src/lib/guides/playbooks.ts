@@ -56,7 +56,7 @@ export const PLAYBOOKS: Playbook[] = [
     exception: '종결 NCR, 원 작업지시 자기 참조, 중복 연결, 수량 초과 또는 충돌하는 재작업 연결은 거절하고 상태를 재확인한다.',
     decision: '격리·재작업·재검사 방식은 승인된 현장 품질 절차에 따라 담당자가 결정한다.',
     completion: '재작업 작업지시 참조와 검토 이력이 확인되고 NCR 원문은 보존된다.',
-    evidence: '합성 API/Chromium: api/test/mes-ncr-rework.test.cjs, mes-portal/e2e/live-p22-ncr-rework-flow.cjs; docs/P4_품질_NCR_LOT_현장_E2E.md',
+    evidence: '합성 API/Chromium: mes-portal/e2e/live-p22-ncr-rework-flow.cjs (synthetic PostgreSQL/API/Chromium); docs/P4_품질_NCR_LOT_현장_E2E.md',
     demoNote,
     limits: 'NCR 연결만으로 LOT 격리, 출하 HOLD, 폐기 또는 재작업 완료가 실행되지 않는다. 출하 HOLD 정책은 별도 승인 대상이다.'
   },
