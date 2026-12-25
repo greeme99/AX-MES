@@ -17,6 +17,25 @@ export class QualityImprovementService {
    this.prisma.document.findMany({ select:{id:true,docNumber:true,title:true,status:true}, orderBy:{updatedAt:'desc'}, take:100 }),
   ]); return {workCenters,users,ncrs,documents}
  }
+ async mine(ownerId:string) {
+  if (!ownerId || ownerId === 'anonymous') throw new BadRequestException('인증 사용자 정보를 확인할 수 없습니다.')
+  const [cases, activities] = await Promise.all([
+   this.prisma.qualityImprovementCase.findMany({where:{ownerId},include:{workCenter:{select:{code:true,name:true}},sourceNcr:{select:{ncrNumber:true,status:true}},evidenceDocument:{select:{docNumber:true,title:true,status:true}}},orderBy:[{dueAt:'asc'},{updatedAt:'desc'}],take:500}),
+   this.prisma.qualityImprovementActivity.findMany({where:{ownerId},include:{improvementCase:{select:{id:true,caseCode:true,title:true,status:true,ownerId:true}},evidenceDocument:{select:{docNumber:true,title:true,status:true}}},orderBy:[{dueAt:'asc'},{updatedAt:'desc'}],take:500}),
+  ])
+  return { cases, activities }
+ }
+ async summary() {
+  const asOf = new Date()
+  const [caseGroups, activityGroups, overdueCases, overdueActivities] = await Promise.all([
+   this.prisma.qualityImprovementCase.groupBy({by:['status'],_count:{_all:true}}),
+   this.prisma.qualityImprovementActivity.groupBy({by:['status'],_count:{_all:true}}),
+   this.prisma.qualityImprovementCase.count({where:{dueAt:{lt:asOf},status:{notIn:['TRACKING_COMPLETE','CANCELLED']}}}),
+   this.prisma.qualityImprovementActivity.count({where:{dueAt:{lt:asOf},status:{notIn:['DONE','CANCELLED']}}}),
+  ])
+  const toMap=(groups:{status:string;_count:{_all:number}}[])=>Object.fromEntries(groups.map(x=>[x.status,x._count._all]))
+  return {asOf:asOf.toISOString(),scope:'INTERNAL_TRACKING_ONLY',cases:{total:caseGroups.reduce((n,x)=>n+x._count._all,0),byStatus:toMap(caseGroups),overdue:overdueCases},activities:{total:activityGroups.reduce((n,x)=>n+x._count._all,0),byStatus:toMap(activityGroups),overdue:overdueActivities}}
+ }
  list(filter:{workCenterId?:string;status?:string}) {
   if (filter.status && !stateCase.includes(filter.status)) throw new BadRequestException('지원하지 않는 상태입니다.')
   return this.prisma.qualityImprovementCase.findMany({where:{...(filter.workCenterId?{workCenterId:filter.workCenterId}:{}),...(filter.status?{status:filter.status}:{})},include:{workCenter:{select:{code:true,name:true}},owner:{select:{username:true,name:true}},sourceNcr:{select:{ncrNumber:true,status:true}},evidenceDocument:{select:{docNumber:true,title:true,status:true}}},orderBy:[{updatedAt:'desc'},{caseCode:'asc'}],take:500})
