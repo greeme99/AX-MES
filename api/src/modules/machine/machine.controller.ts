@@ -1,10 +1,12 @@
 import { WritePermission } from '../auth/guards/access-policy'
 import {
   Controller, Get, Post, Patch, Delete,
-  Param, Query, Body, HttpCode, HttpStatus,
+  Param, Query, Body, HttpCode, HttpStatus, Req,
 } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiParam, ApiQuery } from '@nestjs/swagger'
 import { MachineService } from './machine.service'
+import { EquipmentItemReferenceKind } from '@prisma/client'
+import { CreateEquipmentItemReferenceDto, UpdateEquipmentItemReferenceDto } from './dto/equipment-item-reference.dto'
 import { CreateMachineDto } from './dto/create-machine.dto'
 import { UpdateMachineDto } from './dto/update-machine.dto'
 import { ChangeMachineStatusDto } from './dto/change-status.dto'
@@ -53,6 +55,26 @@ export class MachineController {
   @ApiOperation({ summary: '설비 이벤트 수신 (SCADA/PLC 스텁 — STATUS는 상태머신, ALARM은 알람 연동)' })
   ingestEvent(@Body() dto: CreateMachineEventDto) {
     return this.machineService.ingestEvent(dto)
+  }
+
+
+  @Get('item-references')
+  listItemReferences(@Query('machineId') machineId?: string, @Query('kind') kind?: EquipmentItemReferenceKind, @Query('activeOnly') activeOnly?: string) {
+    return this.machineService.listEquipmentItemReferences({ machineId, kind, activeOnly: activeOnly === 'true' })
+  }
+
+  @Get('item-references/:id/history')
+  itemReferenceHistory(@Param('id') id: string) { return this.machineService.getEquipmentItemReferenceHistory(id) }
+
+  @Post('item-references')
+  @HttpCode(HttpStatus.CREATED)
+  createItemReference(@Body() dto: CreateEquipmentItemReferenceDto, @Req() req: any) {
+    return this.machineService.createEquipmentItemReference(dto, { id: req.user?.sub || 'anonymous', name: req.user?.username || 'anonymous' })
+  }
+
+  @Patch('item-references/:id')
+  updateItemReference(@Param('id') id: string, @Body() dto: UpdateEquipmentItemReferenceDto, @Req() req: any) {
+    return this.machineService.updateEquipmentItemReference(id, dto, { id: req.user?.sub || 'anonymous', name: req.user?.username || 'anonymous' })
   }
 
   @Get(':id')
