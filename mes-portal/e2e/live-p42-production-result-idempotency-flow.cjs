@@ -53,6 +53,7 @@ async function main(){
  assert.equal(sent.length,2);assert.equal(sent[0].submissionKey,sent[1].submissionKey);assert.deepEqual(sent[0],sent[1]);
  await page.getByRole('button',{name:'실적입력'}).first().click();const second=page.locator('.fixed.inset-0').last(),fields=second.locator('input[type=number]');
  await fields.nth(0).fill('2');await fields.nth(1).fill('0');await second.getByRole('button',{name:'실적 보고',exact:true}).click();
+ await page.getByRole('heading',{name:'생산 실적 보고'}).waitFor({state:'detached'});
  assert.equal(sent.length,3);assert.notEqual(sent[0].submissionKey,sent[2].submissionKey);
  assert.deepEqual(pageErrors,[]);
  console.log('P42 browser: synthetic response loss + keyed retry kept counters unchanged; separate partial report used a new key');
