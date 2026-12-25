@@ -321,6 +321,10 @@ function Empty({ msg }: { msg: string }) {
 // ── 입출고 등록 모달 ───────────────────────────────────────────
 function MovementModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [items, setItems] = useState<Item[]>([])
+  const [itemQuery, setItemQuery] = useState('')
+  const [itemsLoading, setItemsLoading] = useState(true)
+  const [itemLookupError, setItemLookupError] = useState<string | null>(null)
+  const [selectedItem, setSelectedItem] = useState<Item | null>(null)
   const [form, setForm] = useState({
     itemId: '', locationCode: '', lotNo: '', movementType: 'RECEIPT' as MovementType,
     qty: '', targetLocationCode: '', referenceNo: '', note: '',
@@ -330,10 +334,19 @@ function MovementModal({ onClose, onSaved }: { onClose: () => void; onSaved: () 
   const movementRequest = useRef<{ fingerprint: string; key: string } | null>(null)
 
   useEffect(() => {
-    itemApi.list({ isActive: true, limit: 100 })
-      .then(res => setItems(res.data ?? []))
-      .catch(() => setItems([]))
-  }, [])
+    let cancelled = false
+    const timer = setTimeout(() => {
+      setItemsLoading(true)
+      setItemLookupError(null)
+      itemApi.list({ isActive: true, search: itemQuery.trim() || undefined, page: 1, limit: 100 })
+        .then(res => { if (!cancelled) setItems(res.data ?? []) })
+        .catch((e: unknown) => {
+          if (!cancelled) setItemLookupError(e instanceof Error ? e.message : '품목 후보를 불러오지 못했습니다.')
+        })
+        .finally(() => { if (!cancelled) setItemsLoading(false) })
+    }, 200)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [itemQuery])
 
   const submit = async () => {
     if (!form.itemId || !form.locationCode || !form.qty) {
@@ -368,6 +381,13 @@ function MovementModal({ onClose, onSaved }: { onClose: () => void; onSaved: () 
     movementRequest.current = null
     setForm(prev => ({ ...prev, [k]: v }))
   }
+  const selectItem = (id: string) => {
+    set('itemId', id)
+    setSelectedItem(items.find(item => item.id === id) ?? null)
+  }
+  const movementItems = selectedItem && !items.some(item => item.id === selectedItem.id)
+    ? [selectedItem, ...items]
+    : items
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
@@ -376,12 +396,27 @@ function MovementModal({ onClose, onSaved }: { onClose: () => void; onSaved: () 
 
         <div className="space-y-3 text-[12px]">
           <div>
-            <label className="block text-gray-600 mb-1">품목 *</label>
-            <select value={form.itemId} onChange={e => set('itemId', e.target.value)}
-              className="w-full border border-gray-200 rounded px-2 py-1.5">
-              <option value="">선택하세요</option>
-              {items.map(i => <option key={i.id} value={i.id}>{i.itemCode} — {i.name}</option>)}
+            <label htmlFor="inventory-item-search" className="block text-gray-600 mb-1">품목 검색</label>
+            <input
+              id="inventory-item-search"
+              aria-label="입출고 품목 검색"
+              type="search"
+              value={itemQuery}
+              onChange={e => setItemQuery(e.target.value)}
+              placeholder="품목코드 또는 품목명"
+              className="w-full border border-gray-200 rounded px-2 py-1.5"
+            />
+            <p className="mt-1 text-[10px] text-gray-400">검색 결과 최대 100건입니다. 품목코드 또는 품명으로 좁혀 주세요.</p>
+            <label htmlFor="inventory-item-select" className="block text-gray-600 mb-1 mt-2">품목 *</label>
+            <select id="inventory-item-select" aria-label="입출고 품목 선택" value={form.itemId}
+              disabled={itemsLoading} onChange={e => selectItem(e.target.value)}
+              className="w-full border border-gray-200 rounded px-2 py-1.5 disabled:bg-gray-50">
+              <option value="">{itemsLoading ? '품목 검색 중…' : '선택하세요'}</option>
+              {movementItems.map(i => <option key={i.id} value={i.id}>{i.itemCode} — {i.name}</option>)}
             </select>
+            {itemLookupError && <p role="alert" className="mt-1 text-[10px] text-red-600">{itemLookupError}</p>}
+            {!itemsLoading && !itemLookupError && items.length === 0 &&
+              <p className="mt-1 text-[10px] text-gray-500">검색 결과가 없습니다.</p>}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
