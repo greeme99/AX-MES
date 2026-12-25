@@ -94,7 +94,7 @@ function waitForDisconnect(socket) {
   let live = await nextKpi(viewerSocket)
   assert.ok(Array.isArray(live.production) && Array.isArray(live.quality) && Array.isArray(live.equipment))
   checks++
-  await prisma.user.update({ where: { id: viewerId }, data: { role: { connect: { id: operatorRole.id } } } })
+  await prisma.user.update({ where: { id: viewerId }, data: { roleId: operatorRole.id } })
   const roleRefresh = nextKpi(viewerSocket)
   viewerSocket.emit('kpi:request')
   live = await roleRefresh
