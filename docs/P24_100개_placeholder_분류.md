@@ -142,7 +142,7 @@ P23 #31 head `88bde4133c9c5c43a89a54fb1828b9c46f3efb90`에서 placeholder였던 
 
 Residual A candidates: **0**. A/B/C 분류 총량은 **A 8 / B 47 / C 45** 그대로다(분류는 contract readiness 범주라 구현 완료 후에도 바뀌지 않는다). P24 이후 추가한 고유 기능 화면은 qa-020, qa-031, mrm-004 3개다. mfgq-030과 mrm-013은 기존 화면 별칭으로 별도 기능 수에 더하지 않는다.
 
-P40 current delta: `mrm-042` has a read-only projection of existing resource/calendar/work-order references on plan-control drafts. It does not close the B-class resource operations contract: live state, capacity, allocation, and ownership policy remain undefined. `prod-051` remains B because no constraint type, unit, threshold, validity, or approval contract exists. The 164-menu route smoke count advances from 84 implemented / 80 placeholders to 85 / 79; that count means a real screen/API path is linked, not that all operational policies are complete. No alias was added or recounted.
+P40 current delta: `mrm-042` has a read-only projection of existing resource/calendar/work-order references on plan-control drafts. It does not close the B-class resource operations contract: live state, capacity, allocation, and ownership policy remain undefined. `prod-051` remains B because no constraint type, unit, threshold, validity, or approval contract exists. Latest CI menu smoke reports 164 tested, 89 mapped routes, 75 placeholders, and 0 errors. This is the direct menu-ID route count (aliases included), not the count of unique operational functions. Earlier 84/80 prose was stale relative to the current smoke output and is superseded. No alias was added or recounted as a new function in P40.
 
 ## P25 short follow-up plan
 
