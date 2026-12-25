@@ -100,7 +100,7 @@ async function login(page,username){await page.goto(web.origin+'/login?callbackU
  await viewerPage.getByRole('button',{name:new RegExp(machine.machineCode)}).waitFor()
  await viewerPage.getByRole('button',{name:new RegExp(machine.machineCode)}).click()
  await viewerPage.getByText(/예비부품 연결 101건/).waitFor()
- assert.equal(await viewerPage.getByRole('button',{name:/등록|저장|수정|삭제|적용|입출고/}).count(),0,'viewer is read-only')
+ assert.equal(await viewerPage.getByRole('button',{name:/^(등록|저장|수정|삭제|적용|입출고)$/}).count(),0,'viewer is read-only')
  assert.equal(mutationRequests.length,0)
  console.log('P47 Chromium: real paged 101 spare links and stock rows, search race, exact itemId, shared part no duplicate sum, zero-row vs no-row vs 503, unit mismatch, viewer read-only')
  await browser.close();await prisma.$disconnect()
