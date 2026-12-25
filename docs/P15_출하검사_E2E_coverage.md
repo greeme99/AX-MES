@@ -46,3 +46,15 @@ P15 브라우저 시나리오:
 4. demo 전용 job은 NEXT_PUBLIC_DEMO_MODE=true에서 별도 CI 흐름으로 기존 read-only 검증을 유지한다. P15 real-API job은 false 합성 모드로 분리한다.
 
 검증 범위는 synthetic only다. 운영 검사기준/LOT 완결 조건/출하 release 책임자는 본 PR로 결정하지 않는다.
+
+## P17 구현 수 및 신규 현장 업무 정합성
+
+메뉴 전체 164개 기준 P13의 45 구현/119 placeholder inventory에서 P15 mfgq-010, P16 mfgq-012, P17 prod-032/prod-033/eqp-022를 실제 API-backed 화면으로 연결했다. 현재 route inventory는 **50 구현 / 114 placeholder**다. 기존 route aliases는 고유 메뉴 item 수 계산에서 한 번만 센다. `menu-probe.cjs`의 required ID 목록과 demo job이 이를 보호한다.
+
+|화면|실제 계약과 화면 책임|보이지 않거나 추정하지 않는 데이터|P17 E2E|
+|---|---|---|---|
+|prod-032 생산 유실 분석|기존 `GET /api/kpi/production-analysis?days=`가 Operation→WorkOrder→Item 및 ProductionResult의 최종 공정 보고 goodQty/defectQty를 단위별 집계. 불량수량이 있는 품목만 표시|중간 공정 불량누계를 최종 생산손실에 더하지 않는다. 원인/시간/금액은 이 응답에 없어 만들지 않는다.|합성 final operation 보고 8 good/2 defect → 화면 2 EA/20%; 미일치 검색 empty; Viewer read-only|
+|prod-033 Line Stop 현황|MachineStatusLog의 DOWN status, startedAt, endedAt, 입력된 reason. 실제 PATCH status transition 및 DB history 사용|PLC 실시간 이벤트·정지 원인 자동 추정·생산주문 영향은 화면/API에서 조회하지 않는다.|maintenance 사용자가 실제 DOWN 상태 로그 생성, 필수 사유, 예외 transition 400|
+|eqp-022 설비 유실 등록/분석|동일 설비 statusHistory의 실제 DOWN 시작/종료/이유. 가동복귀는 기존 DOWN→IDLE 상태머신을 호출|설비 API가 반환하는 최근 10개 status log만 표시. 사유 미입력은 “사유 미입력”, 종료 전 interval은 “진행 중”으로만 표시.|실제 DOWN interval 종료/IDLE 복귀 기록 및 유지, Viewer의 UI/API 변경 차단, demo mutation control 없음|
+
+P17 E2E는 `live-p17-loss-stop-flow.cjs`로 합성 PostgreSQL과 실제 브라우저에서 실행한다. 생산유실 KPI는 보고된 최종 공정 결과만 쓴다. 설비 다운타임은 상태 로그 interval에서만 계산하며 장치 이벤트/운영 라인 stop 감지로 확대 해석하지 않는다. 기존 P16 출하-HOLD 승인 전제는 별도 미결 범위로 유지한다.

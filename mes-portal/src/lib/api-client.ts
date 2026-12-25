@@ -311,6 +311,15 @@ export const operationApi = {
 // ── Machine ───────────────────────────────────────────────────
 export type MachineStatus = 'RUNNING' | 'IDLE' | 'DOWN' | 'PM' | 'SETUP'
 
+export interface MachineStatusLog {
+  id: string
+  status: MachineStatus
+  startedAt: string
+  endedAt?: string | null
+  reason?: string | null
+  operatorId?: string | null
+}
+
 export interface Machine {
   id:           string
   machineCode:  string
@@ -325,6 +334,7 @@ export interface Machine {
     startedAt: string
     reason?:   string
   } | null
+  statusHistory?: MachineStatusLog[]
 }
 
 export const machineApi = {
