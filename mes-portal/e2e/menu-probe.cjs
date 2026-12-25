@@ -34,7 +34,7 @@ page.on('request',r=>{if(/localhost:4000|localhost:3010|\/socket.io\//.test(r.ur
 await page.route(/localhost:(4000|3010)/,r=>r.abort());
 while(n<cases.length){
 const e=cases[n++];network=[];errors=[];mutations=[];
-try{const res=await page.goto((process.env.BASE_URL||'http://127.0.0.1:3101')+e.path,{waitUntil:'domcontentloaded',timeout:20000});const screen=page.locator('main [data-screen-id="'+e.id+'"]:visible');
+try{const res=await page.goto((process.env.BASE_URL||'http://127.0.0.1:3101')+e.path,{waitUntil:'domcontentloaded',timeout:20000});const screen=page.locator('main [data-screen-id="'+e.id+'"]:visible').first();
 await screen.waitFor({state:'visible',timeout:15000});
 const expectedState=ids.has(e.id)?'implemented':'placeholder';const implementationState=await screen.getAttribute('data-screen-state');assert.equal(implementationState,expectedState,'Wrong screen rendering for '+e.id);
 if(expectedState==='implemented')await page.waitForFunction(id=>{const el=[...document.querySelectorAll('[data-screen-id="'+id+'"]')].find(node=>node.getClientRects().length>0);return !!el&&!el.innerText.includes('화면 로딩 중…')},e.id,{timeout:30000});
