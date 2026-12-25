@@ -28,8 +28,8 @@ export default function EquipmentItemReferenceScreen({ kind }: { kind: Equipment
     try {
       const [refs, machineRows, itemRows] = await Promise.all([
         equipmentItemReferenceApi.list({ kind }),
-        machineApi.list({ page: 1, limit: 500 }),
-        itemApi.list({ isActive: true, page: 1, limit: 500 }),
+        machineApi.list({ page: 1, limit: 100 }),
+        itemApi.list({ isActive: true, page: 1, limit: 100 }),
       ])
       setRows(refs)
       setMachines(machineRows.data.filter(x => x.isActive))
