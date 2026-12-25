@@ -76,7 +76,7 @@ jobs:
         if: matrix.suite == 'p32-alarm-durability' && github.base_ref == 'feat/p31-demand-forecast-integrity'
         run: bash test/p32-migration-preservation.sh
       - name: Main baseline to P32 cumulative additive migrations preserve seeded data
-        if: matrix.suite == 'p33-release-candidate' && github.base_ref != 'main' && github.base_ref != 'feat/p38-maintenance-candidate-pagination' && github.base_ref != 'feat/p39-line-observation-draft' && github.base_ref != 'feat/p40-resource-operations-view' && github.base_ref != 'feat/p41-production-result-integrity'
+        if: matrix.suite == 'p33-release-candidate' && github.base_ref != 'main' && github.base_ref != 'feat/p38-maintenance-candidate-pagination' && github.base_ref != 'feat/p39-line-observation-draft' && github.base_ref != 'feat/p40-resource-operations-view' && github.base_ref != 'feat/p41-production-result-integrity' && github.base_ref != 'feat/p42-production-result-idempotency'
         run: bash test/p33-cumulative-migration-preservation.sh
       - name: P36 additive equipment reference migration preserves existing data
         if: matrix.suite == 'p36-equipment-items' && github.base_ref == 'feat/p35-quality-issue-views'
@@ -281,12 +281,15 @@ jobs:
       - name: Preserve P37 data through P39 then P42 additive migrations
         working-directory: api
         run: DATABASE_URL="$MES_DATABASE_URL" bash test/p43-cumulative-upgrade-preservation.sh
+      - name: Prepare empty synthetic runtime schema for HTTP E2E
+        working-directory: api
+        run: DATABASE_URL="${MES_DATABASE_URL}?schema=p43_runtime" npx prisma db push --schema prisma/schema.prisma --skip-generate
       - name: Run P43 keyed result, ERP receipt, and no-posting HTTP E2E
         working-directory: api
         shell: bash
         run: |
           set -o pipefail
-          export DATABASE_URL="${MES_DATABASE_URL}?schema=p43_upgrade"
+          export DATABASE_URL="${MES_DATABASE_URL}?schema=p43_runtime"
           export MES_E2E=1
           export P9_ERP_URL=http://127.0.0.1:58000/api/integrations/mes/work-order-completed
           export P9_ERP_KEY="$ERP_MES_COMPLETION_KEY"
