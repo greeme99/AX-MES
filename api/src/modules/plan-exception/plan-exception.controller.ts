@@ -12,6 +12,7 @@ export class PlanExceptionController{
  private actor(req:{user?:{sub?:string;username?:string}}){return{id:req.user?.sub||'anonymous',name:req.user?.username||'anonymous'}}
  @Get('options') options(){return this.service.options()}
  @Get() list(@Query('status')status?:string,@Query('ownerId')ownerId?:string){return this.service.list({status,ownerId})}
+ @Get('resource-operations') resourceOperations(@Query('page')page?:string,@Query('limit')limit?:string,@Query('resourceBaselineId')resourceBaselineId?:string,@Query('calendarId')calendarId?:string){return this.service.resourceOperations({page,limit,resourceBaselineId,calendarId})}
  @Post() create(@Body()dto:CreatePlanExceptionDto,@Req()req:any){return this.service.create(dto,this.actor(req))}
  @Patch(':id') update(@Param('id')id:string,@Body()dto:UpdatePlanExceptionDto,@Req()req:any){return this.service.update(id,dto,this.actor(req))}
  @Get(':id/drafts') drafts(@Param('id')id:string){return this.service.drafts(id)}

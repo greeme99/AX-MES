@@ -1751,6 +1751,7 @@ export const planningMasterApi={
 
 export interface PlanExceptionRow { id:string; code:string; title:string; description?:string|null; causeEvidence:string; actionText?:string|null; ownerId:string; ownerName:string; dueAt?:string|null; status:string; revision:number; productionOrderId?:string|null; workOrderId?:string|null; alertId?:string|null; productionOrder?:{erpOrderNo:string;status:string}|null; workOrder?:{woNumber:string;status:string}|null; alert?:{alertType:string;severity:string;status:string;message:string}|null; _count?:{controlDrafts:number} }
 export interface PlanControlDraftRow { id:string; draftCode:string; exceptionId:string; title:string; justification:string; proposedStart?:string|null; proposedEnd?:string|null; targetWorkOrderId?:string|null; calendarId?:string|null; resourceBaselineId?:string|null; status:string; revision:number; targetWorkOrder?:{woNumber:string;status:string}|null; calendar?:{code:string;name:string;timeZone:string}|null; resourceBaseline?:{code:string;name:string}|null }
+export interface ResourceOperationDraftRow extends PlanControlDraftRow { exception:{id:string;code:string;title:string;status:string;causeEvidence:string;ownerName:string}; resourceBaseline?:{id:string;code:string;name:string;resourceKind:string;effectiveFrom:string|null;effectiveTo:string|null;isActive:boolean;workCenter?:{code:string;name:string}|null;machine?:{machineCode:string;name:string}|null;operator?:{employeeNo:string;name:string}|null}|null; calendar?:{id:string;code:string;name:string;timeZone:string;validFrom:string|null;validTo:string|null;isActive:boolean}|null; targetWorkOrder?:{id:string;woNumber:string;status:string;plannedStart:string;plannedEnd:string;item:{itemCode:string;name:string;unit:string}}|null }
 export interface PlanExceptionOptions { users:{id:string;username:string;name:string}[]; productionOrders:{id:string;erpOrderNo:string;status:string;planQty:string;dueDate:string}[]; workOrders:{id:string;woNumber:string;status:string;productionOrderId?:string|null}[]; alerts:{id:string;alertType:string;severity:string;status:string;message:string}[]; calendars:{id:string;code:string;name:string;timeZone:string}[]; resources:{id:string;code:string;name:string;resourceKind:string}[] }
 export const planExceptionApi = {
  options:()=>api.get<PlanExceptionOptions>('/plan-exceptions/options'),
@@ -1758,6 +1759,7 @@ export const planExceptionApi = {
  create:(body:unknown)=>api.post<PlanExceptionRow>('/plan-exceptions',body),
  update:(id:string,body:unknown)=>api.patch<PlanExceptionRow>('/plan-exceptions/'+id,body),
  drafts:(id:string)=>api.get<PlanControlDraftRow[]>('/plan-exceptions/'+id+'/drafts'),
+ resourceOperations:(params?:{page?:number;limit?:number;resourceBaselineId?:string;calendarId?:string})=>api.get<{data:ResourceOperationDraftRow[];total:number;page:number;limit:number;scope:'RESOURCE_AND_SCHEDULE_DRAFT_REFERENCES_ONLY'}>('/plan-exceptions/resource-operations',params),
  addDraft:(id:string,body:unknown)=>api.post<PlanControlDraftRow>('/plan-exceptions/'+id+'/drafts',body),
  history:(kind:string,id:string)=>api.get<unknown[]>('/plan-exceptions/'+kind+'/'+id+'/history'),
 }

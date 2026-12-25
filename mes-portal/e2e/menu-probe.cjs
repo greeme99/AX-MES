@@ -18,6 +18,7 @@ required.push('prod-003','prod-004');
 required.push('scm-fc-002');
 required.push('qa-070','mfgq-021','mfgq-024','mrm-030','prod-002');
 required.push('mrm-011','mrm-012');
+required.push('mrm-042');
 const mappedIds=new Set(mapped.map(x=>x.id));
 assert.deepEqual(required.filter(id=>!mappedIds.has(id)),[],'Previously implemented menu route was lost');
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -33,11 +34,12 @@ page.on('request',r=>{if(/localhost:4000|localhost:3010|\/socket.io\//.test(r.ur
 await page.route(/localhost:(4000|3010)/,r=>r.abort());
 while(n<cases.length){
 const e=cases[n++];network=[];errors=[];mutations=[];
-try{const res=await page.goto((process.env.BASE_URL||'http://127.0.0.1:3101')+e.path,{waitUntil:'domcontentloaded',timeout:20000});const screen=page.locator('main [data-screen-id="'+e.id+'"]:visible');
+try{const res=await page.goto((process.env.BASE_URL||'http://127.0.0.1:3101')+e.path,{waitUntil:'domcontentloaded',timeout:20000});const screen=page.locator('main [data-screen-id="'+e.id+'"]:visible').first();
 await screen.waitFor({state:'visible',timeout:15000});
 const expectedState=ids.has(e.id)?'implemented':'placeholder';const implementationState=await screen.getAttribute('data-screen-state');assert.equal(implementationState,expectedState,'Wrong screen rendering for '+e.id);
 if(expectedState==='implemented')await page.waitForFunction(id=>{const el=[...document.querySelectorAll('[data-screen-id="'+id+'"]')].find(node=>node.getClientRects().length>0);return !!el&&!el.innerText.includes('화면 로딩 중…')},e.id,{timeout:30000});
 if((e.id==='prod-003'||e.id==='prod-004')&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.match(await screen.innerText(),/생산계획·작업지시·수주를 변경하거나 확정하지 않습니다/,'P30 must state that proposed adjustments do not apply');assert.equal(mutations.length,0,'P30 demo must remain read-only');assert.equal(await screen.getByRole('button',{name:/예외 기록|초안 저장/}).count(),0,'P30 demo must expose no write action');}
+if(e.id==='mrm-042'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.match(await screen.innerText(),/데모 읽기 전용 화면/,'P40 demo must be explicitly read-only');assert.match(await screen.innerText(),/승인된 제약, 용량, 실제 배정 또는 계획 변경을 뜻하지 않습니다/);assert.equal(mutations.length,0,'P40 demo must not write');assert.equal(await screen.getByRole('button',{name:/등록|저장|수정|삭제|적용/}).count(),0,'P40 demo must expose no write action');}
 if(e.id==='scm-fc-001'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){await screen.getByText(/DEMO 샘플 데이터/).waitFor({state:'visible',timeout:15000});const forecastText=await screen.innerText();assert.match(forecastText,/고정 fixture/,'forecast fixtures must be explicitly deterministic: '+forecastText.slice(0,800));assert.equal(await screen.getByText('MAPE (평균절대오차율)',{exact:true}).count(),0,'demo must not imply an accuracy score');assert.equal(mutations.length,0);}
 if(e.id==='scm-fc-002'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.match(await screen.innerText(),/데모 모드에서는 실제 모델 초안을 조회하지 않습니다/);assert.equal(mutations.length,0);assert.equal(await screen.getByRole('button',{name:/저장|철회|실행|확정/}).count(),0,'demo model drafts must be read-only');}
 if(e.id==='mfgq-010'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true')assert.equal(await screen.getByRole('button',{name:'검사 등록',exact:true}).isEnabled(),false,'demo outgoing inspection must stay read-only');

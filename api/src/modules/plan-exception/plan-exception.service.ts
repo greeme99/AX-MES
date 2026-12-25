@@ -17,6 +17,18 @@ export class PlanExceptionService{
   this.db.resourceBaseline.findMany({where:{isActive:true},select:{id:true,code:true,name:true,resourceKind:true},orderBy:{code:'asc'}}),
  ]).then(([users,productionOrders,workOrders,alerts,calendars,resources])=>({users,productionOrders,workOrders,alerts,calendars,resources}))}
  list(f:{status?:string;ownerId?:string}){if(f.status&&!states.includes(f.status))throw new BadRequestException('지원하지 않는 예외 상태입니다.');return this.db.planException.findMany({where:{...(f.status?{status:f.status}:{}),...(f.ownerId?{ownerId:f.ownerId}:{})},include:{owner:{select:{username:true,name:true}},productionOrder:{select:{erpOrderNo:true,status:true}},workOrder:{select:{woNumber:true,status:true}},alert:{select:{alertType:true,severity:true,status:true,message:true}},_count:{select:{controlDrafts:true}}},orderBy:{updatedAt:'desc'},take:500})}
+ async resourceOperations(f:{page?:string;limit?:string;resourceBaselineId?:string;calendarId?:string}){
+  const page=Number(f.page??1),limit=Number(f.limit??50)
+  if(!Number.isInteger(page)||page<1||!Number.isInteger(limit)||limit<1||limit>100)throw new BadRequestException('page는 1 이상, limit은 1~100 범위여야 합니다.')
+  if(f.resourceBaselineId&&!await this.db.resourceBaseline.findUnique({where:{id:f.resourceBaselineId},select:{id:true}}))throw new BadRequestException('자원 기준정보를 찾을 수 없습니다.')
+  if(f.calendarId&&!await this.db.workCalendar.findUnique({where:{id:f.calendarId},select:{id:true}}))throw new BadRequestException('작업달력을 찾을 수 없습니다.')
+  const where=f.resourceBaselineId||f.calendarId?{...(f.resourceBaselineId?{resourceBaselineId:f.resourceBaselineId}:{}),...(f.calendarId?{calendarId:f.calendarId}:{})}:{OR:[{resourceBaselineId:{not:null}},{calendarId:{not:null}}]}
+  const [total,data]=await Promise.all([
+   this.db.planControlDraft.count({where}),
+   this.db.planControlDraft.findMany({where,skip:(page-1)*limit,take:limit,orderBy:[{proposedStart:'asc'},{createdAt:'desc'}],include:{exception:{select:{id:true,code:true,title:true,status:true,causeEvidence:true,ownerName:true}},resourceBaseline:{select:{id:true,code:true,name:true,resourceKind:true,workCenterId:true,machineId:true,operatorId:true,effectiveFrom:true,effectiveTo:true,isActive:true,workCenter:{select:{code:true,name:true}},machine:{select:{machineCode:true,name:true}},operator:{select:{employeeNo:true,name:true}}}},calendar:{select:{id:true,code:true,name:true,timeZone:true,validFrom:true,validTo:true,isActive:true}},targetWorkOrder:{select:{id:true,woNumber:true,status:true,plannedStart:true,plannedEnd:true,item:{select:{itemCode:true,name:true,unit:true}}}}}}),
+  ])
+  return {data,total,page,limit,scope:'RESOURCE_AND_SCHEDULE_DRAFT_REFERENCES_ONLY'}
+ }
  private async refs(ownerId:string,productionOrderId?:string,workOrderId?:string,alertId?:string){
   const count=[productionOrderId,workOrderId,alertId].filter(Boolean).length;if(count!==1)throw new BadRequestException('수주·작업지시·알람 중 원천 하나를 선택하세요.')
   const [owner,po,wo,alert]=await Promise.all([this.db.user.findUnique({where:{id:ownerId}}),productionOrderId?this.db.productionOrder.findUnique({where:{id:productionOrderId}}):null,workOrderId?this.db.workOrder.findUnique({where:{id:workOrderId}}):null,alertId?this.db.alert.findUnique({where:{id:alertId}}):null])
