@@ -1,8 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator'
+import { IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validator'
 import { Type } from 'class-transformer'
 
 export class ReportResultDto {
+  @ApiPropertyOptional({ description: '같은 제출 의도의 네트워크 재시도에서 재사용하는 UUID' })
+  @IsOptional()
+  @IsUUID()
+  submissionKey?: string
+
   @ApiProperty({ example: 100, description: '양품 수량' })
   @Type(() => Number)
   @IsInt()

@@ -121,13 +121,23 @@ export class OperationService {
       throw new BadRequestException('양품/불량 수량 합계는 양의 정수여야 합니다.')
     }
     return serializable(this.prisma, async tx => {
+      if (dto.submissionKey) {
+        const previous = await tx.productionResult.findUnique({
+          where: { operationId_submissionKey: { operationId: id, submissionKey: dto.submissionKey } },
+        })
+        if (previous) {
+          const samePayload = previous.goodQty.eq(dto.goodQty) &&
+            previous.defectQty.eq(dto.defectQty ?? 0) &&
+            (previous.defectCode ?? null) === (dto.defectCode ?? null) &&
+            (previous.operatorId ?? null) === (dto.operatorId ?? null) &&
+            (previous.note ?? null) === (dto.note ?? null)
+          if (!samePayload) throw new ConflictException('제출 식별키가 다른 생산실적 내용에 이미 사용되었습니다.')
+          return previous
+        }
+      }
       const op = await this.findOne(id, tx)
       if (op.status !== OperationStatus.IN_PROGRESS || op.workOrder.status !== WorkOrderStatus.IN_PROGRESS) {
         throw new BadRequestException('작업지시와 공정 모두 IN_PROGRESS 상태에서만 실적을 보고할 수 있습니다.')
-      }
-      const cumulativeQty = op.actualQty.plus(op.defectQty).plus(dto.goodQty).plus(dto.defectQty ?? 0)
-      if (cumulativeQty.gt(op.plannedQty)) {
-        throw new BadRequestException('누적 양품·불량 수량은 공정 계획 수량을 초과할 수 없습니다.')
       }
       // The conditional row update and outbox are part of the same transaction.
       const changed = await tx.operation.updateMany({
@@ -144,6 +154,7 @@ export class OperationService {
           defectCode:  dto.defectCode,
           operatorId:  dto.operatorId,
           note:        dto.note,
+          submissionKey: dto.submissionKey,
         },
       })
 
@@ -165,7 +176,7 @@ export class OperationService {
 
       this.logger.log(`Operation [${id}]: 실적 보고 양품=${dto.goodQty} 불량=${dto.defectQty ?? 0}`)
       return result
-    })
+    }, true)
   }
 
   // ── WO 완료 수량 집계 ─────────────────────────

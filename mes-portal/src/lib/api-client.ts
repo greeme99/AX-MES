@@ -315,6 +315,7 @@ export interface ReportResultDto {
   defectQty:     number
   defectCode?: string
   operatorId?:   string
+  submissionKey?: string
 }
 
 export const operationApi = {

@@ -348,9 +348,11 @@ model ProductionResult {
   defectCode      String?     // 불량 코드
   operatorId      String?
   note            String?
+  submissionKey   String?     @db.VarChar(64) // client-generated stable key for ambiguous network retries; null preserves legacy submissions
 
   @@index([operationId])
   @@index([reportedAt])
+  @@unique([operationId, submissionKey])
 }
 
 /// 자재 투입 (MaterialInput)

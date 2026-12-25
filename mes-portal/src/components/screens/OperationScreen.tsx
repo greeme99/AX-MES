@@ -12,6 +12,7 @@ import { useOperations } from '@/hooks/useOperations'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Modal, { Btn } from '@/components/ui/Modal'
 import { type WorkOrder, type Operation, type OpStatus } from '@/lib/api-client'
+import { type ReportResultDto } from '@/lib/api-client'
 import { Search, RefreshCw, ClipboardCheck, AlertCircle, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -32,16 +33,30 @@ const OP_LABEL: Record<OpStatus, string> = {
 }
 
 // ── 실적 보고 폼 ─────────────────────────────────────────────
+type PendingReport = { submissionKey: string; payload: { goodQty: number; defectQty: number; defectCode?: string } }
+const pendingReportStorageKey = (operationId: string) => `ax-mes:pending-production-result:${operationId}`
+function readPendingReport(operationId: string): PendingReport | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.sessionStorage.getItem(pendingReportStorageKey(operationId))
+    if (!raw) return null
+    const value = JSON.parse(raw) as Partial<PendingReport>
+    if (typeof value.submissionKey !== 'string' || !value.payload || !Number.isInteger(value.payload.goodQty) || !Number.isInteger(value.payload.defectQty)) return null
+    return value as PendingReport
+  } catch { return null }
+}
+
 function ResultForm({
   op, onSubmit, onClose,
 }: {
   op: Operation
-  onSubmit: (goodQty: number, defectQty: number, reason: string) => Promise<void>
+  onSubmit: (dto: ReportResultDto) => Promise<void>
   onClose: () => void
 }) {
-  const [goodQty,    setGoodQty]    = useState(String(Number(op.plannedQty)))
-  const [defectQty,  setDefectQty]  = useState('0')
-  const [reason,     setReason]     = useState('')
+  const [pending, setPending] = useState<PendingReport | null>(() => readPendingReport(op.id))
+  const [goodQty,    setGoodQty]    = useState(() => String(readPendingReport(op.id)?.payload.goodQty ?? Number(op.plannedQty)))
+  const [defectQty,  setDefectQty]  = useState(() => String(readPendingReport(op.id)?.payload.defectQty ?? 0))
+  const [reason,     setReason]     = useState(() => readPendingReport(op.id)?.payload.defectCode ?? '')
   const [busy,       setBusy]       = useState(false)
   const [err,        setErr]        = useState('')
 
@@ -51,8 +66,22 @@ function ResultForm({
     if (isNaN(g) || g < 0) { setErr('양품 수량을 올바르게 입력하세요.'); return }
     if (isNaN(d) || d < 0) { setErr('불량 수량을 올바르게 입력하세요.'); return }
     setBusy(true); setErr('')
+    const payload = { goodQty: g, defectQty: d, defectCode: reason || undefined }
+    let intent = pending
+    if (intent && (intent.payload.goodQty !== payload.goodQty || intent.payload.defectQty !== payload.defectQty || intent.payload.defectCode !== payload.defectCode)) {
+      setErr('응답이 확인되지 않은 이전 제출이 있습니다. 저장된 같은 내용으로 다시 시도하거나 나중에 확인하세요.')
+      setBusy(false); return
+    }
     try {
-      await onSubmit(g, d, reason)
+      if (!intent) {
+        intent = { submissionKey: window.crypto.randomUUID(), payload }
+        try { window.sessionStorage.setItem(pendingReportStorageKey(op.id), JSON.stringify(intent)) } catch { /* keep the id in component state for this mounted retry */ }
+        setPending(intent)
+      }
+      await onSubmit({ ...payload, submissionKey: intent.submissionKey })
+      try { window.sessionStorage.removeItem(pendingReportStorageKey(op.id)) } catch { /* no persistent entry */ }
+      setPending(null)
+      onClose()
     } catch (e) {
       setErr(e instanceof Error ? e.message : '보고 실패')
     } finally {
@@ -67,12 +96,14 @@ function ResultForm({
         <div><span className="text-gray-400">계획수량:</span> {Number(op.plannedQty)} EA</div>
       </div>
 
+      {pending && <div role="status" className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">이전 제출 응답을 확인하지 못했습니다. 같은 제출 식별키와 내용으로 재시도합니다.</div>}
+
       <div>
         <label className="block text-[11px] font-semibold text-gray-600 mb-1">양품 수량 *</label>
         <input
           type="number" min="0"
           value={goodQty}
-          onChange={e => setGoodQty(e.target.value)}
+          onChange={e => setGoodQty(e.target.value)} disabled={!!pending}
           className="w-full border border-gray-300 rounded px-3 py-2 text-[13px] focus:outline-none focus:border-blue-400"
         />
       </div>
@@ -82,7 +113,7 @@ function ResultForm({
         <input
           type="number" min="0"
           value={defectQty}
-          onChange={e => setDefectQty(e.target.value)}
+          onChange={e => setDefectQty(e.target.value)} disabled={!!pending}
           className="w-full border border-gray-300 rounded px-3 py-2 text-[13px] focus:outline-none focus:border-blue-400"
         />
       </div>
@@ -91,7 +122,7 @@ function ResultForm({
         <label className="block text-[11px] font-semibold text-gray-600 mb-1">불량 원인 (선택)</label>
         <select
           value={reason}
-          onChange={e => setReason(e.target.value)}
+          onChange={e => setReason(e.target.value)} disabled={!!pending}
           className="w-full border border-gray-300 rounded px-3 py-2 text-[12px] focus:outline-none focus:border-blue-400 bg-white"
         >
           <option value="">선택안함</option>
@@ -306,10 +337,9 @@ export default function OperationScreen() {
   const { data: ops, loading, error, refresh, changeStatus, reportResult } =
     useOperations(selectedWo?.id ?? null)
 
-  async function handleReport(goodQty: number, defectQty: number, reason: string) {
+  async function handleReport(dto: ReportResultDto) {
     if (!reportTarget || !canReport) return
-    await reportResult(reportTarget.id, { goodQty, defectQty, defectCode: reason || undefined })
-    setReportTarget(null)
+    await reportResult(reportTarget.id, dto)
   }
 
   return (
