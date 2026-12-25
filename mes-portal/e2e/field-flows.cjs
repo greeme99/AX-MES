@@ -42,12 +42,13 @@ const path=(category,screen)=>'/menu/'+encodeURIComponent(category)+'?screen='+s
  });
  await step('MES-P34-02: all linked menu routes are real screens',async()=>{
   await go('/playbooks');const articles=page.locator('article[data-playbook-id]');assert.equal(await articles.count(),8);
-  for(let i=0;i<8;i++){
-   const links=articles.nth(i).locator('ol a');const count=await links.count();assert.ok(count>=2);
-   for(let j=0;j<count;j++){
-    const href=await links.nth(j).getAttribute('href');assert.ok(href,'guide menu href');
+  const routeGroups=await articles.evaluateAll(cards=>cards.map(card=>[...card.querySelectorAll('ol a')].map(link=>link.href)));
+  assert.equal(routeGroups.length,8);
+  for(const routes of routeGroups){
+   assert.ok(routes.length>=2);
+   for(const href of routes){
     const parsed=new URL(href,base),screenId=parsed.searchParams.get('screen');assert.ok(screenId,'linked menu screen id');
-    const response=await page.goto(base+parsed.pathname+parsed.search,{waitUntil:'domcontentloaded'});assert.ok(response?.ok(),href+' HTTP');
+    const response=await page.goto(href,{waitUntil:'domcontentloaded'});assert.ok(response?.ok(),href+' HTTP');
     const screen=page.locator('main [data-screen-id="'+screenId+'"]:visible').first();await screen.waitFor({state:'visible',timeout:10000});
     assert.equal(await screen.getAttribute('data-screen-state'),'implemented',screenId+' must not be a placeholder');
     await page.waitForFunction(id=>{const el=[...document.querySelectorAll('main [data-screen-id="'+id+'"]')].find(n=>n.getClientRects().length>0);return !!el&&!el.innerText.includes('화면 로딩 중…')},screenId,{timeout:12000});
