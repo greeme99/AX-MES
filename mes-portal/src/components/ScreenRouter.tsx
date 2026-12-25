@@ -28,6 +28,7 @@ const AiQualityScreen           = lazy(() => import('@/components/screens/AiQual
 const ProductionPlanScreen      = lazy(() => import('@/components/screens/ProductionPlanScreen'))
 const TactTimeScreen            = lazy(() => import('@/components/screens/TactTimeScreen'))
 const ProductionAnalysisScreen  = lazy(() => import('@/components/screens/ProductionAnalysisScreen'))
+const LeadTimeScreen = lazy(() => import('@/components/screens/LeadTimeScreen'))
 const ShipmentScreen            = lazy(() => import('@/components/screens/ShipmentScreen'))
 const LogisticsMoveScreen       = lazy(() => import('@/components/screens/LogisticsMoveScreen'))
 const BomDesignScreen           = lazy(() => import('@/components/screens/BomDesignScreen'))
@@ -98,6 +99,8 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'prod-021':     () => <TactTimeScreen initialMode="analysis" />,           // Tact Time 실적분석
   'prod-030':     ProductionAnalysisScreen, // 실적분석
   'prod-032':     () => <ProductionAnalysisScreen lossOnly />, // 최종공정 실적 기반 불량수량 유실 분석
+  'prod-034':     TraceabilityScreen, // LOT/WO/공정/실적 기반 생산이력
+  'prod-041':     LeadTimeScreen, // WO 계획 기간/실제 시작·완료 이력 기반 Lead Time
   'prod-033':     () => <MachineDowntimeScreen mode="line-stop" />, // 설비 DOWN 상태 로그 기반 Line Stop
   'eqp-022':      () => <MachineDowntimeScreen mode="equipment-downtime" />, // 설비 DOWN 시각/사유 기반 유실 분석
 

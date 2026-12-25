@@ -49,7 +49,7 @@ P15 브라우저 시나리오:
 
 ## P17 구현 수 및 신규 현장 업무 정합성
 
-메뉴 전체 164개 기준 P13의 45 구현/119 placeholder inventory에서 P15 mfgq-010, P16 mfgq-012, P17 prod-032/prod-033/eqp-022를 실제 API-backed 화면으로 연결했다. 현재 route inventory는 **50 구현 / 114 placeholder**다. 기존 route aliases는 고유 메뉴 item 수 계산에서 한 번만 센다. `menu-probe.cjs`의 required ID 목록과 demo job이 이를 보호한다.
+메뉴 전체 164개 기준 P13의 45 구현/119 placeholder inventory에서 P15 mfgq-010, P16 mfgq-012, P17 prod-032/prod-033/eqp-022를 실제 API-backed 화면으로 연결했다. P17 후 route inventory는 50 구현 / 114 placeholder였고, P18 prod-034/prod-041 추가 후 **52 구현 / 112 placeholder**다. 기존 route aliases는 고유 메뉴 item 수 계산에서 한 번만 센다. `menu-probe.cjs`의 required ID 목록과 demo job이 이를 보호한다.
 
 |화면|실제 계약과 화면 책임|보이지 않거나 추정하지 않는 데이터|P17 E2E|
 |---|---|---|---|
@@ -58,3 +58,13 @@ P15 브라우저 시나리오:
 |eqp-022 설비 유실 등록/분석|동일 설비 statusHistory의 실제 DOWN 시작/종료/이유. 가동복귀는 기존 DOWN→IDLE 상태머신을 호출|설비 API가 반환하는 최근 10개 status log만 표시. 사유 미입력은 “사유 미입력”, 종료 전 interval은 “진행 중”으로만 표시.|실제 DOWN interval 종료/IDLE 복귀 기록 및 유지, Viewer의 UI/API 변경 차단, demo mutation control 없음|
 
 P17 E2E는 `live-p17-loss-stop-flow.cjs`로 합성 PostgreSQL과 실제 브라우저에서 실행한다. 생산유실 KPI는 보고된 최종 공정 결과만 쓴다. 설비 다운타임은 상태 로그 interval에서만 계산하며 장치 이벤트/운영 라인 stop 감지로 확대 해석하지 않는다. 기존 P16 출하-HOLD 승인 전제는 별도 미결 범위로 유지한다.
+
+## P18 생산이력·Lead Time 지표 정의
+
+|화면|원자료와 정의|정책/계산 한계|P18 E2E|
+|---|---|---|---|
+|prod-034 생산이력관리|기존 `GET /api/work-orders/lot/search` 및 `/lot/trace/:lotNo`의 WorkOrder → Operation → ProductionResult. 실제 lot/work-order 키를 선택해 결과를 추적|완료/진행 상태, LOT, 보고된 양품/불량을 기록대로 표시. rework relation은 현재 search/trace payload에 없으므로 rework 판정/원생산과 재작업 수량 통합은 하지 않음|합성 LOT의 실제 trace·ProductionResult note/수량 확인, Viewer read-only|
+|prod-041 Lead Time 분석|WorkOrder `plannedStart/plannedEnd`, `actualStart/actualEnd`. 계획기간=end-start; 완료 lead time=actualEnd-actualStart; 모든 차이는 ISO timestamp의 epoch milliseconds로 계산하고 UI 시각은 브라우저 locale로 표시|actualEnd 없는 WO는 lead time 완료값이 아니라 진행 중 경과. 종료만 있고 시작 없음, 역전/동일 계획 시각은 오류/비교불가. 항목별/단위별 집계 없이 각각의 unique WO row 유지. rework 여부는 목록 API에서 확인되지 않아 별도 WO로 유지하며 합치지 않음|완료 120분 vs 계획 180분, 진행 중 WO, 동일 시각 0분모, 동일 품목 3개 WO 분리, 빈 검색|
+|eqp-021 가동효율 분석 (보류)|현재 `GET /api/machines/:id/oee`는 server-local 오늘 자정부터 elapsed wall-clock를 분모로 하고 오늘 내 시작된 RUNNING 로그만 합산|생산 계획/교대 calendar 분모가 없어 계획 대비 가동효율/OEE로 표현 불가. 자정 전에 시작해 자정 후에도 지속되는 RUNNING interval도 현재 query에서 빠질 수 있어 단순 값 노출도 하지 않음. 별도 승인/계약 개선 후 재검토|미구현 유지, menu probe에서 placeholder로 구분|
+
+P18 suite `live-p18-history-leadtime-flow.cjs`는 합성 DB와 실제 브라우저에서 생산이력 조회, 고정 timestamp 시간 차이, 미완료·0분모, 같은 품목의 복수 WO 분리, viewer 권한/읽기 전용을 검증한다. KPI의 계획시간/OEE/Line Stop 원인 또는 rework 관계를 추정하지 않는다.
