@@ -183,7 +183,7 @@ export class InventoryService {
     // 부족 감지 → 알람 (inventory.shortage.detected)
     const formatted = this._formatStock(result)
     if (formatted.isShortage) {
-      this.alarmService.create({
+      await this.alarmService.create({
         severity: 'WARNING',
         category: 'INVENTORY',
         code: 'INVENTORY_SHORTAGE',

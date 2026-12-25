@@ -271,13 +271,13 @@ export class WorkOrderService {
     const { updated, previous } = result
     // External notification only after the database commits.
     if (dto.status === WorkOrderStatus.ON_HOLD && this.alarmService) {
-      const alarm = this.alarmService.create({
+      const alarm = await this.alarmService.create({
         severity: 'WARNING', category: 'WORK_ORDER', code: 'WO_ON_HOLD', title: '작업지시 보류',
         message: `WO [${updated.woNumber}] 보류 처리${dto.reason ? ` — ${dto.reason}` : ''}`,
         sourceId: updated.id, sourceRef: updated.woNumber,
       })
       this.kpiGateway.emitAlarm(alarm)
-      this.kpiGateway.emitAlarmCount(this.alarmService.getUnackCount())
+      this.kpiGateway.emitAlarmCount(await this.alarmService.getUnackCount())
     }
     this.kpiGateway.emitWoStatusChanged({ woNumber: updated.woNumber, prevStatus: previous, newStatus: dto.status })
     void this.kpiGateway.emitKpiUpdate(`WO ${updated.woNumber} → ${dto.status}`)

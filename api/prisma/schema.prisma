@@ -1061,6 +1061,9 @@ model Alert {
   id             String      @id @default(cuid())
   alertType      String                        // QUALITY/EQUIPMENT/INVENTORY/SCHEDULE
   severity       String                        // INFO/WARNING/CRITICAL
+  code           String?                       // MES rule code; nullable for existing external alerts
+  title          String?                       // display title; nullable for existing external alerts
+  sourceRef      String?                       // stable human-readable source label
   sourceType     String                        // 원천 엔터티 타입
   sourceId       String                        // 원천 엔터티 ID
   message        String

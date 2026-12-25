@@ -145,7 +145,8 @@ export class MachineService {
 
   // ── 상태 변경 (상태머신) ───────────────────────
   async changeStatus(id: string, dto: ChangeMachineStatusDto) {
-    return this.prisma.$transaction(async (tx) => {
+    let alarmInput: Omit<import('../alarm/alarm.service').Alarm, 'id' | 'createdAt'> | undefined
+    const result = await this.prisma.$transaction(async (tx) => {
       // Serialize state transitions per equipment and read the current state
       // only after acquiring the lock, so concurrent requests cannot both use
       // the same stale status as their transition source.
@@ -195,7 +196,7 @@ export class MachineService {
 
       // DOWN 전이 → 즉시 알람
       if (dto.status === MachineStatusType.DOWN && this.alarmService) {
-        const alarm = this.alarmService.create({
+        alarmInput = {
           severity:   'CRITICAL',
           category:   'MACHINE',
           code:       'MACHINE_DOWN',
@@ -203,13 +204,18 @@ export class MachineService {
           message:    `설비 [${machine?.machineCode ?? id}] ${machine?.name ?? ''} DOWN 발생${dto.reason ? ` — ${dto.reason}` : ''}`,
           sourceId:   id,
           sourceRef:  machine?.machineCode,
-        })
-        this.kpiGateway?.emitAlarm(alarm)
-        this.kpiGateway?.emitAlarmCount(this.alarmService.getUnackCount())
+        }
       }
 
       return result
     })
+    // Persist and broadcast only after the equipment transition commits.
+    if (alarmInput && this.alarmService) {
+      const alarm = await this.alarmService.create(alarmInput)
+      this.kpiGateway?.emitAlarm(alarm)
+      this.kpiGateway?.emitAlarmCount(await this.alarmService.getUnackCount())
+    }
+    return result
   }
 
   // ── 설비 관측 상태시간 (업무일 기준, 계획/OEE가 아님) ──
@@ -318,7 +324,7 @@ export class MachineService {
 
     // ALARM 이벤트 (WARN/CRITICAL) → 알람 생성
     if (dto.eventType === 'ALARM' && dto.severity !== 'INFO' && this.alarmService) {
-      const alarm = this.alarmService.create({
+      const alarm = await this.alarmService.create({
         severity:  dto.severity === 'CRITICAL' ? 'CRITICAL' : 'WARNING',
         category:  'MACHINE',
         code:      dto.eventCode ?? 'MACHINE_ALARM',
@@ -328,7 +334,7 @@ export class MachineService {
         sourceRef: machine.machineCode,
       })
       this.kpiGateway?.emitAlarm(alarm)
-      this.kpiGateway?.emitAlarmCount(this.alarmService.getUnackCount())
+      this.kpiGateway?.emitAlarmCount(await this.alarmService.getUnackCount())
     }
 
     return { accepted: true, eventId: event.id, statusApplied }
