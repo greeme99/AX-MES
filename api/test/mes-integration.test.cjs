@@ -77,7 +77,7 @@ test('P9-01 completed ERP-linked WO emits one separate output envelope; no inter
 });
 // Optional end-to-end against an isolated actual AX-ERP FastAPI + PostgreSQL server.
 test('P9-04 real ERP HTTP receives and retries the completed event without posting inventory',
- {skip:process.env.P43_RELEASE_E2E!=='1'||!process.env.P9_ERP_URL},async()=>{
+ {skip:!process.env.P9_ERP_URL||process.env.P43_RELEASE_E2E==='1'},async()=>{
  const url=new URL(process.env.P9_ERP_URL);assert.equal(url.hostname,'127.0.0.1');
  const root=url.origin;
  const login=await fetch(root+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'production@standard-erp.local',password:'demo1234'})});
@@ -262,7 +262,7 @@ test('P11-02 actual ERP PostgreSQL concurrent distinct-WO reservations cannot ex
 });
 
 test('P43 keyed production reports survive retries and reconcile once to ERP without inventory posting',
- {skip:!process.env.P9_ERP_URL},async()=>{
+ {skip:process.env.P43_RELEASE_E2E!=='1'||!process.env.P9_ERP_URL},async()=>{
  const endpoint=new URL(process.env.P9_ERP_URL);assert.equal(endpoint.hostname,'127.0.0.1');
  const root=endpoint.origin;
  const login=await fetch(root+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'production@standard-erp.local',password:'demo1234'})});
