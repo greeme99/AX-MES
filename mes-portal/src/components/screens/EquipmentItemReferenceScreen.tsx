@@ -5,7 +5,7 @@ import { DESIGN_DEMO_MODE, equipmentItemReferenceApi, itemApi, machineApi, maint
 import { useAuth } from '@/hooks/useAuth'
 
 export default function EquipmentItemReferenceScreen({ kind }: { kind: EquipmentItemReferenceKind }) {
-  const { can } = useAuth()
+  const { can, isAuth } = useAuth()
   const canWrite = !DESIGN_DEMO_MODE && can('machine:*')
   const isJig = kind === 'JIG'
   const [rows, setRows] = useState<EquipmentItemReference[]>([])
@@ -24,6 +24,7 @@ export default function EquipmentItemReferenceScreen({ kind }: { kind: Equipment
   const refresh = useCallback(async () => {
     setError('')
     if (DESIGN_DEMO_MODE) { setRows([]); setMachines([]); setItems([]); setMaintenance([]); return }
+    if (!isAuth) return
     try {
       const [refs, machineRows, itemRows] = await Promise.all([
         equipmentItemReferenceApi.list({ kind }),
@@ -36,8 +37,8 @@ export default function EquipmentItemReferenceScreen({ kind }: { kind: Equipment
       setMachineId(current => current || machineRows.data.find(x => x.isActive)?.id || '')
       setItemId(current => current || itemRows.data.find(x => x.isActive)?.id || '')
     } catch (e) { setError(e instanceof Error ? e.message : '설비 기준 연결을 불러오지 못했습니다.') }
-  }, [kind])
-  useEffect(() => { void refresh() }, [refresh])
+  }, [kind, isAuth])
+  useEffect(() => { if (isAuth || DESIGN_DEMO_MODE) void refresh() }, [refresh, isAuth])
   useEffect(() => {
     if (DESIGN_DEMO_MODE || !machineId) { setMaintenance([]); setMaintenanceRequestId(''); return }
     void maintenanceApi.list({ machineId, limit: 200 }).then(setMaintenance).catch(e => setError(e instanceof Error ? e.message : '정비 요청 참조를 불러오지 못했습니다.'))
