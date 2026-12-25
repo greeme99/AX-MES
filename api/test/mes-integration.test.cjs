@@ -260,3 +260,56 @@ test('P11-02 actual ERP PostgreSQL concurrent distinct-WO reservations cannot ex
  const results=await Promise.all(bodies.map(body=>fetch(root+'/api/integrations/mes/review',{method:'POST',headers,body:JSON.stringify(body)})));
  assert.deepEqual(results.map(x=>x.status).sort(),[200,409]);
 });
+
+test('P43 keyed production reports survive retries and reconcile once to ERP without inventory posting',
+ {skip:!process.env.P9_ERP_URL},async()=>{
+ const endpoint=new URL(process.env.P9_ERP_URL);assert.equal(endpoint.hostname,'127.0.0.1');
+ const root=endpoint.origin;
+ const login=await fetch(root+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'production@standard-erp.local',password:'demo1234'})});
+ assert.equal(login.status,200);const erpHeaders={Authorization:'Bearer '+(await login.json()).access_token};
+ const read=async path=>{const r=await fetch(root+path,{headers:erpHeaders});assert.equal(r.status,200);return r.json()};
+ const inventoryBefore=await read('/api/inventory/transactions');
+ const po=await order('P43-KEYED-ERP',{planQty:12});good(await status(po,'PLANNED'));good(await status(po,'RELEASED'));
+ const wo=good(await allocate(po,12),201).workOrders[0];good(await req('PATCH','/work-orders/'+wo.id+'/status',{status:'RELEASED'}));
+ const ops=good(await req('GET','/operations/by-work-order/'+wo.id));assert.equal(ops.length,2);
+ const intermediate=ops[0];good(await req('PATCH','/operations/'+intermediate.id+'/status',{status:'IN_PROGRESS'}));
+ good(await req('POST','/operations/'+intermediate.id+'/results',{goodQty:10,defectQty:0,submissionKey:randomUUID()}),201);
+ good(await req('PATCH','/operations/'+intermediate.id+'/status',{status:'COMPLETED'}));
+ const final=ops[1];good(await req('PATCH','/operations/'+final.id+'/status',{status:'IN_PROGRESS'}));
+ const key=randomUUID(),payload={goodQty:5,defectQty:1,submissionKey:key};
+ const first=good(await req('POST','/operations/'+final.id+'/results',payload),201);
+ const retry=good(await req('POST','/operations/'+final.id+'/results',payload),201);assert.equal(retry.id,first.id);
+ const conflict=bad(await req('POST','/operations/'+final.id+'/results',{...payload,goodQty:6}));assert.equal(conflict.status,409);
+ const separate=good(await req('POST','/operations/'+final.id+'/results',{goodQty:1,defectQty:1,submissionKey:randomUUID()}),201);
+ assert.notEqual(separate.id,first.id);
+ good(await req('PATCH','/operations/'+final.id+'/status',{status:'COMPLETED'}));
+ good(await req('PATCH','/work-orders/'+wo.id+'/status',{status:'COMPLETED'}));
+ const afterCompletionRetry=good(await req('POST','/operations/'+final.id+'/results',payload),201);assert.equal(afterCompletionRetry.id,first.id);
+ assert.equal(await prisma.productionResult.count({where:{operationId:final.id}}),2);
+ const resultEvents=(await prisma.mesOutbox.findMany({where:{type:'com.ax.mes.production-result.recorded.v1'}})).filter(x=>x.payload.operationId===final.id);
+ assert.equal(resultEvents.length,2);
+ const completionEvents=(await prisma.mesOutbox.findMany({where:{type:COMPLETED}})).filter(x=>x.payload.workOrderId===wo.id);
+ assert.equal(completionEvents.length,1);const event=completionEvents[0];
+ assert.equal(event.payload.goodQty,'6');assert.equal(event.payload.defectQty,'2');assert.equal(event.payload.finalOperationCode,'B');assert.equal(event.payload.finalOperationSequence,2);
+ process.env.ERP_COMPLETION_URL=endpoint.toString();process.env.ERP_EVENT_API_KEY=process.env.P9_ERP_KEY;
+ try{
+  await app.get(OutboxRelayService).drain();
+  assert.ok((await prisma.mesOutbox.findUniqueOrThrow({where:{id:event.id}})).publishedAt);
+  let receipts=await read('/api/integrations/mes/completions');
+  let matches=receipts.filter(x=>x.event_id===event.id);assert.equal(matches.length,1);assert.equal(matches[0].review_status,'PENDING_RECONCILIATION');
+  const evidence=JSON.parse(matches[0].payload_json).data;assert.equal(evidence.goodQty,'6');assert.equal(evidence.defectQty,'2');
+  await prisma.mesOutbox.update({where:{id:event.id},data:{publishedAt:null}});await app.get(OutboxRelayService).drain();
+  receipts=await read('/api/integrations/mes/completions');assert.equal(receipts.filter(x=>x.event_id===event.id).length,1);
+  assert.deepEqual(await read('/api/inventory/transactions'),inventoryBefore);
+ } finally {delete process.env.ERP_COMPLETION_URL;delete process.env.ERP_EVENT_API_KEY}
+ const mismatch=await order('P43-FINAL-MISMATCH',{planQty:10});good(await status(mismatch,'PLANNED'));good(await status(mismatch,'RELEASED'));
+ const mismatchWo=good(await allocate(mismatch,10),201).workOrders[0];good(await req('PATCH','/work-orders/'+mismatchWo.id+'/status',{status:'RELEASED'}));
+ const mismatchOps=good(await req('GET','/operations/by-work-order/'+mismatchWo.id));
+ good(await req('PATCH','/operations/'+mismatchOps[0].id+'/status',{status:'IN_PROGRESS'}));good(await req('POST','/operations/'+mismatchOps[0].id+'/results',{goodQty:10,defectQty:0,submissionKey:randomUUID()}),201);good(await req('PATCH','/operations/'+mismatchOps[0].id+'/status',{status:'COMPLETED'}));
+ const mismatchFinal=mismatchOps[1];good(await req('PATCH','/operations/'+mismatchFinal.id+'/status',{status:'IN_PROGRESS'}));good(await req('POST','/operations/'+mismatchFinal.id+'/results',{goodQty:8,defectQty:2,submissionKey:randomUUID()}),201);
+ await prisma.operation.update({where:{id:mismatchFinal.id},data:{defectQty:1}});
+ good(await req('PATCH','/operations/'+mismatchFinal.id+'/status',{status:'COMPLETED'}));
+ bad(await req('PATCH','/work-orders/'+mismatchWo.id+'/status',{status:'COMPLETED'}));
+ assert.equal((await prisma.mesOutbox.findMany({where:{type:COMPLETED}})).filter(x=>x.payload.workOrderId===mismatchWo.id).length,0);
+ assert.deepEqual(await read('/api/inventory/transactions'),inventoryBefore);
+});
