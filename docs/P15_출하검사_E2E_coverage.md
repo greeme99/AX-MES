@@ -100,3 +100,14 @@ P20 후 menu inventory는 164개 중 **58 구현 / 106 placeholder**다. 신규 
 - `mrm-031/032/033`는 각 Routing, Bom/BomLine, RoutingStep 데이터가 확인되어 별도 마스터 테이블이나 새 서버 계약 없이 기존 API 화면으로 연결했다.
 
 합성 테스트는 실제 재고수량/이동·출하를 생성하거나 변경하지 않고 `InventoryStock` 조회 fixture만 사용한다. 운영 ERP/DB·재고원장·전표·main·배포는 변경하지 않는다.
+
+## P21 자재분류·이동요청 조회
+
+|화면|실제 계약 및 범위|제외/제약|합성 E2E|
+|---|---|---|---|
+|mrm-021 자재분류정보|`Item.itemType/unit/revision/isActive`와 기존 `GET /api/items` 검색·분류 필터. 활성 품목의 코드·이름·유형·단위·리비전 조회|분류 생성/변경/업체 매핑은 기존 화면/계약에 없으므로 제공하지 않는다. 서로 다른 단위는 집계하지 않는다.|RAW_MATERIAL만 반환, EA/KG 구분, 반제품 제외, 검색 empty, viewer 조회-only|
+|log-001 이동지시 계획|기존 `LogisticsMove` 및 `GET /api/shipments/moves`의 저장된 PENDING 이동요청 조회. 수량과 uom을 원문 단위대로 표시|이 화면은 계획 생성/확정이나 예약이 아니다. 별도 계획 레코드, 계획 시각/납기, write API가 없으므로 기존 대기 요청만 조회하며 재고/전표를 변경하지 않는다.|합성 PENDING 이동 1건의 코드·LOT·1.75 KG, API/UI 중복 1건, manager/viewer 조회, viewer write 403|
+
+`scm-fc-002 모델별 수요예측`과 `scm-fc-003 예측정확도 관리`는 실제 모델 실행/버전 및 시점별 forecast snapshot과 actual-order 대사 키 계약이 확인되지 않았다. 기존 `DemandForecastScreen`의 임의 데이터/MAPE를 운영 예측처럼 재사용하지 않는다. 모델별 예측과 MAPE는 해당 계약이 생길 때까지 placeholder다. `log-001`도 독립 계획 API가 제공되기 전에는 조회 전용 기존 요청 범위만 구현 상태로 센다.
+
+P21 후 menu inventory는 164개 중 **60 구현 / 104 placeholder**다. `live-p21-material-move-plan-flow.cjs`는 합성 PostgreSQL·실제 Item/LogisticsMove API·Chromium에서 분류/단위/빈 검색·pending 이동요청 수량/단위·role-based 조회를 검증한다. Demo menu probe는 두 신규 화면에 POST/PATCH/DELETE 요청과 쓰기 action이 없는지 확인한다.

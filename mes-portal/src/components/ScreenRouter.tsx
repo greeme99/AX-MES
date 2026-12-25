@@ -37,6 +37,7 @@ const ProcessStandardScreen     = lazy(() => import('@/components/screens/Proces
 const DemandForecastScreen      = lazy(() => import('@/components/screens/DemandForecastScreen'))
 const InventoryScreen           = lazy(() => import('@/components/screens/InventoryScreen'))
 const SemiProductStockScreen      = lazy(() => import('@/components/screens/SemiProductStockScreen'))
+const MaterialClassificationScreen = lazy(() => import('@/components/screens/MaterialClassificationScreen'))
 const ProductionOrderScreen     = lazy(() => import('@/components/screens/ProductionOrderScreen'))
 
 // screenId → 컴포넌트 매핑 테이블
@@ -112,6 +113,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'eqp-021':      ObservedRuntimeScreen, // 관측 상태시간 (계획 대비 효율/OEE 아님)
   'eqp-011':      MachineScreen,       // 운영현황 (설비)
   'mrm-020':      ItemScreen,          // 자재정보
+  'mrm-021':      MaterialClassificationScreen, // 품목 마스터 분류/단위 조회
 
   // ── Step 3-H: 물류·출하 관리 ─────────────────────────────
   'log-030': () => <ShipmentScreen initialTab="plan" />,        // 출하계획 조회
@@ -120,6 +122,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'log-041': () => <ShipmentScreen initialTab="byItem" />,        // 모델별 출하실적
   'log-045': () => <ShipmentScreen initialTab="today" />,        // 당일 출하 모수현황
   'log-010': LogisticsMoveScreen,   // 이동지시 처리현황
+  'log-001': () => <LogisticsMoveScreen initialTab="plan" />, // 저장된 대기/배정 이동요청 조회, 계획 생성 아님
   'log-011': () => <LogisticsMoveScreen initialTab="inout" />,   // 이동지시 입출고현황
   'log-012': () => <LogisticsMoveScreen initialTab="history" />, // 이동지시 기록 조회 (전표 원문 아님)
   'log-062': () => <ShipmentScreen initialTab="pallet" />, // 실제 출하 Pallet/LOT 기록

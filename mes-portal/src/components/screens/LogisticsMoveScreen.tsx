@@ -11,9 +11,10 @@ import {
   ArrowLeftRight, RefreshCw, CheckCircle2, Zap, AlertTriangle, Search, Filter,
 } from 'lucide-react'
 
-type TabId = 'processing' | 'inout' | 'history'
+type TabId = 'plan' | 'processing' | 'inout' | 'history'
 
 const TABS: { id: TabId; label: string }[] = [
+  { id: 'plan', label: '이동요청 계획 조회' },
   { id: 'processing', label: '이동지시 처리현황' },
   { id: 'inout',      label: '입출고 현황' },
   { id: 'history',    label: '이동지시 이력' },
@@ -46,7 +47,7 @@ export default function LogisticsMoveScreen({ initialTab = "processing" }: { ini
   const [error,setError] = useState<string|null>(null)
   const [summaryError,setSummaryError] = useState<string|null>(null)
   const [search,setSearch] = useState('')
-  const [statusFilter,setStatusFilter] = useState<MoveStatus|'ALL'>('ALL')
+  const [statusFilter,setStatusFilter] = useState<MoveStatus|'ALL'>(initialTab === 'plan' ? 'PENDING' : 'ALL')
   const [typeFilter,setTypeFilter] = useState('ALL')
   const [dateFrom,setDateFrom] = useState('')
   const [dateTo,setDateTo] = useState('')
@@ -66,7 +67,7 @@ export default function LogisticsMoveScreen({ initialTab = "processing" }: { ini
     let cancelled=false
     const timer=setTimeout(()=>{
       setLoading(true);setError(null)
-      shipmentApi.listMoves({scope:tab,page,limit,q:search.trim()||undefined,status:statusFilter==='ALL'?undefined:statusFilter,moveType:typeFilter==='ALL'?undefined:typeFilter,dateFrom:dateFrom||undefined,dateTo:dateTo||undefined})
+      shipmentApi.listMoves({scope:tab==='plan'?'processing':tab,page,limit,q:search.trim()||undefined,status:statusFilter==='ALL'?undefined:statusFilter,moveType:typeFilter==='ALL'?undefined:typeFilter,dateFrom:dateFrom||undefined,dateTo:dateTo||undefined})
         .then(r=>{if(!cancelled){setRows(r.data??[]);setTotal(r.total)}})
         .catch(e=>{if(!cancelled){setRows([]);setTotal(0);setError(e instanceof Error?e.message:'이동지시 조회 실패')}})
         .finally(()=>{if(!cancelled)setLoading(false)})
@@ -75,7 +76,7 @@ export default function LogisticsMoveScreen({ initialTab = "processing" }: { ini
   },[tab,page,search,statusFilter,typeFilter,dateFrom,dateTo,tick])
 
   function resetPage(){setPage(1);setLoading(true)}
-  function changeTab(next:TabId){setTab(next);setRows([]);setSearch('');setStatusFilter('ALL');setTypeFilter('ALL');setDateFrom('');setDateTo('');resetPage()}
+  function changeTab(next:TabId){setTab(next);setRows([]);setSearch('');setStatusFilter(next==='plan'?'PENDING':'ALL');setTypeFilter('ALL');setDateFrom('');setDateTo('');resetPage()}
 
   return (
     <div className="flex flex-col h-full bg-gray-50 overflow-hidden">
@@ -85,15 +86,17 @@ export default function LogisticsMoveScreen({ initialTab = "processing" }: { ini
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <ArrowLeftRight className="w-4 h-4 text-indigo-600" />
-            <h1 className="text-[15px] font-bold text-gray-900">이동지시 관리</h1>
+            <h1 className="text-[15px] font-bold text-gray-900">{tab==='plan'?'이동지시 계획 조회':'이동지시 관리'}</h1>
             {DESIGN_DEMO_MODE && <span className="text-[11px] text-indigo-700">데모 데이터 · 조회 전용</span>}
-            <span className="text-[11px] text-gray-400 hidden md:block">처리현황·입출고</span>
+            <span className="text-[11px] text-gray-400 hidden md:block">{tab==='plan'?'저장된 대기 요청 조회 · 계획 생성/확정 미지원':'처리현황·입출고'}</span>
           </div>
           <button onClick={()=>{setTick(t=>t+1);setLoading(true)}} className="flex items-center gap-1.5 text-[12px] px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded text-gray-600">
             <RefreshCw className="w-3 h-3" /> 새로고침
           </button>
         </div>
       </div>
+
+      {tab==='plan' && <div className="border-b border-indigo-100 bg-indigo-50 px-4 py-1.5 text-[11px] text-indigo-800">기존 이동요청 중 대기 상태를 표시합니다. 계획 생성, 이동 확정, 재고 반영은 수행하지 않습니다.</div>}
 
       {/* KPI 카드 */}
       {summary && (
@@ -234,7 +237,7 @@ export default function LogisticsMoveScreen({ initialTab = "processing" }: { ini
 
 // ── 이동지시 테이블 ───────────────────────────────────────────
 function MoveTable({ rows, tab, total }: { rows: LogisticsMove[]; tab: TabId; total:number }) {
-  const title = tab === 'processing' ? '이동지시 처리 현황' : tab==='history'?'이동지시 이력':'입출고 현황'
+  const title = tab === 'plan' ? '대기 이동요청 계획' : tab === 'processing' ? '이동지시 처리 현황' : tab==='history'?'이동지시 이력':'입출고 현황'
   const quantities=new Map<string,number>()
   for(const row of rows)quantities.set(row.uom,(quantities.get(row.uom)??0)+Number(row.qty))
 
