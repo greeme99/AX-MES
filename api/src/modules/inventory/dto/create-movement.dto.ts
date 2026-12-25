@@ -1,5 +1,5 @@
 // 입출고 등록 요청 DTO — 재고 증감 트랜잭션의 입력 계약
-import { IsString, IsOptional, IsNumber, IsPositive, IsEnum } from 'class-validator'
+import { IsString, IsOptional, IsNumber, IsPositive, IsEnum, Length, Matches } from 'class-validator'
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Type } from 'class-transformer'
 
@@ -11,6 +11,13 @@ export enum MovementTypeDto {
 }
 
 export class CreateMovementDto {
+  @ApiPropertyOptional({ description: '동일 요청 재시도용 키 (선택, 1~128자)' })
+  @IsString()
+  @Length(1, 128)
+  @Matches(/\\S/, { message: 'idempotencyKey는 공백이 아닌 문자열이어야 합니다.' })
+  @IsOptional()
+  idempotencyKey?: string
+
   @ApiProperty({ description: '품목 ID (Item.id)' })
   @IsString()
   itemId!: string
