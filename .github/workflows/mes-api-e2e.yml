@@ -107,11 +107,14 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      MES_DATABASE_URL: postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/mes_e2e
-      ERP_DATABASE_URL: postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/erp_e2e
       ERP_MES_COMPLETION_KEY: synthetic-p9-completion-key-only-0001
     steps:
       - uses: actions/checkout@v4
+      - name: Export randomized synthetic PostgreSQL URLs
+        shell: bash
+        run: |
+          echo "MES_DATABASE_URL=postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/mes_e2e" >> "$GITHUB_ENV"
+          echo "ERP_DATABASE_URL=postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/erp_e2e" >> "$GITHUB_ENV"
       - name: Checkout ERP at exact main baseline and local test branches
         shell: bash
         run: |
@@ -138,18 +141,14 @@ jobs:
         run: docker exec "${{ job.services.postgres.id }}" createdb -U mes_test erp_e2e
       - name: Prepare ERP 0010 to 0012 and seed legacy evidence
         working-directory: erp/prototype
-        env:
-          DATABASE_URL: ${{ env.ERP_DATABASE_URL }}
-          P12_E2E: '1'
-        run: python scripts/p12_rollout_postgres_e2e.py prepare
+        run: DATABASE_URL="$ERP_DATABASE_URL" P12_E2E=1 python scripts/p12_rollout_postgres_e2e.py prepare
       - name: Start prepared ERP for synthetic fixture setup
         working-directory: erp/prototype
-        env:
-          DATABASE_URL: ${{ env.ERP_DATABASE_URL }}
         shell: bash
         run: |
           set -euo pipefail
-          python -m uvicorn app.main:app --host 127.0.0.1 --port 58000 >/tmp/p33-erp-${{ matrix.erp_case }}.log 2>&1 &
+          DATABASE_URL="$ERP_DATABASE_URL" ERP_MES_COMPLETION_KEY="$ERP_MES_COMPLETION_KEY" \
+            python -m uvicorn app.main:app --host 127.0.0.1 --port 58000 >/tmp/p33-erp-${{ matrix.erp_case }}.log 2>&1 &
           echo $! >/tmp/p33-erp-${{ matrix.erp_case }}.pid
           for attempt in $(seq 1 45); do
             if curl -fsS http://127.0.0.1:58000/health >/dev/null; then break; fi
@@ -158,16 +157,10 @@ jobs:
           curl -fsS http://127.0.0.1:58000/health
       - name: Seed synthetic P9 to P11 ERP work orders
         working-directory: erp/prototype
-        env:
-          DATABASE_URL: ${{ env.ERP_DATABASE_URL }}
-          P11_E2E: '1'
-        run: env -u P11_BROWSER_E2E python scripts/seed_p11_contract_e2e.py
+        run: env -u P11_BROWSER_E2E DATABASE_URL="$ERP_DATABASE_URL" P11_E2E=1 ERP_MES_COMPLETION_KEY="$ERP_MES_COMPLETION_KEY" python scripts/seed_p11_contract_e2e.py
       - name: Verify durable inbox, reviewer permissions, and no posting
         working-directory: erp/prototype
-        env:
-          DATABASE_URL: ${{ env.ERP_DATABASE_URL }}
-          P12_E2E: '1'
-        run: python scripts/p12_rollout_postgres_e2e.py verify_http
+        run: DATABASE_URL="$ERP_DATABASE_URL" P12_E2E=1 ERP_MES_COMPLETION_KEY="$ERP_MES_COMPLETION_KEY" python scripts/p12_rollout_postgres_e2e.py verify_http
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -175,23 +168,21 @@ jobs:
           cache-dependency-path: api/package-lock.json
       - name: Build MES candidate on isolated PostgreSQL
         working-directory: api
-        env:
-          DATABASE_URL: ${{ env.MES_DATABASE_URL }}
         run: |
+          export DATABASE_URL="$MES_DATABASE_URL"
           npm ci
           npm run db:generate
           npm run build
           npx prisma db push --skip-generate
       - name: Run P9 real ERP HTTP relay and integration regression
         working-directory: api
-        env:
-          DATABASE_URL: ${{ env.MES_DATABASE_URL }}
-          MES_E2E: '1'
-          P9_ERP_URL: http://127.0.0.1:58000/api/integrations/mes/work-order-completed
-          P9_ERP_KEY: synthetic-p9-completion-key-only-0001
         shell: bash
         run: |
           set -o pipefail
+          export DATABASE_URL="$MES_DATABASE_URL"
+          export MES_E2E=1
+          export P9_ERP_URL=http://127.0.0.1:58000/api/integrations/mes/work-order-completed
+          export P9_ERP_KEY="$ERP_MES_COMPLETION_KEY"
           node --test test/mes-integration.test.cjs | tee "/tmp/p33-cross-app-${{ matrix.erp_case }}.tap"
       - uses: actions/upload-artifact@v4
         if: always()
