@@ -77,7 +77,9 @@ test('AUTH-11 operator can submit production result but cannot change operation 
  is(await req('PATCH','/operations/'+op.id+'/status',{status:'COMPLETED'},operator),403);
  const keyed={goodQty:5,defectQty:1,submissionKey:randomUUID()};const accepted=is(await req('POST','/operations/'+op.id+'/results',keyed,operator),201);
  assert.equal(is(await req('POST','/operations/'+op.id+'/results',keyed,operator),201).id,accepted.id);
- is(await req('POST','/operations/'+op.id+'/results',{goodQty:5,defectQty:1,submissionKey:randomUUID()},viewer),403);
+ await prisma.user.update({where:{id:viewerId},data:{status:'ACTIVE'}});
+ try { is(await req('POST','/operations/'+op.id+'/results',{goodQty:5,defectQty:1,submissionKey:randomUUID()},viewer),403) }
+ finally { await prisma.user.update({where:{id:viewerId},data:{status:'LOCKED'}}) }
  const row=await prisma.operation.findUnique({where:{id:op.id}});assert.equal(Number(row.actualQty),5);
  assert.equal(await prisma.productionResult.count({where:{operationId:op.id}}),1);
 });
