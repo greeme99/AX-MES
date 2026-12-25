@@ -48,6 +48,7 @@ const ProductionOrderScreen     = lazy(() => import('@/components/screens/Produc
 const CodeMasterScreen = lazy(() => import('@/components/screens/CodeMasterScreen'))
 const InspectionMappingScreen = lazy(() => import('@/components/screens/InspectionMappingScreen'))
 const QualityImprovementScreen = lazy(() => import('@/components/screens/QualityImprovementScreen'))
+const LineAuditObservationScreen = lazy(() => import('@/components/screens/LineAuditObservationScreen'))
 const PlanningMasterScreen = lazy(() => import('@/components/screens/PlanningMasterScreen'))
 const PlanExceptionScreen = lazy(() => import('@/components/screens/PlanExceptionScreen'))
 
@@ -79,6 +80,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'sys-cfg-002': () => <CodeMasterScreen />,
   'qa-070': InspectionMappingScreen,
   'mfgq-021': () => <QualityImprovementScreen mode="cases" />,
+  'mfgq-020': LineAuditObservationScreen,
   'mfgq-024': () => <QualityImprovementScreen mode="activities" />,
   'qa-060': () => <QualityImprovementScreen mode="mine" />,
   'qa-061': () => <QualityImprovementScreen mode="summary" />,

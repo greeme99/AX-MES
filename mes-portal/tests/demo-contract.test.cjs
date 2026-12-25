@@ -58,6 +58,16 @@ test('P38 maintenance paging and active machine filtering remain synthetic and r
  await assert.rejects(a.maintenanceApi.create({machineId:machines.data[0].id,title:'demo blocked'}),e=>e.status===403);
  assert.equal(network,0);
 });
+test('P39 line audit observations are drafts only and demo screen exposes no write action',()=>{
+ const fs=require('node:fs'),screen=fs.readFileSync('src/components/screens/LineAuditObservationScreen.tsx','utf8'),router=fs.readFileSync('src/components/ScreenRouter.tsx','utf8');
+ assert.ok(router.includes("'mfgq-020': LineAuditObservationScreen"));
+ assert.ok(screen.includes('데모 보기 전용'));
+ assert.ok(screen.includes('if (DESIGN_DEMO_MODE) return'));
+ assert.ok(screen.includes('const write = !DESIGN_DEMO_MODE && can(\'quality:*\')'));
+ assert.ok(screen.includes('if (!write || busy) return'));
+ assert.ok(screen.includes('초안 수정 저장'));
+ assert.ok(!screen.includes('name="result"')&&!screen.includes('판정 선택'),'screen has no official result control');
+});
 test('demo mutation must reject before network',async()=>{
  await assert.rejects(a.inspectionApi.create({}),e=>e.status===403);
  await assert.rejects(a.inventoryApi.createMovement({}),e=>e.status===403);

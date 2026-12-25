@@ -37,3 +37,20 @@ export class UpdateImprovementActivityDto {
  @IsOptional() @IsString() evidenceDocumentId?: string | null
  @IsOptional() @IsIn(ACTIVITY_STATES) status?: string
 }
+
+export class CreateLineAuditObservationDraftDto {
+ @IsString() @MinLength(2) @MaxLength(40) observationCode!: string
+ @IsString() @MinLength(1) @MaxLength(240) question!: string
+ @IsString() @MinLength(1) @MaxLength(4000) observation!: string
+ @IsString() workCenterId!: string
+ @IsString() ownerId!: string
+ @IsOptional() @IsString() evidenceDocumentId?: string | null
+}
+
+export class UpdateLineAuditObservationDraftDto {
+ @IsInt() @Min(1) revision!: number
+ @IsOptional() @IsString() @MinLength(1) @MaxLength(240) question?: string
+ @IsOptional() @IsString() @MinLength(1) @MaxLength(4000) observation?: string
+ @IsOptional() @IsString() ownerId?: string
+ @IsOptional() @IsString() evidenceDocumentId?: string | null
+}
