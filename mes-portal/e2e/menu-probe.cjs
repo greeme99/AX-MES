@@ -17,6 +17,7 @@ required.push('prod-050','prod-052','sys-cfg-002');
 required.push('prod-003','prod-004');
 required.push('scm-fc-002');
 required.push('qa-070','mfgq-021','mfgq-024','mrm-030','prod-002');
+required.push('mrm-011','mrm-012');
 const mappedIds=new Set(mapped.map(x=>x.id));
 assert.deepEqual(required.filter(id=>!mappedIds.has(id)),[],'Previously implemented menu route was lost');
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
