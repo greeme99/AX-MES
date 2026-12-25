@@ -1,4 +1,4 @@
-import { Injectable, ConflictException, BadRequestException, Optional, Logger } from '@nestjs/common'
+import { Injectable, ConflictException, BadRequestException, UnauthorizedException, Optional, Logger } from '@nestjs/common'
 import { PrismaService } from '@/prisma/prisma.service'
 import { MesNotFoundException } from '@/common/exceptions/not-found.exception'
 import { PagedResult } from '@/common/response/paged-result'
