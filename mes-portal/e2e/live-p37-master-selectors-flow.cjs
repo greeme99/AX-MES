@@ -65,7 +65,7 @@ async function login(username,dest){await page.goto(web.origin+'/login?callbackU
  await woSearch.fill('P37-no-match-'+suffix);await page.waitForTimeout(400);assert.equal(await woItem.inputValue(),lastItem.id);await woItem.locator('option[value="'+lastItem.id+'"]').waitFor({state:'attached'})
  const pmSuffix=randomUUID().slice(0,8).toUpperCase(),pmNow=Date.now()
  await prisma.maintenanceRequest.createMany({data:Array.from({length:205},(_,i)=>({pmNumber:`P38-PM-${pmSuffix}-${String(i+1).padStart(3,'0')}`,machineId:machines[0].id,title:`P38 synthetic maintenance ${i+1}`,createdAt:new Date(pmNow-i*1000),updatedAt:new Date(pmNow-i*1000)}))})
- await page.goto(web.origin+menu('MES','mes-pm-001'));await page.getByText('유지보수 관리 (PM)',{exact:true}).waitFor()
+ await page.goto(web.origin+menu('생산','mes-pm-001'));await page.getByText('유지보수 관리 (PM)',{exact:true}).waitFor()
  const pmSearchBox=page.getByLabel('PM 검색');await pmSearchBox.fill(`P38-PM-${pmSuffix}-`)
  await page.getByText('PM 1–50 / 전체 205건',{exact:true}).waitFor({timeout:15000})
  const nextPmPage=page.getByRole('button',{name:'다음 PM 페이지'});for(let i=0;i<4;i++)await nextPmPage.click()
