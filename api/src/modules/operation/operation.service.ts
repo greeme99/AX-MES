@@ -125,6 +125,10 @@ export class OperationService {
       if (op.status !== OperationStatus.IN_PROGRESS || op.workOrder.status !== WorkOrderStatus.IN_PROGRESS) {
         throw new BadRequestException('작업지시와 공정 모두 IN_PROGRESS 상태에서만 실적을 보고할 수 있습니다.')
       }
+      const cumulativeQty = op.actualQty.plus(op.defectQty).plus(dto.goodQty).plus(dto.defectQty ?? 0)
+      if (cumulativeQty.gt(op.plannedQty)) {
+        throw new BadRequestException('누적 양품·불량 수량은 공정 계획 수량을 초과할 수 없습니다.')
+      }
       // The conditional row update and outbox are part of the same transaction.
       const changed = await tx.operation.updateMany({
         where: { id, status: OperationStatus.IN_PROGRESS },

@@ -253,13 +253,21 @@ export class WorkOrderService {
         const sums = final ? await tx.productionResult.aggregate({
           where: { operationId: final.id }, _sum: { goodQty: true, defectQty: true },
         }) : null
+        const finalGoodQty = sums?._sum.goodQty ?? new Prisma.Decimal(0)
+        const finalDefectQty = sums?._sum.defectQty ?? new Prisma.Decimal(0)
+        if (!final || !finalGoodQty.eq(final.actualQty) || !finalDefectQty.eq(final.defectQty)) {
+          throw new BadRequestException('최종 공정 누적 수량과 원시 생산실적 합계가 일치하지 않아 ERP 완료 이벤트를 적재하지 않았습니다.')
+        }
+        if (finalGoodQty.plus(finalDefectQty).gt(updated.plannedQty)) {
+          throw new BadRequestException('최종 공정 양품·불량 합계가 작업지시 계획 수량을 초과하여 ERP 완료 이벤트를 적재하지 않았습니다.')
+        }
         const businessDate = woDatePrefix(now)
         await this.outbox.enqueue(tx, ERP_COMPLETION_EVENT, {
           workOrderId: id, workOrderNo: updated.woNumber, erpOrderNo: parent.erpOrderNo,
           itemCode: wo.item.itemCode, unit: wo.item.unit, lotNo: updated.lotNo,
           plannedQty: updated.plannedQty.toString(),
-          goodQty: sums?._sum.goodQty?.toString() ?? '0',
-          defectQty: sums?._sum.defectQty?.toString() ?? '0',
+          goodQty: finalGoodQty.toString(),
+          defectQty: finalDefectQty.toString(),
           finalOperationStatus: final?.status ?? 'MISSING',
           ...evidence,
           completedAt: now.toISOString(),

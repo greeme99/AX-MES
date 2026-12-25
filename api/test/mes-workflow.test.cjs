@@ -122,6 +122,28 @@ test('P1-10 failed outbox insert rolls back production result and quantity',asyn
  } finally {await prisma.$executeRawUnsafe('ALTER TABLE "MesOutbox" DROP CONSTRAINT e2e_reject_event')}
  good(await req('POST','/operations/'+op.id+'/results',{goodQty:7,defectQty:1}),201);
 });
+test('P41 cumulative operation good plus defect may not exceed planned quantity, including concurrent reports',async()=>{
+ const {ops}=await release('p41-cap');const op=ops[0];good(await req('PATCH','/operations/'+op.id+'/status',{status:'IN_PROGRESS'}));
+ good(await req('POST','/operations/'+op.id+'/results',{goodQty:60,defectQty:40}),201);
+ bad(await req('POST','/operations/'+op.id+'/results',{goodQty:1,defectQty:0}));
+ const bounded=await prisma.operation.findUniqueOrThrow({where:{id:op.id}});assert.equal(Number(bounded.actualQty)+Number(bounded.defectQty),100);
+ assert.equal(await prisma.productionResult.count({where:{operationId:op.id}}),1);
+ const race=await release('p41-race');const raced=race.ops[0];good(await req('PATCH','/operations/'+raced.id+'/status',{status:'IN_PROGRESS'}));
+ const results=await Promise.all([req('POST','/operations/'+raced.id+'/results',{goodQty:60,defectQty:0}),req('POST','/operations/'+raced.id+'/results',{goodQty:60,defectQty:0})]);
+ assert.equal(results.filter(x=>x.status===201).length,1,JSON.stringify(results));bad(results.find(x=>x.status!==201));
+ const current=await prisma.operation.findUniqueOrThrow({where:{id:raced.id}});assert.equal(Number(current.actualQty)+Number(current.defectQty),60);
+ assert.equal(await prisma.productionResult.count({where:{operationId:raced.id}}),1);
+});
+test('P41 ERP completion staging rejects disagreement between final production results and operation counters',async()=>{
+ const {wo,ops}=await release('p41-erp-precheck');
+ good(await req('PATCH','/operations/'+ops[0].id+'/status',{status:'IN_PROGRESS'}));good(await req('POST','/operations/'+ops[0].id+'/results',{goodQty:100,defectQty:0}),201);good(await req('PATCH','/operations/'+ops[0].id+'/status',{status:'COMPLETED'}));
+ const final=ops[1];good(await req('PATCH','/operations/'+final.id+'/status',{status:'IN_PROGRESS'}));good(await req('POST','/operations/'+final.id+'/results',{goodQty:98,defectQty:2}),201);
+ await prisma.operation.update({where:{id:final.id},data:{defectQty:1}}); // synthetic legacy/corruption case; HTTP paths never mutate this counter independently
+ good(await req('PATCH','/operations/'+final.id+'/status',{status:'COMPLETED'}));
+ bad(await req('PATCH','/work-orders/'+wo.id+'/status',{status:'COMPLETED'}));
+ assert.equal((await prisma.workOrder.findUniqueOrThrow({where:{id:wo.id}})).status,'IN_PROGRESS');
+ const events=await prisma.mesOutbox.findMany({where:{type:'com.ax.mes.work-order.completed.v1'}});assert.equal(events.filter(e=>e.payload.workOrderId===wo.id).length,0);
+});
 test('P1-11 cancelled WO releases allocation for replacement',async()=>{
  const {po}=await fixture('replacement');
  const first=good(await req('POST','/production-orders/'+po.id+'/work-orders',{qty:100}),201).workOrders[0];

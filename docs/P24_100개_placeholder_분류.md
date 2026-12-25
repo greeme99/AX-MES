@@ -34,7 +34,7 @@ P23 #31 head `88bde4133c9c5c43a89a54fb1828b9c46f3efb90`에서 placeholder였던 
 | `mfgq-014` | 출하 중지/해제 관리 | HOLD 정책 승인 및 Shipment-LOT-NCR 계약 |
 | `mfgq-020` | 라인 Audit | **부분 구현 P39:** 수동 질문/관찰 초안만 가능. 공식 checklist·결과·조치 이력은 정책·계약 미정으로 보류 |
 | `mfgq-021` | PL 개선과제 | owner·기한·상태 workflow |
-| `mfgq-023` | 불량입력 정합성 관리 | 불량 수량 원천·중복 대사키 |
+| `mfgq-023` | 불량입력 정합성 관리 | 불량 수량 원천·중복 대사키 (P41은 Operation 계획 한도/원장 일치만 보강; 검사-Fail 대사키와 독립 화면은 미확정) |
 | `mfgq-024` | 개선활동 관리 | 시정조치 승인/검증 lifecycle |
 | `eqp-001` | SMD Tool | tool master 및 사용상태 규칙 |
 | `eqp-010` | Spare Parts 재고 | 설비-예비부품 연결 및 수불 계약 |
