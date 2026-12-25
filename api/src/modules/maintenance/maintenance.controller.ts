@@ -20,17 +20,23 @@ export class MaintenanceController {
   @ApiQuery({ name: 'status',    required: false })
   @ApiQuery({ name: 'type',      required: false })
   @ApiQuery({ name: 'limit',     required: false })
+  @ApiQuery({ name: 'page',      required: false })
+  @ApiQuery({ name: 'search',    required: false })
   findAll(
     @Query('machineId') machineId?: string,
     @Query('status')    status?: string,
     @Query('type')      type?: string,
     @Query('limit')     limit?: string,
+    @Query('page')      page?: string,
+    @Query('search')    search?: string,
   ) {
     return this.svc.findAll({
       machineId,
       status,
       type,
       limit: limit ? parseInt(limit, 10) : undefined,
+      page: page ? parseInt(page, 10) : undefined,
+      search,
     })
   }
 
