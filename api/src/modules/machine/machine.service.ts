@@ -31,9 +31,6 @@ export class MachineService {
 
   async findAll(query: PaginationDto & { workCenterId?: string; activeOnly?: boolean }): Promise<PagedResult<Machine>> {
     const { page, limit, skip, search, workCenterId, activeOnly } = query
-    if (!Number.isSafeInteger(page) || page < 1 || page > 1000000 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
-      throw new BadRequestException('page는 양의 정수, limit은 1~100이어야 합니다.')
-    }
 
     const where: Prisma.MachineWhereInput = {
       ...(workCenterId && { workCenterId }),

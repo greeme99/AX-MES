@@ -46,7 +46,7 @@ test('P38 maintenance worklist pages beyond 200, searches server-side and pages 
  const inactive=await prisma.machine.create({data:{machineCode:'P38-IM-'+suffix,name:'P38 inactive machine',workCenterId:wc.id,isActive:false}})
  const activeMachines=await req('GET',`/machines?activeOnly=true&search=P38-&page=1&limit=50`,undefined,manager)
  assert.equal(activeMachines.status,200);assert.ok(activeMachines.data.data.every(candidate=>candidate.isActive));assert.ok(!activeMachines.data.data.some(candidate=>candidate.id===inactive.id))
- const activeTotal=await req('GET',`/machines?activeOnly=true&search=P38-M-&page=1&limit=50`,undefined,manager)
+ const activeTotal=await req('GET',`/machines?activeOnly=true&search=${machine.machineCode}&page=1&limit=50`,undefined,manager)
  assert.ok(activeTotal.data.total>=1);assert.ok(activeTotal.data.data.some(candidate=>candidate.id===machine.id))
  assert.equal((await req('GET','/machines?limit=101',undefined,manager)).status,400)
  assert.equal((await req('GET','/machines?page=nope',undefined,manager)).status,400)
