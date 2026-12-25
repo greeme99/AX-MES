@@ -15,6 +15,7 @@ required.push('qa-002','qa-003','mfgq-031');
 required.push('mfgq-030','qa-020','qa-031','mrm-004','mrm-013');
 required.push('prod-050','prod-052','sys-cfg-002');
 required.push('prod-003','prod-004');
+required.push('scm-fc-002');
 required.push('qa-070','mfgq-021','mfgq-024','mrm-030','prod-002');
 const mappedIds=new Set(mapped.map(x=>x.id));
 assert.deepEqual(required.filter(id=>!mappedIds.has(id)),[],'Previously implemented menu route was lost');
@@ -34,11 +35,13 @@ const e=cases[n++];network=[];errors=[];mutations=[];
 try{const res=await page.goto((process.env.BASE_URL||'http://127.0.0.1:3101')+e.path,{waitUntil:'domcontentloaded',timeout:20000});const screen=page.locator('main [data-screen-id="'+e.id+'"]:visible');
 await screen.waitFor({state:'visible',timeout:15000});
 const expectedState=ids.has(e.id)?'implemented':'placeholder';const implementationState=await screen.getAttribute('data-screen-state');assert.equal(implementationState,expectedState,'Wrong screen rendering for '+e.id);
-if(expectedState==='implemented')await screen.getByText('화면 로딩 중…',{exact:true}).waitFor({state:'hidden',timeout:15000});
+if(expectedState==='implemented')await page.waitForFunction(id=>{const el=document.querySelector('[data-screen-id="'+id+'"]');return !!el&&!el.innerText.includes('화면 로딩 중…')},e.id,{timeout:15000});
 if((e.id==='prod-003'||e.id==='prod-004')&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.match(await screen.innerText(),/생산계획·작업지시·수주를 변경하거나 확정하지 않습니다/,'P30 must state that proposed adjustments do not apply');assert.equal(mutations.length,0,'P30 demo must remain read-only');assert.equal(await screen.getByRole('button',{name:/예외 기록|초안 저장/}).count(),0,'P30 demo must expose no write action');}
+if(e.id==='scm-fc-001'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){await screen.getByText(/DEMO 샘플 데이터/).waitFor({state:'visible',timeout:15000});const forecastText=await screen.innerText();assert.match(forecastText,/고정 fixture/,'forecast fixtures must be explicitly deterministic: '+forecastText.slice(0,800));assert.equal(await screen.getByText('MAPE (평균절대오차율)',{exact:true}).count(),0,'demo must not imply an accuracy score');assert.equal(mutations.length,0);}
+if(e.id==='scm-fc-002'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.match(await screen.innerText(),/데모 모드에서는 실제 모델 초안을 조회하지 않습니다/);assert.equal(mutations.length,0);assert.equal(await screen.getByRole('button',{name:/저장|철회|실행|확정/}).count(),0,'demo model drafts must be read-only');}
 if(e.id==='mfgq-010'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true')assert.equal(await screen.getByRole('button',{name:'검사 등록',exact:true}).isEnabled(),false,'demo outgoing inspection must stay read-only');
 if(['qa-002','qa-003','mfgq-031'].includes(e.id)&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.equal(mutations.length,0,'P24 demo monitoring must not mutate data');assert.match(await screen.innerText(),/실제 검사 기록 조회는 데모 모드에서 제공하지 않습니다/,'demo quality monitoring must disclose unavailable real records');assert.equal(await screen.getByRole('button',{name:/등록|저장|판정|승인|출하|해제/}).count(),0,'demo quality monitoring must expose no write action');}
-if(e.id==='mfgq-012'){await screen.getByText(/LOT 검사결과 조회/).first().waitFor({state:'visible',timeout:5000});assert.match(await screen.innerText(),/LOT 검사결과 조회/,'LOT inquiry screen must use trace API');}
+if(e.id==='mfgq-012'){await screen.getByText(/LOT 검사결과 조회/).first().waitFor({state:'visible',timeout:15000});}
 if(e.id==='mfgq-012'&&process.env.NEXT_PUBLIC_DEMO_MODE==='true')assert.equal(await screen.getByRole('button',{name:/검사 등록|판정 등록|중지|해제/}).count(),0,'demo LOT inquiry must expose no mutation action');
 if(e.id==='prod-032')assert.match(await screen.innerText(),/생산 유실 분석/,'production loss view must use final-operation KPI contract; got '+(await screen.innerText()).slice(0,1200));
 if((e.id==='prod-033'||e.id==='eqp-022')&&process.env.NEXT_PUBLIC_DEMO_MODE==='true'){assert.match(await screen.innerText(),e.id==='prod-033'?/Line Stop 현황/:/유실 등록\/분석/);assert.equal(await screen.getByRole('button',{name:/정지 등록|가동 복귀/}).count(),0,'demo equipment downtime must be read-only');}

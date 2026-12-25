@@ -1725,3 +1725,17 @@ export const planExceptionApi = {
  addDraft:(id:string,body:unknown)=>api.post<PlanControlDraftRow>('/plan-exceptions/'+id+'/drafts',body),
  history:(kind:string,id:string)=>api.get<unknown[]>('/plan-exceptions/'+kind+'/'+id+'/history'),
 }
+
+
+export interface ForecastDraftModel {id:string;code:string;name:string;description?:string|null;status:string;revision:number;_count?:{snapshots:number}}
+export interface ForecastDraftOptionsItem {id:string;itemCode:string;name:string;unit:string}
+export type ForecastDraftOptions=ForecastDraftOptionsItem[]
+export interface ForecastDraftSnapshot {id:string;code:string;modelId:string;itemId:string;targetYear:number;targetWeek:number;quantity:string;unit:string;asOfAt:string;sourceNote:string;status:string;revision:number;item:{itemCode:string;name:string;unit:string}}
+export const forecastDraftApi={
+ options:()=>api.get<ForecastDraftOptions>('/forecast-model-drafts/options'),
+ list:()=>api.get<ForecastDraftModel[]>('/forecast-model-drafts'),
+ create:(body:unknown)=>api.post<ForecastDraftModel>('/forecast-model-drafts',body),
+ snapshots:(modelId:string)=>api.get<ForecastDraftSnapshot[]>('/forecast-model-drafts/'+modelId+'/snapshots'),
+ addSnapshot:(modelId:string,body:unknown)=>api.post<ForecastDraftSnapshot>('/forecast-model-drafts/'+modelId+'/snapshots',body),
+ withdraw:(id:string,revision:number)=>api.post<ForecastDraftSnapshot>('/forecast-model-drafts/snapshots/'+id+'/withdraw',{revision}),
+}
