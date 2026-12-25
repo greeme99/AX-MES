@@ -330,7 +330,7 @@ function MovementModal({ onClose, onSaved }: { onClose: () => void; onSaved: () 
   const movementRequest = useRef<{ fingerprint: string; key: string } | null>(null)
 
   useEffect(() => {
-    itemApi.list({ isActive: true, limit: 200 })
+    itemApi.list({ isActive: true, limit: 100 })
       .then(res => setItems(res.data ?? []))
       .catch(() => setItems([]))
   }, [])
