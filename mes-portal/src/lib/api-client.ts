@@ -1717,6 +1717,7 @@ export type QualityImprovementCase = { id:string; caseCode:string; title:string;
 export type QualityImprovementActivity = { id:string; caseId:string; activityCode:string; title:string; description:string|null; ownerId:string; ownerName:string; dueAt:string|null; evidenceDocumentId:string|null; status:string; revision:number; owner?:{username:string;name:string} }
 export type QualityImprovementMine = {cases:QualityImprovementCase[];activities:(QualityImprovementActivity&{improvementCase:{id:string;caseCode:string;title:string;status:string;ownerId:string}})[]}
 export type QualityImprovementSummary = {asOf:string;scope:'INTERNAL_TRACKING_ONLY';cases:{total:number;byStatus:Record<string,number>;overdue:number};activities:{total:number;byStatus:Record<string,number>;overdue:number}}
+export type LineAuditObservationDraft = {id:string;observationCode:string;workCenterId:string;question:string;observation:string;ownerId:string;ownerName:string;evidenceDocumentId:string|null;status:'DRAFT';revision:number;createdById:string;createdByName:string;updatedById:string;updatedByName:string;createdAt:string;updatedAt:string;workCenter?:{code:string;name:string};owner?:{username:string;name:string};evidenceDocument?:{docNumber:string;title:string;status:string}|null}
 export const qualityImprovementApi = {
  list: () => api.get<QualityImprovementCase[]>('/quality-improvements'),
  mine: () => api.get<QualityImprovementMine>('/quality-improvements/mine'),
@@ -1727,6 +1728,10 @@ export const qualityImprovementApi = {
  activities: (id:string) => api.get<QualityImprovementActivity[]>('/quality-improvements/'+id+'/activities'),
  addActivity: (id:string,body:unknown) => api.post<QualityImprovementActivity>('/quality-improvements/'+id+'/activities',body),
  updateActivity: (id:string,body:unknown) => api.patch<QualityImprovementActivity>('/quality-improvements/activities/'+id,body),
+ lineAuditObservations: (workCenterId?:string) => api.get<LineAuditObservationDraft[]>('/quality-improvements/line-audit-observations',workCenterId?{workCenterId}:undefined),
+ createLineAuditObservation: (body:unknown) => api.post<LineAuditObservationDraft>('/quality-improvements/line-audit-observations',body),
+ updateLineAuditObservation: (id:string,body:unknown) => api.patch<LineAuditObservationDraft>('/quality-improvements/line-audit-observations/'+id,body),
+ lineAuditObservationHistory: (id:string) => api.get<Array<{action:string;revision:number;actorId:string;actorName:string;createdAt:string}>>('/quality-improvements/line-audit-observations/'+id+'/history'),
 }
 
 export type WorkCalendarRow={id:string;code:string;name:string;timeZone:string;validFrom:string|null;validTo:string|null;revision:number}

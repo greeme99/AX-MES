@@ -20,6 +20,7 @@ const path=(category,screen)=>'/menu/'+encodeURIComponent(category)+'?screen='+s
   await go(path('제조품질','mfgq-001'));await page.locator('main select').first().selectOption('wo-001');await page.getByRole('button',{name:'불합격',exact:true}).click();
   const row=page.getByRole('row').filter({hasText:'WO-2026-001'}).filter({hasText:'불합격'}).first();await row.waitFor();assert.equal(await page.getByRole('button',{name:'검사 등록'}).isEnabled(),false);assert.match(await row.innerText(),/80/);assert.match(await row.innerText(),/72/);assert.match(await row.innerText(),/8/);
   await go(path('제조품질','mfgq-ncr-001'));await visible('NCR-001');await go(path('설비','eqp-040'));await page.getByPlaceholder('LOT-… 또는 WO-…').fill('LOT-DEMO-001');await page.getByRole('button',{name:/LOT-DEMO-001/}).click();await visible('WO-2026-001');
+  await go(path('제조품질','mfgq-020'));await visible('라인 Audit 관찰 초안');await visible('데모 보기 전용');assert.equal(await page.getByRole('button',{name:'관찰 초안 등록'}).count(),0,'demo line observations have no write action');
  });
  await step('Legacy demo P03: material and stock distinction',async()=>{
   await go(path('생산','mes-mat-001'));await visible('MT-2001');await visible('50%');await go(path('물류','log-060'));await page.getByText('부족만',{exact:true}).click();await visible('MT-2001');await visible('-5,000');await go(path('물류','log-010'));await visible('MV-003');

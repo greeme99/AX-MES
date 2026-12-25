@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
-import { CreateImprovementActivityDto, CreateImprovementCaseDto, UpdateImprovementActivityDto, UpdateImprovementCaseDto } from './quality-improvement.dto'
+import { CreateImprovementActivityDto, CreateImprovementCaseDto, CreateLineAuditObservationDraftDto, UpdateImprovementActivityDto, UpdateImprovementCaseDto, UpdateLineAuditObservationDraftDto } from './quality-improvement.dto'
 type Actor = { id: string; name: string }
 const dateValue = (v?: string | null) => v ? new Date(v) : null
 const stateCase = ['OPEN','IN_PROGRESS','BLOCKED','TRACKING_COMPLETE','CANCELLED']
@@ -77,5 +77,44 @@ export class QualityImprovementService {
   if(dto.ownerId!==undefined||dto.evidenceDocumentId) { const parent=await this.prisma.qualityImprovementCase.findUniqueOrThrow({where:{id:before.caseId},select:{workCenterId:true}});await this.validateRefs(parent.workCenterId,dto.ownerId||before.ownerId,dto.evidenceDocumentId===undefined?before.evidenceDocumentId:dto.evidenceDocumentId) }
   if(dto.status&&!stateActivity.includes(dto.status))throw new BadRequestException('지원하지 않는 상태입니다.')
   return this.prisma.$transaction(async tx=>{const ownerName=dto.ownerId?(await tx.user.findUniqueOrThrow({where:{id:dto.ownerId},select:{name:true}})).name:before.ownerName;const changed=await tx.qualityImprovementActivity.updateMany({where:{id,revision:dto.revision},data:{...(dto.title!==undefined?{title:dto.title.trim()}:{}),...(dto.description!==undefined?{description:dto.description?.trim()||null}:{}),...(dto.ownerId?{ownerId:dto.ownerId,ownerName}:{}),...(dto.dueAt!==undefined?{dueAt:dateValue(dto.dueAt)}:{}),...(dto.evidenceDocumentId!==undefined?{evidenceDocumentId:dto.evidenceDocumentId||null}:{}),...(dto.status?{status:dto.status}:{}),revision:{increment:1},updatedById:actor.id,updatedByName:actor.name}});if(!changed.count)throw new ConflictException('다른 사용자가 먼저 수정했습니다. 새로고침 후 확인하세요.');const after=await tx.qualityImprovementActivity.findUniqueOrThrow({where:{id}});await tx.qualityImprovementHistory.create({data:{activityId:id,action:'UPDATE_ACTIVITY',revision:after.revision,actorId:actor.id,actorName:actor.name,beforeJson:before as unknown as Prisma.InputJsonValue,afterJson:after as unknown as Prisma.InputJsonValue}});return after})
+ }
+
+ async lineAuditObservations(workCenterId?:string) {
+  return this.prisma.lineAuditObservationDraft.findMany({where:workCenterId?{workCenterId}:{},include:{workCenter:{select:{code:true,name:true}},owner:{select:{username:true,name:true}},evidenceDocument:{select:{docNumber:true,title:true,status:true}}},orderBy:[{createdAt:'desc'},{observationCode:'asc'}],take:500})
+ }
+ async lineAuditObservationHistory(id:string) {
+  if(!await this.prisma.lineAuditObservationDraft.findUnique({where:{id},select:{id:true}})) throw new NotFoundException('관찰 초안을 찾을 수 없습니다.')
+  return this.prisma.lineAuditObservationHistory.findMany({where:{draftId:id},orderBy:{createdAt:'asc'}})
+ }
+ private async validateLineObservationRefs(workCenterId:string,ownerId:string,evidenceDocumentId?:string|null) {
+  const [wc,owner,doc]=await Promise.all([this.prisma.workCenter.findUnique({where:{id:workCenterId}}),this.prisma.user.findUnique({where:{id:ownerId}}),evidenceDocumentId?this.prisma.document.findUnique({where:{id:evidenceDocumentId}}):null])
+  if(!wc?.isActive) throw new BadRequestException('활성 작업장을 선택하세요.')
+  if(!owner||owner.status!=='ACTIVE') throw new BadRequestException('활성 담당자를 선택하세요.')
+  if(evidenceDocumentId&&!doc) throw new BadRequestException('근거 문서를 찾을 수 없습니다.')
+ }
+ async createLineAuditObservation(dto:CreateLineAuditObservationDraftDto,actor:Actor) {
+  await this.validateLineObservationRefs(dto.workCenterId,dto.ownerId,dto.evidenceDocumentId)
+  const creator=await this.prisma.user.findUnique({where:{id:actor.id},select:{id:true,name:true}})
+  if(!creator) throw new BadRequestException('인증 사용자를 확인할 수 없습니다.')
+  try { return await this.prisma.$transaction(async tx=>{
+   const owner=await tx.user.findUniqueOrThrow({where:{id:dto.ownerId},select:{name:true}})
+   const row=await tx.lineAuditObservationDraft.create({data:{observationCode:dto.observationCode.trim(),question:dto.question.trim(),observation:dto.observation.trim(),workCenterId:dto.workCenterId,ownerId:dto.ownerId,ownerName:owner.name,evidenceDocumentId:dto.evidenceDocumentId||null,createdById:creator.id,createdByName:creator.name,updatedById:creator.id,updatedByName:creator.name}})
+   await tx.lineAuditObservationHistory.create({data:{draftId:row.id,action:'CREATE_DRAFT',revision:row.revision,actorId:creator.id,actorName:creator.name,afterJson:row as unknown as Prisma.InputJsonValue}})
+   return row
+  }) } catch(e) { return this.conflict(e) }
+ }
+ async updateLineAuditObservation(id:string,dto:UpdateLineAuditObservationDraftDto,actor:Actor) {
+  if(dto.question===undefined&&dto.observation===undefined&&dto.ownerId===undefined&&dto.evidenceDocumentId===undefined) throw new BadRequestException('변경할 항목이 없습니다.')
+  const before=await this.prisma.lineAuditObservationDraft.findUnique({where:{id}})
+  if(!before) throw new NotFoundException('관찰 초안을 찾을 수 없습니다.')
+  await this.validateLineObservationRefs(before.workCenterId,dto.ownerId||before.ownerId,dto.evidenceDocumentId===undefined?before.evidenceDocumentId:dto.evidenceDocumentId)
+  return this.prisma.$transaction(async tx=>{
+   const ownerName=dto.ownerId?(await tx.user.findUniqueOrThrow({where:{id:dto.ownerId},select:{name:true}})).name:before.ownerName
+   const changed=await tx.lineAuditObservationDraft.updateMany({where:{id,revision:dto.revision,status:'DRAFT'},data:{...(dto.question!==undefined?{question:dto.question.trim()}:{}),...(dto.observation!==undefined?{observation:dto.observation.trim()}:{}),...(dto.ownerId?{ownerId:dto.ownerId,ownerName}:{}),...(dto.evidenceDocumentId!==undefined?{evidenceDocumentId:dto.evidenceDocumentId||null}:{}),revision:{increment:1},updatedById:actor.id,updatedByName:actor.name}})
+   if(!changed.count) throw new ConflictException('초안이 변경되었거나 편집 가능한 초안이 아닙니다. 새로고침 후 확인하세요.')
+   const after=await tx.lineAuditObservationDraft.findUniqueOrThrow({where:{id}})
+   await tx.lineAuditObservationHistory.create({data:{draftId:id,action:'UPDATE_DRAFT',revision:after.revision,actorId:actor.id,actorName:actor.name,beforeJson:before as unknown as Prisma.InputJsonValue,afterJson:after as unknown as Prisma.InputJsonValue}})
+   return after
+  })
  }
 }
