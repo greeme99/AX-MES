@@ -115,3 +115,7 @@ P21 후 menu inventory는 164개 중 **60 구현 / 104 placeholder**다. `live-p
 P22 후 menu inventory는 164개 중 **61 구현 / 103 placeholder**다. 신규 `mfgq-013 재작업 의뢰`는 기존 NCR/Rework WorkOrder 계약에 연결한다. `live-p22-ncr-rework-flow.cjs`는 합성 PostgreSQL·실제 MES API·Chromium에서 인증 사용자 보고자 강제, 종결/자기연계/품목불일치/비-REWORK 차단, 단일 WO 중복·동시 경쟁, 권한 및 실제 브라우저 의뢰 연결을 검증한다. 데모 화면은 쓰기 요청 없이 생성 동작이 비활성인지 확인한다. `qa-060 나의 이슈`는 NCR에 담당자 계약이 없어, `qa-061 개선현황`은 시정조치 owner/due-date/closure 계약이 없어 placeholder 유지한다. `mfgq-014 출하 HOLD/해제`는 승인된 정책·출하 차단 지점 계약이 없으므로 별도 보류하며 P22 변경은 이에 영향이 없다.
 
 P23 후 menu inventory는 164개 중 **64 구현 / 100 placeholder**다. `eqp-050 설비 기준정보`와 `mrm-010 장비`는 동일 Machine/WorkCenter 기준정보 계약 화면을 공유한다. `prod-031 장치/성능 관리`는 저장된 `/api/machines/events` 이벤트만 조회하고, 성능/OEE 값이나 PLC 실연동을 만들지 않는다. `live-p23-equipment-flow.cjs`는 합성 PostgreSQL·실제 API·Chromium에서 중복 코드(경합 포함), 누락/비활성 작업장 및 비활성 설비 재활성화 차단, 가동 설비 비활성화 차단, 동시 상태전이 잠금, viewer 권한, UI 생성/수정/비활성화 및 실제 이벤트 조회를 확인한다. Demo에서는 세 화면 모두 mutation이 없고 기준정보 쓰기 동작이 감춰진다.
+
+## P24 품질 모니터링 및 100개 placeholder 분류
+
+P24는 P23의 100개 placeholder ID를 모두 단위별로 분류했다. 상세 ID와 선행 조건은 [P24_100개_placeholder_분류.md](P24_100개_placeholder_분류.md)에 있다. qa-002는 IN_PROCESS 검사 일별, qa-003은 IN_PROCESS 작업장별, mfgq-031은 OUTGOING 검사 WO별 집계다. 세 화면은 실제 Inspection/Operation/WorkOrder/Item/WorkCenter만 사용하며 mfgq-031은 출하검사 기록 조회로서 출하 승인/출고를 의미하지 않는다. 수량은 품목 단위별 그룹 안에서만 합산되고, 행 수는 중복 제거되지 않은 검사 레코드 수다. rate 분모가 0이면 null, 빈 조회는 0건/빈 그룹이다. P24 합성 E2E는 기간 경계·유형·작업장/WO 집계·단위 분리·빈 데이터·권한·브라우저 화면을 검증한다. 실제 운영 데이터는 사용하지 않는다.

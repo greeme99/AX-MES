@@ -507,7 +507,21 @@ export interface InspectionSummary {
   summary: { total: number; passed: number; failed: number; passRate: number | null }
 }
 
+export interface InspectionMonitoring {
+  inspectionType: InspectionType
+  groupBy: 'day' | 'workCenter' | 'workOrder'
+  from: string
+  to: string
+  timeZone: string
+  definition: string
+  summary: { inspectionCount: number; passedRecords: number; failedRecords: number; conditionalRecords: number; unitGroupCount: number }
+  groups: Array<{ groupKey: string; label: string; detailCode: string | null; unitCode: string; inspectionCount: number; inspectedQty: number; passQty: number; failQty: number; passedRecords: number; failedRecords: number; conditionalRecords: number; failRatePct: number | null; passRatePct: number | null }>
+}
+
 export const inspectionApi = {
+  monitoring(params: { inspectionType: InspectionType; from: string; to: string; groupBy: 'day' | 'workCenter' | 'workOrder' }) {
+    return api.get<InspectionMonitoring>('/inspections/monitoring', params)
+  },
   list(params?: {
     workOrderId?:    string
     operationId?:    string
