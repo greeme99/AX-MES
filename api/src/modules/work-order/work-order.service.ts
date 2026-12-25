@@ -406,6 +406,8 @@ export class WorkOrderService {
         OR: [
           { lotNo:    { contains: query, mode: 'insensitive' } },
           { woNumber: { contains: query, mode: 'insensitive' } },
+          { item: { is: { itemCode: { contains: query, mode: 'insensitive' } } } },
+          { item: { is: { name: { contains: query, mode: 'insensitive' } } } },
         ],
       },
       select: {

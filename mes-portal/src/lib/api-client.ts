@@ -789,7 +789,7 @@ export interface CreateOperatorDto {
 }
 
 export const operatorApi = {
-  list(params?: { search?: string; department?: string; page?: number; limit?: number }) {
+  list(params?: { search?: string; department?: string; isActive?: boolean; page?: number; limit?: number }) {
     return api.get<PaginatedResponse<Operator>>('/operators', params)
   },
   get(id: string) {

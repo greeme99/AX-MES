@@ -11,7 +11,7 @@ import {
   Box, MapPin, Tag, Layers, Users, RefreshCw, ArrowRight,
 } from 'lucide-react'
 import { useTraceability } from '@/hooks/useTraceability'
-import { ncrApi, type Ncr, type LotSearchResult, type LotTraceOperation, type WoStatus, type OpStatus } from '@/lib/api-client'
+import { DESIGN_DEMO_MODE, ncrApi, type Ncr, type LotSearchResult, type LotTraceOperation, type WoStatus, type OpStatus } from '@/lib/api-client'
 
 // ── 상수 ─────────────────────────────────────────────────────
 const WO_STATUS_LABEL: Record<WoStatus, string> = {
@@ -272,7 +272,7 @@ function OpCard({ op, last, inspectionOnly = false }: { op: LotTraceOperation; l
 }
 
 // ── 메인 화면 ─────────────────────────────────────────────────
-export default function TraceabilityScreen({ inspectionOnly = false }: { inspectionOnly?: boolean } = {}) {
+export default function TraceabilityScreen({ inspectionOnly = false, modelSearch = false }: { inspectionOnly?: boolean; modelSearch?: boolean } = {}) {
   const {
     query, setQuery,
     results, searching, searchError, search,
@@ -289,6 +289,7 @@ export default function TraceabilityScreen({ inspectionOnly = false }: { inspect
     setQuery(v)
     if (selectedLotNo) { setSelectedLotNo(null); clearTrace() }
     if (searchTimer.current) clearTimeout(searchTimer.current)
+    if (modelSearch && DESIGN_DEMO_MODE) return
     searchTimer.current = setTimeout(() => search(v), 350)
   }
 
@@ -323,12 +324,15 @@ export default function TraceabilityScreen({ inspectionOnly = false }: { inspect
             <input
               value={query}
               onChange={handleInput}
-              placeholder="LOT-… 또는 WO-…"
+              placeholder={modelSearch ? '모델 품목코드/명, LOT 또는 WO' : 'LOT-… 또는 WO-…'}
+              disabled={modelSearch && DESIGN_DEMO_MODE}
               className="w-full pl-8 pr-3 py-1.5 text-[11px] border border-gray-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-400"
             />
           </div>
         </div>
 
+        {modelSearch && <p className="px-3 py-2 text-[10px] text-gray-500 border-b border-gray-100">모델 코드/품목명 검색은 저장된 작업지시 중 최근 최대 20개 LOT/WO를 찾습니다. 자재구성이나 ERP model mapping은 포함하지 않습니다.</p>}
+        {modelSearch && DESIGN_DEMO_MODE && <p className="px-3 py-2 text-[10px] text-amber-700 bg-amber-50">데모 모드에서는 실제 모델/LOT 계보 검색을 제공하지 않습니다.</p>}
         {/* 검색 결과 */}
         <div className="flex-1 overflow-y-auto">
           {searching && (
@@ -368,7 +372,7 @@ export default function TraceabilityScreen({ inspectionOnly = false }: { inspect
           <div className="flex items-center gap-2">
             <Box className="w-4 h-4 text-blue-500" />
             <span className="text-[12px] font-semibold text-gray-800">
-              {trace ? `${inspectionOnly ? 'LOT 검사결과' : 'LOT 계보'}: ${trace.lotNo ?? '-'}` : inspectionOnly ? 'LOT 검사결과 조회' : 'LOT 계보 추적'}
+              {trace ? `${inspectionOnly ? 'LOT 검사결과' : 'LOT 계보'}: ${trace.lotNo ?? '-'}` : inspectionOnly ? 'LOT 검사결과 조회' : modelSearch ? '모델별 생산 계통도' : 'LOT 계보 추적'}
             </span>
             {trace && (
               <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${WO_STATUS_COLOR[trace.status]}`}>
