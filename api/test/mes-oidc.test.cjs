@@ -3,7 +3,8 @@ const { before, after, test } = require('node:test')
 const assert = require('node:assert/strict')
 const crypto = require('node:crypto')
 const http = require('node:http')
-const { io } = require('socket.io-client')
+const WebSocketClient = globalThis.WebSocket
+assert.equal(typeof WebSocketClient, 'function', 'Node 22 WebSocket is required for the Socket.IO protocol smoke')
 
 const db = new URL(process.env.DATABASE_URL || 'postgresql://invalid.invalid/invalid')
 assert.ok(['127.0.0.1', 'localhost'].includes(db.hostname) && db.pathname === '/mes_e2e')
@@ -68,26 +69,52 @@ async function request(method, path, token, body) {
   return response
 }
 function socketWith(token) {
-  return io(apiOrigin + '/kpi', { auth: { token }, transports: ['websocket'], reconnection: false, timeout: 5000 })
+  const client = {
+    ws: new WebSocketClient(apiOrigin.replace(/^http:/, 'ws:') + '/socket.io/?EIO=4&transport=websocket'),
+    frames: [],
+  }
+  client.ws.addEventListener('message', event => client.frames.push(String(event.data)))
+  return client
 }
-function waitForKpi(socket) {
+function waitForFrame(client, predicate, timeoutMs = 8000) {
+  const existing = client.frames.find(predicate)
+  if (existing) return Promise.resolve(existing)
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { socket.close(); reject(new Error('OIDC socket did not receive KPI')) }, 8000)
-    socket.once('kpi:update', value => { clearTimeout(timer); resolve(value) })
-    socket.once('connect_error', error => { clearTimeout(timer); reject(error) })
-  })
-}
-function expectSocketDenied(token) {
-  return new Promise((resolve, reject) => {
-    const socket = socketWith(token)
-    const timer = setTimeout(() => { socket.close(); reject(new Error('OIDC socket rejection timed out')) }, 8000)
-    socket.once('connect', () => { clearTimeout(timer); socket.close(); reject(new Error('invalid OIDC socket connected')) })
-    socket.once('connect_error', error => {
+    const timer = setTimeout(() => { cleanup(); reject(new Error('Socket.IO frame timed out')) }, timeoutMs)
+    const onMessage = event => {
+      const frame = String(event.data)
+      if (predicate(frame)) { cleanup(); resolve(frame) }
+    }
+    const onClose = () => { cleanup(); reject(new Error('Socket.IO closed before expected frame')) }
+    const cleanup = () => {
       clearTimeout(timer)
-      socket.close()
-      try { assert.match(error.message, /unauthorized/i); resolve() } catch (err) { reject(err) }
-    })
+      client.ws.removeEventListener('message', onMessage)
+      client.ws.removeEventListener('close', onClose)
+    }
+    client.ws.addEventListener('message', onMessage)
+    client.ws.addEventListener('close', onClose)
   })
+}
+async function connectSocket(token) {
+  const client = socketWith(token)
+  await waitForFrame(client, frame => frame.startsWith('0{'))
+  client.ws.send('40/kpi,' + JSON.stringify({ token }))
+  await waitForFrame(client, frame => frame.startsWith('40/kpi,'))
+  return client
+}
+function waitForKpi(client) {
+  return waitForFrame(client, frame => {
+    if (!frame.startsWith('42/kpi,')) return false
+    try { return JSON.parse(frame.slice('42/kpi,'.length))[0] === 'kpi:update' } catch { return false }
+  }).then(frame => JSON.parse(frame.slice('42/kpi,'.length))[1])
+}
+async function expectSocketDenied(token) {
+  const client = socketWith(token)
+  await waitForFrame(client, frame => frame.startsWith('0{'))
+  client.ws.send('40/kpi,' + JSON.stringify({ token }))
+  const denied = await waitForFrame(client, frame => frame.startsWith('44/kpi,'), 8000)
+  assert.match(denied, /unauthorized/i)
+  client.ws.close()
 }
 
 before(async () => {
@@ -148,17 +175,17 @@ test('read-only OIDC role cannot perform a protected write', async () => {
 })
 
 test('Socket.IO accepts valid OIDC and disconnects a token after expiry', async () => {
-  const validSocket = socketWith(makeToken())
+  const validSocket = await connectSocket(makeToken())
   const firstKpi = await waitForKpi(validSocket)
   assert.ok(firstKpi && typeof firstKpi === 'object')
-  validSocket.close()
+  validSocket.ws.close()
 
-  const expiring = socketWith(makeToken({ exp: Math.floor(Date.now() / 1000) + 3 }))
+  const expiring = await connectSocket(makeToken({ exp: Math.floor(Date.now() / 1000) + 3 }))
   const initial = await waitForKpi(expiring)
   assert.ok(initial && typeof initial === 'object')
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { expiring.close(); reject(new Error('expired OIDC socket was not disconnected')) }, 9000)
-    expiring.once('disconnect', () => { clearTimeout(timer); resolve() })
+    const timer = setTimeout(() => { expiring.ws.close(); reject(new Error('expired OIDC socket was not disconnected')) }, 9000)
+    waitForFrame(expiring, frame => frame.startsWith('41/kpi') || frame === '1', 9000).then(() => { clearTimeout(timer); resolve() }, reject)
   })
   await expectSocketDenied(makeToken({ aud: 'wrong-api' }))
   checks += 3
