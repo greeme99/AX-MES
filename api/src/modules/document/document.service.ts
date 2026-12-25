@@ -55,6 +55,9 @@ export class DocumentService {
 
   // ─── 등록 ────────────────────────────────────────────────
   async create(dto: CreateDocumentDto) {
+    if (dto.status === 'APPROVED') {
+      throw new BadRequestException('문서는 승인 절차를 통해서만 APPROVED 상태가 될 수 있습니다')
+    }
     const docNumber = await this.nextDocNumber()
     return this.prisma.document.create({
       data: {
@@ -94,7 +97,13 @@ export class DocumentService {
 
   // ─── 수정 ────────────────────────────────────────────────
   async update(id: string, dto: UpdateDocumentDto) {
-    await this.findOne(id)
+    const current = await this.findOne(id)
+    if (dto.status === 'APPROVED' || dto.approvedById !== undefined || dto.approvedAt !== undefined) {
+      throw new BadRequestException('승인 상태와 승인자 정보는 검토 승인 절차로만 변경할 수 있습니다')
+    }
+    if (current.status === 'APPROVED' && dto.status && dto.status !== 'OBSOLETE') {
+      throw new BadRequestException('승인 문서는 폐기 처리만 가능합니다')
+    }
     return this.prisma.document.update({
       where: { id },
       data: {
@@ -118,7 +127,13 @@ export class DocumentService {
 
   // ─── 승인 ────────────────────────────────────────────────
   async approve(id: string, approvedById: string) {
-    await this.findOne(id)
+    const current = await this.findOne(id)
+    if (current.status !== 'REVIEW') {
+      throw new BadRequestException(`문서 승인 불가: REVIEW 상태에서만 승인할 수 있습니다. 현재 상태: ${current.status}`)
+    }
+    if (!approvedById?.trim()) {
+      throw new BadRequestException('승인자 정보가 필요합니다')
+    }
     return this.prisma.document.update({
       where: { id },
       data: {

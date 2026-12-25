@@ -36,4 +36,5 @@ await page.waitForTimeout(650);const body=await page.locator('body').innerText()
 fs.writeFileSync(process.argv[2]||'/tmp/ax-mes-probe.json',JSON.stringify({total:entries.length,mapped:mapped.length,placeholders:entries.filter(e=>!ids.has(e.id)).map(e=>({id:e.id,label:e.label,path:e.path})),result},null,2));
 const failures=result.filter(x=>x.status!==200||x.issue.length||x.errors?.length||x.net?.length);
 console.log('menus',entries.length,'tested',cases.length,'mapped',mapped.length,'implemented-rendered',result.filter(x=>x.implementationState==='implemented').length,'placeholder-rendered',result.filter(x=>x.implementationState==='placeholder').length,'errors',failures.length); if(failures.length)process.exitCode=1
+if(failures.length)console.error('MENU_PROBE_FAILURES',JSON.stringify(failures));
 })().catch(e=>{console.error(e);process.exitCode=1})
