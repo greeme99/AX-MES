@@ -58,7 +58,7 @@ async function login(page,username){await page.goto(web.origin+'/login?callbackU
  const targetButton=screen.getByRole('button',{name:new RegExp(parts[100].itemCode)})
  await targetButton.waitFor();await page.waitForTimeout(800);assert.ok(delayedSeen);assert.equal(await screen.getByRole('button',{name:new RegExp(parts[100].itemCode)}).count(),1,'late search response must not replace the latest result')
  await targetButton.click()
- const stockSection=screen.locator('section').filter({hasText:'위치·LOT별 재고 원장'})
+ const stockSection=screen.getByRole('heading',{name:/위치·LOT별 재고 원장/}).locator('..')
  await stockSection.getByText(/재고 원장 101건/).waitFor()
  const nextButtons=stockSection.getByRole('button',{name:'다음'})
  await nextButtons.click();await stockSection.getByText('2/5페이지').waitFor()
@@ -89,7 +89,7 @@ async function login(page,username){await page.goto(web.origin+'/login?callbackU
  await screen.getByLabel('예비부품 검색').fill(parts[100].itemCode)
  await screen.getByRole('button',{name:new RegExp(parts[100].itemCode)}).waitFor()
  await screen.getByRole('button',{name:new RegExp(parts[100].itemCode)}).click()
- await screen.locator('section').filter({hasText:'위치·LOT별 재고 원장'}).getByText(/재고 원장 101건/).waitFor()
+ await screen.getByRole('heading',{name:/위치·LOT별 재고 원장/}).locator('..').getByText(/재고 원장 101건/).waitFor()
  assert.equal(await prisma.inventoryStock.count({where:{itemId:parts[100].id}}),101,'two machine references must not create or sum duplicate stock rows')
  assert.equal(mutationRequests.length,0,'Spare Parts screen must issue no mutation requests')
 
