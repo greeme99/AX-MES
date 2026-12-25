@@ -158,7 +158,7 @@ export default function ScreenRouter({ screenId, title, breadcrumbs }: ScreenRou
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden">
+    <div className="h-full flex flex-col overflow-hidden" data-screen-state="implemented" data-screen-id={screenId}>
       {/* 브레드크럼 */}
       <div className="flex items-center gap-1.5 px-4 py-2 border-b border-gray-100 bg-gray-50 text-[11px] text-gray-500 shrink-0">
         {breadcrumbs.map((b, i) => (

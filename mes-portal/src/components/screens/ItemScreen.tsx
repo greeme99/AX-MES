@@ -5,6 +5,7 @@
 
 import { useState } from 'react'
 import { useItems } from '@/hooks/useItems'
+import { useAuth } from '@/hooks/useAuth'
 import DataTable, { type ColumnDef } from '@/components/ui/DataTable'
 import Modal, { Btn } from '@/components/ui/Modal'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
@@ -16,11 +17,20 @@ import { cn } from '@/lib/utils'
 const ITEM_TYPES: { value: ItemType | ''; label: string; color: string }[] = [
   { value: '',           label: '전체',      color: '' },
   { value: 'PRODUCT',    label: '완제품',    color: 'bg-blue-50 text-blue-700 border-blue-200' },
-  { value: 'SEMI',       label: '반제품',    color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  { value: 'MATERIAL',   label: '원자재',    color: 'bg-green-50 text-green-700 border-green-200' },
+  { value: 'SEMI_PRODUCT',       label: '반제품',    color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  { value: 'RAW_MATERIAL',   label: '원자재',    color: 'bg-green-50 text-green-700 border-green-200' },
   { value: 'CONSUMABLE', label: '소모품',    color: 'bg-amber-50 text-amber-700 border-amber-200' },
-  { value: 'TOOL',       label: '공구/치구', color: 'bg-gray-50 text-gray-600 border-gray-200' },
+  { value: 'COMPONENT',  label: '부품', color: 'bg-gray-50 text-gray-600 border-gray-200' },
 ]
+
+const Field = ({ label, children, required }: { label: string; children: React.ReactNode; required?: boolean }) => (
+    <div>
+      <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+        {label} {required && <span className="text-red-500">*</span>}
+      </label>
+      {children}
+    </div>
+  )
 
 function ItemTypeBadge({ type }: { type: ItemType }) {
   const cfg = ITEM_TYPES.find(t => t.value === type)
@@ -80,16 +90,7 @@ function ItemForm({
     }
   }
 
-  const Field = ({ label, children, required }: { label: string; children: React.ReactNode; required?: boolean }) => (
-    <div>
-      <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-        {label} {required && <span className="text-red-500">*</span>}
-      </label>
-      {children}
-    </div>
-  )
-
-  const Input = ({ k, placeholder }: { k: keyof ItemFormData; placeholder?: string }) => (
+  const input = (k: keyof ItemFormData, placeholder?: string) => (
     <input
       value={form[k]}
       onChange={set(k)}
@@ -102,7 +103,7 @@ function ItemForm({
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <Field label="품목코드" required>
-          <Input k="itemCode" placeholder="예: FG-A001" />
+          {input('itemCode', '예: FG-A001')}
         </Field>
         <Field label="단위">
           <select value={form.unit} onChange={set('unit')}
@@ -115,10 +116,10 @@ function ItemForm({
       </div>
 
       <Field label="품목명 (국문)" required>
-        <Input k="name" placeholder="예: 전자 컨트롤 보드 A" />
+        {input('name', '예: 전자 컨트롤 보드 A')}
       </Field>
       <Field label="품목명 (영문)">
-        <Input k="nameEn" placeholder="예: Electronic Control Board A" />
+        {input('nameEn', '예: Electronic Control Board A')}
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
@@ -131,12 +132,12 @@ function ItemForm({
           </select>
         </Field>
         <Field label="리비전">
-          <Input k="revision" placeholder="A" />
+          {input('revision', 'A')}
         </Field>
       </div>
 
       <Field label="도면번호">
-        <Input k="drawingNo" placeholder="예: DWG-2024-001" />
+        {input('drawingNo', '예: DWG-2024-001')}
       </Field>
 
       <Field label="비고">
@@ -167,6 +168,8 @@ function ItemForm({
 
 // ── 메인 컴포넌트 ─────────────────────────────────────────────
 export default function ItemScreen() {
+  const { can } = useAuth()
+  const canChange = !DESIGN_DEMO_MODE && can('*')
   const [typeFilter,   setTypeFilter]   = useState<ItemType | ''>('')
   const [search,       setSearch]       = useState('')
   const [searchInput,  setSearchInput]  = useState('')
@@ -190,6 +193,7 @@ export default function ItemScreen() {
   }
 
   async function handleCreate(form: { itemCode: string; name: string; nameEn: string; itemType: ItemType; unit: string; revision: string; drawingNo: string; description: string }) {
+    if (!canChange) throw new Error('기준정보 변경 권한이 없습니다.')
     await create({
       itemCode:    form.itemCode,
       name:        form.name,
@@ -204,7 +208,7 @@ export default function ItemScreen() {
   }
 
   async function handleUpdate(form: { itemCode: string; name: string; nameEn: string; itemType: ItemType; unit: string; revision: string; drawingNo: string; description: string }) {
-    if (!editTarget) return
+    if (!canChange || !editTarget) return
     await update(editTarget.id, {
       name:        form.name,
       nameEn:      form.nameEn     || undefined,
@@ -217,7 +221,7 @@ export default function ItemScreen() {
   }
 
   async function handleDelete() {
-    if (!deleteTarget) return
+    if (!canChange || !deleteTarget) return
     setBusy(true); setErr(null)
     try {
       await remove(deleteTarget.id)
@@ -270,7 +274,7 @@ export default function ItemScreen() {
     },
     {
       key: 'actions', header: '', width: 'w-16',
-      render: item => DESIGN_DEMO_MODE ? null : (
+      render: item => !canChange ? null : (
         <div className="flex gap-1" onClick={e => e.stopPropagation()}>
           <button
             onClick={() => setEditTarget(item)}
@@ -339,7 +343,7 @@ export default function ItemScreen() {
         <button onClick={refresh} className="p-1.5 rounded hover:bg-gray-100 text-gray-500">
           <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
         </button>
-        <Btn size="xs" onClick={() => setCreateOpen(true)} disabled={DESIGN_DEMO_MODE}>
+        <Btn size="xs" onClick={() => setCreateOpen(true)} disabled={!canChange}>
           <Plus className="w-3 h-3" /> 품목 등록
         </Btn>
       </div>
@@ -368,12 +372,12 @@ export default function ItemScreen() {
       </div>
 
       {/* 생성 모달 */}
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="품목 등록" size="md">
+      <Modal open={canChange && createOpen} onClose={() => setCreateOpen(false)} title="품목 등록" size="md">
         <ItemForm isEdit={false} onSubmit={handleCreate} onClose={() => setCreateOpen(false)} />
       </Modal>
 
       {/* 수정 모달 */}
-      <Modal open={!!editTarget} onClose={() => setEditTarget(null)} title="품목 수정" size="md">
+      <Modal open={canChange && !!editTarget} onClose={() => setEditTarget(null)} title="품목 수정" size="md">
         {editTarget && (
           <ItemForm
             isEdit
@@ -386,7 +390,7 @@ export default function ItemScreen() {
 
       {/* 삭제 확인 */}
       <ConfirmDialog
-        open={!!deleteTarget}
+        open={canChange && !!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         title="품목 비활성화"

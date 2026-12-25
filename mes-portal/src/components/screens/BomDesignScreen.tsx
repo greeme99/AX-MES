@@ -78,9 +78,12 @@ export default function BomDesignScreen() {
     }
   }, [selected])
 
-  const totalStdTime = selected?.lines?.reduce(
-    (s, l) => s + Number(l.quantity), 0
-  ) ?? 0
+  const totalByUnit = new Map<string,number>()
+  for (const line of selected?.lines ?? []) {
+    const unit = line.componentItem.unit?.trim() || '단위 미지정'
+    totalByUnit.set(unit, (totalByUnit.get(unit) ?? 0) + Number(line.quantity))
+  }
+  const totalQuantityLabel = [...totalByUnit].map(([unit,qty]) => `${qty.toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:6,useGrouping:false})} ${unit}`).join(' / ') || '—'
 
   return (
     <div className="flex flex-col h-full bg-gray-50 overflow-hidden">
@@ -258,7 +261,7 @@ export default function BomDesignScreen() {
               <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
                 <div className="px-3 py-2 border-b border-gray-100 text-[12px] font-medium text-gray-700 bg-gray-50 flex items-center justify-between">
                   <span>BOM 구성 ({selected.lines?.length ?? 0}개 자재)</span>
-                  <span className="text-[11px] text-gray-400">총 소요량 {totalStdTime.toFixed(3)}</span>
+                  <span className="text-[11px] text-gray-400">총 소요량 {totalQuantityLabel}</span>
                 </div>
                 <table className="w-full text-[12px]">
                   <thead>

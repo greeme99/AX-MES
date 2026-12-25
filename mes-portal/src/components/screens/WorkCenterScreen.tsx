@@ -4,6 +4,7 @@
 'use client'
 
 import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+import { useAuth } from '@/hooks/useAuth'
 
 import { useState, useCallback } from 'react'
 import { useWorkCenters } from '@/hooks/useWorkCenters'
@@ -182,6 +183,8 @@ function MachineSubPanel({ wc }: { wc: WorkCenter }) {
 // 메인 컴포넌트
 // ─────────────────────────────────────────────────────────────
 export default function WorkCenterScreen() {
+  const { can } = useAuth()
+  const canChange = !DESIGN_DEMO_MODE && can('*')
   const { data, total, page, loading, error, setPage, search, refresh, create, update, remove }
     = useWorkCenters(15)
 
@@ -200,6 +203,7 @@ export default function WorkCenterScreen() {
   const openEdit   = (wc: WorkCenter) => { setEditTarget(wc); setFormOpen(true) }
 
   const handleSubmit = async (dto: CreateWorkCenterDto) => {
+    if (!canChange) throw new Error('기준정보 변경 권한이 없습니다.')
     if (editTarget) {
       await update(editTarget.id, dto)
     } else {
@@ -208,7 +212,7 @@ export default function WorkCenterScreen() {
   }
 
   const handleDelete = async () => {
-    if (!delTarget) return
+    if (!canChange || !delTarget) return
     try {
       setDelLoading(true)
       await remove(delTarget.id)
@@ -284,14 +288,14 @@ export default function WorkCenterScreen() {
       render: (wc) => (
         <div className="flex items-center gap-1 justify-end">
           <button
-            disabled={DESIGN_DEMO_MODE} onClick={e => { e.stopPropagation(); openEdit(wc) }}
+            disabled={!canChange} onClick={e => { e.stopPropagation(); openEdit(wc) }}
             className="p-1 rounded hover:bg-blue-50 text-blue-400 hover:text-blue-600 transition-colors"
             title="수정"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={e => { e.stopPropagation(); setDelTarget(wc) }}
+            disabled={!canChange} onClick={e => { e.stopPropagation(); setDelTarget(wc) }}
             className="p-1 rounded hover:bg-red-50 text-gray-300 hover:text-red-500 transition-colors"
             title="삭제"
           >
@@ -339,7 +343,7 @@ export default function WorkCenterScreen() {
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
 
-          <Btn variant="primary" disabled={DESIGN_DEMO_MODE} onClick={openCreate}>
+          <Btn variant="primary" disabled={!canChange} onClick={openCreate}>
             <Plus className="w-3.5 h-3.5" />
             등록
           </Btn>
@@ -435,10 +439,10 @@ export default function WorkCenterScreen() {
 
             {/* 액션 버튼 */}
             <div className="flex gap-2">
-              <Btn variant="secondary" disabled={DESIGN_DEMO_MODE} onClick={() => openEdit(selected)} className="flex-1">
+              <Btn variant="secondary" disabled={!canChange} onClick={() => openEdit(selected)} className="flex-1">
                 <Pencil className="w-3 h-3" /> 수정
               </Btn>
-              <Btn variant="danger" onClick={() => setDelTarget(selected)} className="flex-1">
+              <Btn variant="danger" disabled={!canChange} onClick={() => setDelTarget(selected)} className="flex-1">
                 <Trash2 className="w-3 h-3" /> 삭제
               </Btn>
             </div>
@@ -447,7 +451,7 @@ export default function WorkCenterScreen() {
       )}
 
       {/* ── 폼 모달 ── */}
-      {formOpen && (
+      {canChange && formOpen && (
         <WcFormModal
           initial={editTarget}
           onSubmit={handleSubmit}
@@ -456,7 +460,7 @@ export default function WorkCenterScreen() {
       )}
 
       {/* ── 삭제 확인 ── */}
-      {delTarget && (
+      {canChange && delTarget && (
         <ConfirmDialog
           open
           variant="danger"

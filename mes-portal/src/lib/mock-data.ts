@@ -27,7 +27,7 @@ export const MOCK_WORK_ORDERS: WorkOrder[] = [
   { id: id('wo',2), woNumber:'WO-2026-002', status:'PLANNED',     plannedQty:200, completedQty:0,   defectQty:0,  plannedStart:d(1),  plannedEnd:d(5),  priority:2, createdAt:now, updatedAt:now, item:{id:'item-2',itemCode:'PA-2000',name:'센서 모듈 B',unit:'EA',itemType:'PRODUCT'} },
   { id: id('wo',3), lotNo:'LOT-DEMO-003', woNumber:'WO-2026-003', status:'COMPLETED',   plannedQty:300, completedQty:298, defectQty:2,  plannedStart:d(-10),plannedEnd:d(-3), actualStart:d(-10), actualEnd:d(-4), priority:1, createdAt:now, updatedAt:now, item:{id:'item-3',itemCode:'PA-3000',name:'배터리팩 C',unit:'EA',itemType:'PRODUCT'} },
   { id: id('wo',4), woNumber:'WO-2026-004', status:'RELEASED',    plannedQty:150, completedQty:0,   defectQty:0,  plannedStart:d(0),  plannedEnd:d(4),  priority:3, createdAt:now, updatedAt:now, item:{id:'item-1',itemCode:'PA-1000',name:'전자제어모듈 A',unit:'EA',itemType:'PRODUCT'} },
-  { id: id('wo',5), woNumber:'WO-2026-005', status:'ON_HOLD',     plannedQty:400, completedQty:180, defectQty:15, plannedStart:d(-3), plannedEnd:d(3),  actualStart:d(-3), priority:2, createdAt:now, updatedAt:now, item:{id:'item-4',itemCode:'PA-4000',name:'PCB 기판 D',unit:'EA',itemType:'SEMI'} },
+  { id: id('wo',5), woNumber:'WO-2026-005', status:'ON_HOLD',     plannedQty:400, completedQty:180, defectQty:15, plannedStart:d(-3), plannedEnd:d(3),  actualStart:d(-3), priority:2, createdAt:now, updatedAt:now, item:{id:'item-4',itemCode:'PA-4000',name:'PCB 기판 D',unit:'EA',itemType:'SEMI_PRODUCT'} },
   { id: id('wo',6), woNumber:'WO-2026-006', status:'IN_PROGRESS', plannedQty:250, completedQty:90,  defectQty:3,  plannedStart:d(-2), plannedEnd:d(6),  actualStart:d(-2), priority:1, createdAt:now, updatedAt:now, item:{id:'item-5',itemCode:'PA-5000',name:'하우징 E',unit:'EA',itemType:'PRODUCT'} },
 ]
 
@@ -46,10 +46,10 @@ export const MOCK_ITEMS: Item[] = [
   { id:'item-1', itemCode:'PA-1000', name:'전자제어모듈 A', nameEn:'ECM-A',   itemType:'PRODUCT',   unit:'EA', revision:'R3', isActive:true, createdAt:now, updatedAt:now },
   { id:'item-2', itemCode:'PA-2000', name:'센서 모듈 B',   nameEn:'Sensor-B', itemType:'PRODUCT',   unit:'EA', revision:'R1', isActive:true, createdAt:now, updatedAt:now },
   { id:'item-3', itemCode:'PA-3000', name:'배터리팩 C',    nameEn:'BAT-C',    itemType:'PRODUCT',   unit:'EA', revision:'R2', isActive:true, createdAt:now, updatedAt:now },
-  { id:'item-4', itemCode:'PA-4000', name:'PCB 기판 D',    nameEn:'PCB-D',    itemType:'SEMI',      unit:'EA', revision:'R1', isActive:true, createdAt:now, updatedAt:now },
+  { id:'item-4', itemCode:'PA-4000', name:'PCB 기판 D',    nameEn:'PCB-D',    itemType:'SEMI_PRODUCT',      unit:'EA', revision:'R1', isActive:true, createdAt:now, updatedAt:now },
   { id:'item-5', itemCode:'PA-5000', name:'하우징 E',      nameEn:'Case-E',   itemType:'PRODUCT',   unit:'EA', revision:'R1', isActive:true, createdAt:now, updatedAt:now },
-  { id:'item-6', itemCode:'MT-1001', name:'납 솔더 페이스트',nameEn:'Solder',  itemType:'MATERIAL',  unit:'g',  revision:'R1', isActive:true, createdAt:now, updatedAt:now },
-  { id:'item-7', itemCode:'MT-2001', name:'SMD 커패시터',  nameEn:'Cap-100n', itemType:'MATERIAL',  unit:'EA', revision:'R1', isActive:true, createdAt:now, updatedAt:now },
+  { id:'item-6', itemCode:'MT-1001', name:'납 솔더 페이스트',nameEn:'Solder',  itemType:'RAW_MATERIAL',  unit:'g',  revision:'R1', isActive:true, createdAt:now, updatedAt:now },
+  { id:'item-7', itemCode:'MT-2001', name:'SMD 커패시터',  nameEn:'Cap-100n', itemType:'COMPONENT',  unit:'EA', revision:'R1', isActive:true, createdAt:now, updatedAt:now },
 ]
 
 // ── WorkCenters ───────────────────────────────────────────────
@@ -127,9 +127,9 @@ export const MOCK_MOVE_SUMMARY: MoveSummary = {
 // ── Inventory ─────────────────────────────────────────────────
 export const MOCK_STOCKS: InventoryStock[] = [
   { id:'stk-1', itemId:'item-1', itemCode:'PA-1000', itemName:'전자제어모듈 A', itemType:'PRODUCT',  locationCode:'WH-FG',  qtyOnHand:320, qtyAllocated:200, qtyAvailable:120, safetyStock:50,  isShortage:false, unitCode:'EA', updatedAt:now },
-  { id:'stk-2', itemId:'item-6', itemCode:'MT-1001', itemName:'납 솔더 페이스트',itemType:'MATERIAL', locationCode:'WH-A01', qtyOnHand:8000,qtyAllocated:5000,qtyAvailable:3000,safetyStock:5000,isShortage:false, unitCode:'g',  updatedAt:now },
-  { id:'stk-3', itemId:'item-7', itemCode:'MT-2001', itemName:'SMD 커패시터',   itemType:'MATERIAL', locationCode:'WH-B01', qtyOnHand:5000,qtyAllocated:10000,qtyAvailable:-5000,safetyStock:8000,isShortage:true,  unitCode:'EA', updatedAt:now },
-  { id:'stk-4', itemId:'item-4', itemCode:'PA-4000', itemName:'PCB 기판 D',     itemType:'SEMI',     locationCode:'WH-WIP', qtyOnHand:180, qtyAllocated:180, qtyAvailable:0,   safetyStock:100, isShortage:false, unitCode:'EA', updatedAt:now },
+  { id:'stk-2', itemId:'item-6', itemCode:'MT-1001', itemName:'납 솔더 페이스트',itemType:'RAW_MATERIAL', locationCode:'WH-A01', qtyOnHand:8000,qtyAllocated:5000,qtyAvailable:3000,safetyStock:5000,isShortage:false, unitCode:'g',  updatedAt:now },
+  { id:'stk-3', itemId:'item-7', itemCode:'MT-2001', itemName:'SMD 커패시터',   itemType:'COMPONENT', locationCode:'WH-B01', qtyOnHand:5000,qtyAllocated:10000,qtyAvailable:-5000,safetyStock:8000,isShortage:true,  unitCode:'EA', updatedAt:now },
+  { id:'stk-4', itemId:'item-4', itemCode:'PA-4000', itemName:'PCB 기판 D',     itemType:'SEMI_PRODUCT',     locationCode:'WH-WIP', qtyOnHand:180, qtyAllocated:180, qtyAvailable:0,   safetyStock:100, isShortage:false, unitCode:'EA', updatedAt:now },
 ]
 
 export const MOCK_WIP: WipRow[] = [

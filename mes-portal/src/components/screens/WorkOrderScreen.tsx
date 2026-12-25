@@ -228,7 +228,7 @@ function CreateWoModal({ onClose, onCreate }: { onClose: () => void; onCreate: (
           >
             <option value="">품목 선택…</option>
             {items
-              .filter(i => i.isActive && (i.itemType === 'PRODUCT' || i.itemType === 'SEMI'))
+              .filter(i => i.isActive && (['PRODUCT','SEMI_PRODUCT','COMPONENT'].includes(i.itemType)))
               .map(i => (
                 <option key={i.id} value={i.id}>
                   [{i.itemCode}] {i.name} ({i.unit})

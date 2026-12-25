@@ -205,7 +205,7 @@ function demoPlanRows(params?: WorkOrderListParams) {
   const q = params?.search?.trim().toLowerCase()
   return MOCK_WORK_ORDERS.filter(wo =>
     (!params?.status || wo.status === params.status) &&
-    (params?.planScope !== 'components' || ['COMPONENT','SEMI_PRODUCT','SEMI'].includes(wo.item.itemType)) &&
+    (params?.planScope !== 'components' || ['COMPONENT','SEMI_PRODUCT'].includes(wo.item.itemType)) &&
     (!q || [wo.woNumber,wo.lotNo,wo.item.itemCode,wo.item.name].some(v=>v?.toLowerCase().includes(q))) &&
     demoDateMatches(wo.plannedStart, params?.plannedStartFrom, params?.plannedStartTo))
 }
@@ -342,7 +342,7 @@ export const machineApi = {
 }
 
 // ── Item ──────────────────────────────────────────────────────
-export type ItemType = 'PRODUCT' | 'SEMI' | 'MATERIAL' | 'CONSUMABLE' | 'TOOL'
+export type ItemType = 'PRODUCT' | 'SEMI_PRODUCT' | 'RAW_MATERIAL' | 'COMPONENT' | 'CONSUMABLE'
 
 export interface Item {
   id:          string
@@ -1292,8 +1292,7 @@ export const bomApi = {
   list(params?: { q?: string; itemType?: string; activeOnly?: boolean; page?: number; limit?: number }) {
     if (DESIGN_DEMO_MODE) {
       const q = params?.q?.trim().toLowerCase()
-      const type = params?.itemType === 'SEMI_PRODUCT' ? 'SEMI'
-        : params?.itemType === 'RAW_MATERIAL' ? 'MATERIAL' : params?.itemType
+      const type = params?.itemType
       const rows = MOCK_BOMS.filter(bom =>
         (!type || bom.parentItem.itemType === type) &&
         (!params?.activeOnly || bom.isActive) &&
@@ -1379,8 +1378,7 @@ export const routingApi = {
   list(params?: { q?: string; itemType?: string; activeOnly?: boolean; page?: number; limit?: number }) {
     if (DESIGN_DEMO_MODE) {
       const q = params?.q?.trim().toLowerCase()
-      const type = params?.itemType === 'SEMI_PRODUCT' ? 'SEMI'
-        : params?.itemType === 'RAW_MATERIAL' ? 'MATERIAL' : params?.itemType
+      const type = params?.itemType
       const rows = MOCK_ROUTINGS.filter(routing =>
         (!type || routing.item.itemType === type) &&
         (!params?.activeOnly || routing.isActive) &&

@@ -4,6 +4,7 @@
 'use client'
 
 import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+import { useAuth } from '@/hooks/useAuth'
 
 import { useState, useCallback } from 'react'
 import { useOperators } from '@/hooks/useOperators'
@@ -224,6 +225,8 @@ function OperatorFormModal({ initial, onSubmit, onClose }: OpFormProps) {
 // 메인 컴포넌트
 // ─────────────────────────────────────────────────────────────
 export default function OperatorScreen() {
+  const { can } = useAuth()
+  const canChange = !DESIGN_DEMO_MODE && can('*')
   const { data, total, page, loading, error, setPage, search, refresh, create, update, remove }
     = useOperators(15)
 
@@ -242,12 +245,13 @@ export default function OperatorScreen() {
   const openEdit   = (op: Operator) => { setEditTarget(op); setFormOpen(true) }
 
   const handleSubmit = async (dto: CreateOperatorDto) => {
+    if (!canChange) throw new Error('기준정보 변경 권한이 없습니다.')
     if (editTarget) await update(editTarget.id, dto)
     else            await create(dto)
   }
 
   const handleDelete = async () => {
-    if (!delTarget) return
+    if (!canChange || !delTarget) return
     try {
       setDelLoading(true)
       await remove(delTarget.id)
@@ -320,14 +324,14 @@ export default function OperatorScreen() {
       render: (op) => (
         <div className="flex items-center gap-1 justify-end">
           <button
-            disabled={DESIGN_DEMO_MODE} onClick={e => { e.stopPropagation(); openEdit(op) }}
+            disabled={!canChange} onClick={e => { e.stopPropagation(); openEdit(op) }}
             className="p-1 rounded hover:bg-blue-50 text-blue-400 hover:text-blue-600 transition-colors"
             title="수정"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={e => { e.stopPropagation(); setDelTarget(op) }}
+            disabled={!canChange} onClick={e => { e.stopPropagation(); setDelTarget(op) }}
             className="p-1 rounded hover:bg-red-50 text-gray-300 hover:text-red-500 transition-colors"
             title="비활성화"
           >
@@ -370,7 +374,7 @@ export default function OperatorScreen() {
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
 
-          <Btn variant="primary" disabled={DESIGN_DEMO_MODE} onClick={openCreate}>
+          <Btn variant="primary" disabled={!canChange} onClick={openCreate}>
             <Plus className="w-3.5 h-3.5" /> 등록
           </Btn>
         </div>
@@ -458,10 +462,10 @@ export default function OperatorScreen() {
 
             {/* 액션 */}
             <div className="flex gap-2">
-              <Btn variant="secondary" disabled={DESIGN_DEMO_MODE} onClick={() => openEdit(selected)} className="flex-1">
+              <Btn variant="secondary" disabled={!canChange} onClick={() => openEdit(selected)} className="flex-1">
                 <Pencil className="w-3 h-3" /> 수정
               </Btn>
-              <Btn variant="danger" onClick={() => setDelTarget(selected)} className="flex-1">
+              <Btn variant="danger" disabled={!canChange} onClick={() => setDelTarget(selected)} className="flex-1">
                 <Trash2 className="w-3 h-3" /> 비활성화
               </Btn>
             </div>
@@ -470,7 +474,7 @@ export default function OperatorScreen() {
       )}
 
       {/* ── 폼 모달 ── */}
-      {formOpen && (
+      {canChange && formOpen && (
         <OperatorFormModal
           initial={editTarget}
           onSubmit={handleSubmit}
@@ -479,7 +483,7 @@ export default function OperatorScreen() {
       )}
 
       {/* ── 삭제 확인 ── */}
-      {delTarget && (
+      {canChange && delTarget && (
         <ConfirmDialog
           open
           variant="danger"
