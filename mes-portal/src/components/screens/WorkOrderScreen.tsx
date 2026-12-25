@@ -245,7 +245,7 @@ function CreateWoModal({ onClose, onCreate }: { onClose: () => void; onCreate: (
         )}
         <div className="flex items-center justify-between mt-1 text-[11px]">
           <span>품목 {itemPage}/{itemPages} · 총 {itemTotal}건</span>
-          <span className="flex gap-1"><button type="button" disabled={itemsLoading || itemPage <= 1} onClick={() => setItemPage(p => p - 1)}>이전 품목</button><button type="button" disabled={itemsLoading || itemPage >= itemPages} onClick={() => setItemPage(p => p + 1)}>다음 품목</button></span>
+          <span className="flex gap-1"><button type="button" disabled={itemsLoading || itemPage <= 1} onClick={() => setItemPage(Math.max(1, itemPage - 1))}>이전 품목</button><button type="button" disabled={itemsLoading || itemPage >= itemPages} onClick={() => setItemPage(itemPage + 1)}>다음 품목</button></span>
         </div>
       </div>
 
