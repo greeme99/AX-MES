@@ -29,7 +29,7 @@ async function login(page,username){await page.goto(web.origin+'/login?callbackU
  await state.getByText(/API 응답 정상/).waitFor({timeout:10000})
  assert.equal(await screen.getByTestId('portal-mode').innerText(),'Real · live API 모드')
  assert.equal(await screen.getByTestId('session-state').innerText(),'로그인됨')
- assert.match(await screen.innerText(),/역할: .* \\(ADMIN\\)/)
+ assert.match(await screen.innerText(),/역할: .* \(ADMIN\)/)
  assert.match(await screen.getByTestId('api-reported-time').innerText(),/API 응답 시각:/)
  assert.match(await screen.getByTestId('checked-at').innerText(),/마지막 확인 시작:/)
  assert.ok(!(await screen.innerText()).includes(api.origin),'configured API address must not be displayed')
