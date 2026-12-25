@@ -16,10 +16,10 @@ async function login(username){await page.goto(web.origin+'/login?callbackUrl='+
  const viewerToken=(await good('POST','/auth/login',{username:'p45-viewer-'+suffix,password})).token;
  const items=await Promise.all(Array.from({length:101},(_,i)=>prisma.item.create({data:{itemCode:'P45-'+suffix+'-'+String(i+1).padStart(3,'0'),name:'P45 searchable item '+String(i+1).padStart(3,'0'),itemType:'RAW_MATERIAL',unit:'EA'}})));
  const target=items[100],early=items[0];
- const firstPage=await good('GET','/items?isActive=true&page=1&limit=100',undefined,setup.token);
- assert.equal(firstPage.data.length,100);assert.ok(!firstPage.data.some(row=>row.id===target.id),'101st item must not be in the initial bounded page');
- const exact=await good('GET','/items?isActive=true&page=1&limit=100&search='+encodeURIComponent(target.itemCode),undefined,setup.token);
- assert.equal(exact.data.length,1);assert.equal(exact.data[0].id,target.id,'server search must find the 101st item');
+ const firstPage=await good('GET','/items?isActive=true&page=1&limit=100',undefined,setup.token);const firstRows=Array.isArray(firstPage)?firstPage:firstPage.data;
+ assert.equal(firstRows.length,100);assert.ok(!firstRows.some(row=>row.id===target.id),'101st item must not be in the initial bounded page');
+ const exact=await good('GET','/items?isActive=true&page=1&limit=100&search='+encodeURIComponent(target.itemCode),undefined,setup.token);const exactRows=Array.isArray(exact)?exact:exact.data;
+ assert.equal(exactRows.length,1);assert.equal(exactRows[0].id,target.id,'server search must find the 101st item');
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  page=await browser.newPage({viewport:{width:1365,height:900}});
  const olderQuery='P45-OLDER-'+suffix,missQuery='P45-NO-MATCH-'+suffix;
