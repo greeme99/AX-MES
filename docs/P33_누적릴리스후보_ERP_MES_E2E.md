@@ -31,7 +31,7 @@
 
 ## ERP #6/#7 조합 상태
 
-ERP main baseline은 `8c9bf264d489cb77573c30c814ddce04fa6e670f`다. PR #6 head `0e2bba41335b5d56f253003ff89cea4ac64fb3d8`은 P11 browser seed fixture 파일만 수정하고, exact-head CI `51599693701` 성공이다. PR #7 head `d714ea8e45e0aa1e4e7be35d7378720c2096ab43`은 JWT verifier/test/문서 3개 파일을 수정하고, exact-head CI `51599131329` 성공이다. 두 변경 경로는 서로 겹치지 않아 소스 수준 충돌은 확인되지 않았다. 다만 둘을 합친 ERP 브랜치나 ERP main을 포함한 신규 cross-app runtime을 P33에서 실행하지 않았으며 PR #6/#7은 여전히 별도 미병합 검증 후보로 취급한다.
+ERP main baseline은 `8c9bf264d489cb77573c30c814ddce04fa6e670f`다. PR #6 head `0e2bba41335b5d56f253003ff89cea4ac64fb3d8`은 P11 browser seed fixture 파일만 수정하고, exact-head CI `51599693701` 성공이다. PR #7 head `d714ea8e45e0aa1e4e7be35d7378720c2096ab43`은 JWT verifier/test/문서 3개 파일을 수정하고, exact-head CI `51599131329` 성공이다. 두 변경 경로는 서로 겹치지 않아 소스 수준 충돌은 확인되지 않았다. PR #6/#7은 여전히 별도 미병합 검증 후보로 취급한다.
 
 ERP 시나리오 영향: #6은 `P11_BROWSER_E2E=1`인 UI fixture 실행에서만 추가 P9-OUTPUT receipt를 seed해 MES cross-app API fixture를 오염시키지 않도록 하고, #7은 비정규 서명 alias/padding JWT를 거부한다. 두 변경 모두 ERP event contract/data shape를 바꾸지 않는다. P33의 `p33-cross-app` CI matrix는 각기 새 PostgreSQL 16 service를 써서 exact ERP main과 별도 local merge한 exact #6+#7 head를 비교한다. 각 runner에서 ERP `0010→0011→0012` 준비·legacy receipt 보존, FastAPI 시작, `P11_BROWSER_E2E` 없이 seed, P12 역할회수/승인/재고 불변 HTTP 검증을 한 다음 MES integration suite의 `P9_ERP_URL`을 실제 localhost FastAPI로 설정한다. 이때 P9-04 receipt 전달·재전송/idempotency가 skip되지 않아야 한다. ERP variant별 TAP artifact에서 test/pass/fail/skip 수를 기록하고 main-only와 local merged test branch 결과를 분리한다. ERP 브랜치 merge는 CI runner 안에서만 이뤄지며 원격 PR/main을 변경하지 않는다.
 
