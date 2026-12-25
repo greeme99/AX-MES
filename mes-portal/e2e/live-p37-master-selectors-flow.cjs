@@ -49,7 +49,7 @@ async function login(username,dest){await page.goto(web.origin+'/login?callbackU
  await spare.getByLabel('설비 검색').fill(lastMachine.machineCode);const spareMachine=spare.getByLabel('연결 설비');await spareMachine.locator('option[value="'+lastMachine.id+'"]').waitFor({state:'attached',timeout:15000});await spareMachine.selectOption(lastMachine.id)
  await spare.getByLabel('품목 검색').fill(lastItem.itemCode);const spareItem=spare.getByLabel('연결 품목');await spareItem.locator('option[value="'+lastItem.id+'"]').waitFor({state:'attached',timeout:15000});await spareItem.selectOption(lastItem.id)
  await spare.getByLabel('정비 요청 검색').fill(pm.pmNumber);const sparePm=spare.getByLabel('정비 요청 참고');await sparePm.locator('option[value="'+pm.id+'"]').waitFor({state:'attached',timeout:15000});await sparePm.selectOption(pm.id)
- assert.equal(await spare.getAttribute('data-equipment-item-kind'),'SPARE_PART')
+ assert.equal(await spare.locator('[data-equipment-item-kind]').getAttribute('data-equipment-item-kind'),'SPARE_PART')
  assert.equal(await spareMachine.inputValue(),lastMachine.id,'spare reference must retain selected 101st machine')
  assert.equal(await spareItem.inputValue(),lastItem.id,'spare reference must retain selected 101st item')
  assert.equal(await sparePm.inputValue(),pm.id,'spare reference must use the PM for the selected machine')
