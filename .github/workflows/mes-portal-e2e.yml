@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [operation, session, bootstrap-role, quality, material, logistics, orders, planning, design, p14-ops, p15-outgoing, p16-lot-inspection, p17-loss-stop, p18-history-leadtime, p19-runtime-quality, p20-inventory-mrm, p21-material-move-plan, p22-ncr-rework, p23-equipment, p24-quality-monitoring, p25-quality-contracts, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p36-equipment-items]
+        suite: [operation, session, bootstrap-role, quality, material, logistics, orders, planning, design, p14-ops, p15-outgoing, p16-lot-inspection, p17-loss-stop, p18-history-leadtime, p19-runtime-quality, p20-inventory-mrm, p21-material-move-plan, p22-ncr-rework, p23-equipment, p24-quality-monitoring, p25-quality-contracts, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p36-equipment-items, p37-master-selectors]
     services:
       postgres:
         image: postgres:16
