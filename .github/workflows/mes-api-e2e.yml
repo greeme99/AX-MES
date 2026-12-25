@@ -52,7 +52,7 @@ jobs:
         if: matrix.suite == 'workflow' && github.base_ref == 'feat/p41-production-result-integrity'
         run: bash test/p42-production-result-key-migration.sh
       - name: Additive P25-to-P26 migration preserves synthetic data
-        if: matrix.suite == 'p26-code-master' && github.base_ref != 'main' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar' && github.base_ref != 'feat/p30-plan-exception-control' && github.base_ref != 'feat/p31-demand-forecast-integrity' && github.base_ref != 'feat/p32-alarm-durability' && github.base_ref != 'feat/p33-cumulative-release-e2e' && github.base_ref != 'feat/p34-field-playbooks' && github.base_ref != 'feat/p35-quality-issue-views' && github.base_ref != 'feat/p36-equipment-item-links' && github.base_ref != 'feat/p37-master-selector-search' && github.base_ref != 'feat/p38-maintenance-candidate-pagination' && github.base_ref != 'feat/p39-line-observation-draft' && github.base_ref != 'feat/p40-resource-operations-view' && github.base_ref != 'feat/p41-production-result-integrity'
+        if: matrix.suite == 'p26-code-master' && github.base_ref != 'main' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar' && github.base_ref != 'feat/p30-plan-exception-control' && github.base_ref != 'feat/p31-demand-forecast-integrity' && github.base_ref != 'feat/p32-alarm-durability' && github.base_ref != 'feat/p33-cumulative-release-e2e' && github.base_ref != 'feat/p34-field-playbooks' && github.base_ref != 'feat/p35-quality-issue-views' && github.base_ref != 'feat/p36-equipment-item-links' && github.base_ref != 'feat/p37-master-selector-search' && github.base_ref != 'feat/p38-maintenance-candidate-pagination' && github.base_ref != 'feat/p39-line-observation-draft' && github.base_ref != 'feat/p40-resource-operations-view' && github.base_ref != 'feat/p41-production-result-integrity' && github.base_ref != 'feat/p42-production-result-idempotency'
         run: bash test/p26-migration-preservation.sh
       - name: Additive P26-to-P27 migration preserves synthetic data
         if: matrix.suite == 'p27-inspection-mapping' && github.base_ref == 'feat/p26-code-registry'
@@ -76,7 +76,7 @@ jobs:
         if: matrix.suite == 'p32-alarm-durability' && github.base_ref == 'feat/p31-demand-forecast-integrity'
         run: bash test/p32-migration-preservation.sh
       - name: Main baseline to P32 cumulative additive migrations preserve seeded data
-        if: matrix.suite == 'p33-release-candidate' && github.base_ref != 'main' && github.base_ref != 'feat/p38-maintenance-candidate-pagination' && github.base_ref != 'feat/p39-line-observation-draft' && github.base_ref != 'feat/p40-resource-operations-view' && github.base_ref != 'feat/p41-production-result-integrity'
+        if: matrix.suite == 'p33-release-candidate' && github.base_ref != 'main' && github.base_ref != 'feat/p38-maintenance-candidate-pagination' && github.base_ref != 'feat/p39-line-observation-draft' && github.base_ref != 'feat/p40-resource-operations-view' && github.base_ref != 'feat/p41-production-result-integrity' && github.base_ref != 'feat/p42-production-result-idempotency'
         run: bash test/p33-cumulative-migration-preservation.sh
       - name: P36 additive equipment reference migration preserves existing data
         if: matrix.suite == 'p36-equipment-items' && github.base_ref == 'feat/p35-quality-issue-views'
@@ -206,3 +206,100 @@ jobs:
           path: |
             /tmp/p33-cross-app-${{ matrix.erp_case }}.tap
             /tmp/p33-erp-${{ matrix.erp_case }}.log
+
+  p43-cumulative-release:
+    name: P43 P37 to P39/P42 plus ERP main HTTP
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mes_test
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: mes_e2e
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U mes_test -d mes_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ERP_MES_COMPLETION_KEY: synthetic-p9-completion-key-only-0001
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export isolated synthetic database URLs
+        shell: bash
+        run: |
+          echo "MES_DATABASE_URL=postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/mes_e2e" >> "$GITHUB_ENV"
+          echo "ERP_DATABASE_URL=postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/erp_e2e" >> "$GITHUB_ENV"
+      - name: Checkout verified ERP main baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --no-tags https://github.com/greeme99/AX-ERP.git erp
+          git -C erp checkout --detach 8c9bf264d489cb77573c30c814ddce04fa6e670f
+          test "$(git -C erp rev-parse HEAD)" = 8c9bf264d489cb77573c30c814ddce04fa6e670f
+          echo "ERP main verification baseline: $(git -C erp rev-parse HEAD)"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install ERP test dependencies
+        run: python -m pip install -r erp/prototype/requirements.txt pytest
+      - name: Create isolated ERP database
+        run: docker exec "${{ job.services.postgres.id }}" createdb -U mes_test erp_e2e
+      - name: Prepare ERP main inbox for synthetic cross-app test
+        working-directory: erp/prototype
+        run: DATABASE_URL="$ERP_DATABASE_URL" P12_E2E=1 python scripts/p12_rollout_postgres_e2e.py prepare
+      - name: Start isolated ERP main HTTP receiver
+        working-directory: erp/prototype
+        shell: bash
+        run: |
+          set -euo pipefail
+          DATABASE_URL="$ERP_DATABASE_URL" ERP_MES_COMPLETION_KEY="$ERP_MES_COMPLETION_KEY" python -m uvicorn app.main:app --host 127.0.0.1 --port 58000 >/tmp/p43-erp-main.log 2>&1 &
+          echo $! >/tmp/p43-erp-main.pid
+          for attempt in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:58000/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:58000/health
+      - name: Seed synthetic ERP receiver contracts
+        working-directory: erp/prototype
+        run: env -u P11_BROWSER_E2E DATABASE_URL="$ERP_DATABASE_URL" P11_E2E=1 ERP_MES_COMPLETION_KEY="$ERP_MES_COMPLETION_KEY" python scripts/seed_p11_contract_e2e.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Build P43 MES candidate
+        working-directory: api
+        run: |
+          export DATABASE_URL="$MES_DATABASE_URL"
+          npm ci
+          npm run db:generate
+          npm run build
+      - name: Preserve P37 data through P39 then P42 additive migrations
+        working-directory: api
+        run: DATABASE_URL="$MES_DATABASE_URL" bash test/p43-cumulative-upgrade-preservation.sh
+      - name: Prepare empty synthetic runtime schema for HTTP E2E
+        working-directory: api
+        run: DATABASE_URL="${MES_DATABASE_URL}?schema=p43_runtime" npx prisma db push --schema prisma/schema.prisma --skip-generate
+      - name: Run P43 keyed result, ERP receipt, and no-posting HTTP E2E
+        working-directory: api
+        shell: bash
+        run: |
+          set -o pipefail
+          export DATABASE_URL="${MES_DATABASE_URL}?schema=p43_runtime"
+          export MES_E2E=1
+          export P9_ERP_URL=http://127.0.0.1:58000/api/integrations/mes/work-order-completed
+          export P9_ERP_KEY="$ERP_MES_COMPLETION_KEY"
+          export P43_RELEASE_E2E=1
+          export OUTBOX_RELAY_MS=3600000
+          node --test --test-name-pattern='P43 keyed production reports' test/mes-integration.test.cjs | tee /tmp/p43-cumulative-release.tap
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p43-cumulative-release-evidence
+          path: |
+            /tmp/p43-cumulative-release.tap
+            /tmp/p43-erp-main.log
