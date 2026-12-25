@@ -353,6 +353,30 @@ export const machineApi = {
   changeStatus(id: string, status: MachineStatus, reason?: string) {
     return api.patch<Machine>(`/machines/${id}/status`, { status, reason })
   },
+  create(dto: { machineCode: string; name: string; workCenterId: string; model?: string; manufacturer?: string; installDate?: string }) {
+    return api.post<Machine>('/machines', dto)
+  },
+  update(id: string, dto: { name?: string; workCenterId?: string; model?: string; manufacturer?: string; installDate?: string; isActive?: boolean }) {
+    return api.patch<Machine>(`/machines/${id}`, dto)
+  },
+  deactivate(id: string) {
+    return api.delete<Machine>(`/machines/${id}`)
+  },
+  events(params?: { machineId?: string; eventType?: string; limit?: number }) {
+    return api.get<MachineEvent[]>('/machines/events', params)
+  },
+}
+
+export interface MachineEvent {
+  id: string
+  machineId: string
+  eventType: string
+  eventCode?: string | null
+  eventValue?: string | null
+  severity?: string | null
+  occurredAt: string
+  receivedAt: string
+  machine?: { machineCode: string; name: string }
 }
 
 // ── Item ──────────────────────────────────────────────────────
