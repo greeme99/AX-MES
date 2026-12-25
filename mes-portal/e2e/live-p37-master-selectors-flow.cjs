@@ -76,6 +76,7 @@ async function login(username,dest){await page.goto(web.origin+'/login?callbackU
  const pmMachine=pmScreen.getByLabel('PM 설비 선택');await pmMachine.locator('option[value="'+lastMachine.id+'"]').waitFor({state:'attached',timeout:15000});await pmMachine.selectOption(lastMachine.id)
  await pmMachineSearch.fill('P38-no-match-'+pmSuffix);await page.waitForTimeout(400);assert.equal(await pmMachine.inputValue(),lastMachine.id,'PM machine selection survives candidate search')
  await pmScreen.getByLabel('작업 제목 *').fill('P38 selected 101st machine maintenance')
+ await pmSearchBox.fill('')
  const pmCreate=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/api/maintenance'))
  await pmScreen.getByRole('button',{name:'등록',exact:true}).click();const pmCreated=await pmCreate;assert.equal(pmCreated.status(),201)
  await pmScreen.getByText('P38 selected 101st machine maintenance',{exact:true}).waitFor({timeout:10000})
