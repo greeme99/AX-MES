@@ -1,6 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { KpiService } = require('../dist/src/modules/kpi/kpi.service')
+const { NcrService, getNcrBusinessWindow } = require('../dist/src/modules/ncr/ncr.service')
 
 const emptyService = extra => new KpiService({
   machine: { findMany: async () => [], ...(extra?.machine || {}) },
@@ -88,4 +89,47 @@ test('P50 final-operation quality refuses mixed units/processes and zero denomin
   kpis = await service.getQualityKpi()
   assert.equal(find(kpis, 'kpi-q-defect').value, '—')
   assert.equal(find(kpis, 'kpi-q-defect').trendValue, '자료 없음')
+})
+
+test('P50 NCR business date follows Asia/Seoul across the UTC 15:00 midnight boundary', () => {
+  const before = getNcrBusinessWindow(new Date('2026-12-25T14:59:59.999Z'))
+  const after = getNcrBusinessWindow(new Date('2026-12-25T15:00:00.000Z'))
+  assert.equal(before.dateKey, '20261225')
+  assert.equal(before.startAt.toISOString(), '2026-12-24T15:00:00.000Z')
+  assert.equal(before.endAt.toISOString(), '2026-12-25T15:00:00.000Z')
+  assert.equal(after.dateKey, '20261226')
+  assert.equal(after.startAt.toISOString(), '2026-12-25T15:00:00.000Z')
+  assert.equal(after.endAt.toISOString(), '2026-12-26T15:00:00.000Z')
+})
+
+test('P50 NCR allocation takes a date-scoped transaction lock and advances beyond existing numbers', async () => {
+  const now = getNcrBusinessWindow(new Date())
+  const events = []
+  let created
+  const tx = {
+    $queryRaw: async (strings, dateKey) => { events.push(['lock', dateKey, strings.join('?')]); return [] },
+    nonConformanceReport: {
+      findMany: async args => {
+        events.push(['read', args])
+        return [
+          { ncrNumber: `NCR-${now.dateKey}-0002` },
+          { ncrNumber: `NCR-${now.dateKey}-0012` },
+          { ncrNumber: `NCR-${now.dateKey}-malformed` },
+          { ncrNumber: 'NCR-20261224-9999' },
+        ]
+      },
+      create: async args => { events.push(['create', args]); created = args.data; return args.data },
+    },
+  }
+  const service = new NcrService({
+    workOrder: { findUnique: async () => ({ id: 'synthetic-wo', woNumber: 'P50-WO', status: 'IN_PROGRESS' }) },
+    $transaction: async callback => callback(tx),
+  })
+  await service.create({ workOrderId: 'synthetic-wo', defectType: 'PROCESS', defectQty: 1, description: 'synthetic' }, 'p50-operator')
+  assert.equal(events[0][0], 'lock')
+  assert.equal(events[0][1], now.dateKey)
+  assert.equal(events[1][0], 'read')
+  assert.equal(events[2][0], 'create')
+  assert.equal(created.ncrNumber, `NCR-${now.dateKey}-0013`)
+  assert.equal(created.reportedBy, 'p50-operator')
 })
