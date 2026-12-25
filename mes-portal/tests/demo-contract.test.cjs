@@ -68,6 +68,14 @@ test('P39 line audit observations are drafts only and demo screen exposes no wri
  assert.ok(screen.includes('초안 수정 저장'));
  assert.ok(!screen.includes('name="result"')&&!screen.includes('판정 선택'),'screen has no official result control');
 });
+test('P40 resource operations demo route is explicitly read-only and does not imply approved capacity',()=>{
+ const screen=fs.readFileSync('src/components/screens/ResourceOperationsScreen.tsx','utf8'),router=fs.readFileSync('src/components/ScreenRouter.tsx','utf8');
+ assert.ok(router.includes("'mrm-042': ResourceOperationsScreen"));
+ assert.ok(screen.includes('데모 읽기 전용 화면'));
+ assert.ok(screen.includes('승인된 제약, 용량, 실제 배정 또는 계획 변경을 뜻하지 않습니다.'));
+ assert.ok(screen.includes("if (!DESIGN_DEMO_MODE) void refresh()"));
+ assert.ok(!screen.includes('planExceptionApi.addDraft')&&!screen.includes('planningMasterApi.createResource'));
+});
 test('demo mutation must reject before network',async()=>{
  await assert.rejects(a.inspectionApi.create({}),e=>e.status===403);
  await assert.rejects(a.inventoryApi.createMovement({}),e=>e.status===403);

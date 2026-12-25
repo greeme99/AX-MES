@@ -60,7 +60,7 @@ P23 #31 head `88bde4133c9c5c43a89a54fb1828b9c46f3efb90`에서 placeholder였던 
 | `mrm-030` | 작업달력 | 교대·휴일 calendar schema |
 | `mrm-040` | 시스템 운영 | 설정 도메인·관리자 권한 |
 | `mrm-041` | 기준정보 운영 | 기준정보 owner/승인 정책 |
-| `mrm-042` | 자원 운영 | 자원 종류·용량·할당 schema |
+| `mrm-042` | 자원 운영 | 자원 종류·용량·할당 schema (P40에서 기존 계획 초안 참조만 조회; 운영 용량/상태는 미지원) |
 | `scm-fc-002` | 모델별 수요예측 | 모델 예측 결과 및 snapshot schema |
 | `scm-fc-003` | 예측 정확도 관리 | 예측-실적 공통 대사키/기간 정의 |
 | `sys-cfg-001` | 공장 기준정보 | 공장 scope 및 ERP 식별키 |
@@ -141,6 +141,8 @@ P23 #31 head `88bde4133c9c5c43a89a54fb1828b9c46f3efb90`에서 placeholder였던 
 | `mrm-013` | 별칭 | 기존 PM/BM MaintenanceScreen 그대로 재사용. 별도 기능/검증 수에 중복 산입 안 함 |
 
 Residual A candidates: **0**. A/B/C 분류 총량은 **A 8 / B 47 / C 45** 그대로다(분류는 contract readiness 범주라 구현 완료 후에도 바뀌지 않는다). P24 이후 추가한 고유 기능 화면은 qa-020, qa-031, mrm-004 3개다. mfgq-030과 mrm-013은 기존 화면 별칭으로 별도 기능 수에 더하지 않는다.
+
+P40 current delta: `mrm-042` has a read-only projection of existing resource/calendar/work-order references on plan-control drafts. It does not close the B-class resource operations contract: live state, capacity, allocation, and ownership policy remain undefined. `prod-051` remains B because no constraint type, unit, threshold, validity, or approval contract exists. The 164-menu route smoke count advances from 84 implemented / 80 placeholders to 85 / 79; that count means a real screen/API path is linked, not that all operational policies are complete. No alias was added or recounted.
 
 ## P25 short follow-up plan
 
