@@ -6,7 +6,7 @@ import { PaginationDto } from '@/common/dto/pagination.dto'
 import { CreateMachineDto } from './dto/create-machine.dto'
 import { UpdateMachineDto } from './dto/update-machine.dto'
 import { ChangeMachineStatusDto } from './dto/change-status.dto'
-import { MachineStatusType, type Machine, type Prisma } from '@prisma/client'
+import { EquipmentItemReferenceKind, MachineStatusType, type Machine, type Prisma } from '@prisma/client'
 import { AlarmService } from '../alarm/alarm.service'
 import { KpiGateway }   from '../kpi/kpi.gateway'
 
@@ -353,4 +353,67 @@ export class MachineService {
     })
     return events
   }
+  async listEquipmentItemReferences(query?: { machineId?: string; kind?: EquipmentItemReferenceKind; activeOnly?: boolean }) {
+    if (query?.kind && !Object.values(EquipmentItemReferenceKind).includes(query.kind)) throw new BadRequestException('지원하지 않는 기준 연결 유형입니다.')
+    return this.prisma.equipmentItemReference.findMany({
+      where: { machineId: query?.machineId || undefined, kind: query?.kind, ...(query?.activeOnly ? { isActive: true } : {}) },
+      include: {
+        machine: { select: { id: true, machineCode: true, name: true, isActive: true, workCenter: { select: { id: true, code: true, name: true, isActive: true } } } },
+        item: { select: { id: true, itemCode: true, name: true, itemType: true, unit: true, isActive: true } },
+        maintenanceRequest: { select: { id: true, pmNumber: true, title: true, status: true, machineId: true } },
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      take: 500,
+    })
+  }
+
+  async getEquipmentItemReferenceHistory(id: string) {
+    const row = await this.prisma.equipmentItemReference.findUnique({ where: { id }, select: { id: true } })
+    if (!row) throw new MesNotFoundException('EquipmentItemReference', id)
+    return this.prisma.equipmentItemReferenceHistory.findMany({ where: { referenceId: id }, orderBy: [{ revision: 'asc' }, { createdAt: 'asc' }] })
+  }
+
+  async createEquipmentItemReference(dto: import('./dto/equipment-item-reference.dto').CreateEquipmentItemReferenceDto, actor: { id: string; name: string }) {
+    if (!actor.id || actor.id === 'anonymous') throw new UnauthorizedException('인증 사용자가 필요합니다.')
+    const [machine, item, maintenance] = await Promise.all([
+      this.prisma.machine.findUnique({ where: { id: dto.machineId }, select: { id: true, isActive: true, workCenter: { select: { id: true, isActive: true } } } }),
+      this.prisma.item.findUnique({ where: { id: dto.itemId }, select: { id: true, isActive: true } }),
+      dto.maintenanceRequestId ? this.prisma.maintenanceRequest.findUnique({ where: { id: dto.maintenanceRequestId }, select: { id: true, machineId: true } }) : Promise.resolve(null),
+    ])
+    if (!machine) throw new MesNotFoundException('Machine', dto.machineId)
+    if (!machine.isActive || !machine.workCenter.isActive) throw new BadRequestException('활성 설비와 활성 작업장만 연결할 수 있습니다.')
+    if (!item) throw new MesNotFoundException('Item', dto.itemId)
+    if (!item.isActive) throw new BadRequestException('비활성 품목은 연결할 수 없습니다.')
+    if (dto.maintenanceRequestId && (!maintenance || maintenance.machineId !== machine.id)) throw new BadRequestException('정비 요청은 동일 설비의 실제 요청만 참고로 연결할 수 있습니다.')
+    try {
+      return await this.prisma.$transaction(async tx => {
+        const row = await tx.equipmentItemReference.create({ data: {
+          machineId: dto.machineId, itemId: dto.itemId, kind: dto.kind,
+          maintenanceRequestId: dto.maintenanceRequestId || null, note: dto.note?.trim() || null,
+          createdById: actor.id, createdByName: actor.name, updatedById: actor.id, updatedByName: actor.name,
+        }, include: { machine: { include: { workCenter: true } }, item: true, maintenanceRequest: true } })
+        await tx.equipmentItemReferenceHistory.create({ data: { referenceId: row.id, action: 'CREATE_REFERENCE', revision: row.revision, actorId: actor.id, actorName: actor.name, afterJson: row as unknown as Prisma.InputJsonValue } })
+        return row
+      })
+    } catch (e) {
+      if ((e as { code?: string })?.code === 'P2002') throw new ConflictException('같은 설비·품목·유형 연결이 이미 있습니다.')
+      throw e
+    }
+  }
+
+  async updateEquipmentItemReference(id: string, dto: import('./dto/equipment-item-reference.dto').UpdateEquipmentItemReferenceDto, actor: { id: string; name: string }) {
+    if (!actor.id || actor.id === 'anonymous') throw new UnauthorizedException('인증 사용자가 필요합니다.')
+    if (dto.note === undefined && dto.isActive === undefined) throw new BadRequestException('변경할 항목이 없습니다.')
+    const before = await this.prisma.equipmentItemReference.findUnique({ where: { id }, include: { machine: { include: { workCenter: true } }, item: true, maintenanceRequest: true } })
+    if (!before) throw new MesNotFoundException('EquipmentItemReference', id)
+    if (dto.isActive === true && (!before.machine.isActive || !before.machine.workCenter.isActive || !before.item.isActive)) throw new BadRequestException('비활성 설비·작업장·품목 연결은 다시 활성화할 수 없습니다.')
+    return this.prisma.$transaction(async tx => {
+      const changed = await tx.equipmentItemReference.updateMany({ where: { id, revision: dto.revision }, data: { ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}), ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}), revision: { increment: 1 }, updatedById: actor.id, updatedByName: actor.name } })
+      if (!changed.count) throw new ConflictException('다른 사용자가 먼저 변경했습니다. 새로고침 후 다시 확인하세요.')
+      const after = await tx.equipmentItemReference.findUniqueOrThrow({ where: { id }, include: { machine: { include: { workCenter: true } }, item: true, maintenanceRequest: true } })
+      await tx.equipmentItemReferenceHistory.create({ data: { referenceId: id, action: 'UPDATE_REFERENCE', revision: after.revision, actorId: actor.id, actorName: actor.name, beforeJson: before as unknown as Prisma.InputJsonValue, afterJson: after as unknown as Prisma.InputJsonValue } })
+      return after
+    })
+  }
+
 }
