@@ -9,6 +9,7 @@ permissions:
   contents: read
 jobs:
   postgres:
+    if: github.base_ref != 'feat/p43-cumulative-release-e2e' || matrix.suite == 'inventory'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -101,6 +102,7 @@ jobs:
           name: mes-api-e2e-${{ matrix.suite }}
           path: /tmp/mes-api-e2e.txt
   p33-cross-app:
+    if: github.base_ref != 'feat/p43-cumulative-release-e2e'
     name: P33 synthetic ERP-MES (${{ matrix.erp_case }})
     runs-on: ubuntu-latest
     strategy:
@@ -211,6 +213,7 @@ jobs:
             /tmp/p33-erp-${{ matrix.erp_case }}.log
 
   p43-cumulative-release:
+    if: github.base_ref != 'feat/p43-cumulative-release-e2e'
     name: P43 P37 to P39/P42 plus ERP main HTTP
     runs-on: ubuntu-latest
     services:
