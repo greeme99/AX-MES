@@ -1697,3 +1697,17 @@ export const qualityImprovementApi = {
  addActivity: (id:string,body:unknown) => api.post<QualityImprovementActivity>('/quality-improvements/'+id+'/activities',body),
  updateActivity: (id:string,body:unknown) => api.patch<QualityImprovementActivity>('/quality-improvements/activities/'+id,body),
 }
+
+export type WorkCalendarRow={id:string;code:string;name:string;timeZone:string;validFrom:string|null;validTo:string|null;revision:number}
+export type WorkCalendarDayRow={id:string;workDate:string;isWorkingDay:boolean;note:string|null;revision:number;intervals:{id:string;sequence:number;label:string|null;startMinute:number;endMinute:number;endsNextDay:boolean;revision:number}[]}
+export type ResourceBaselineRow={id:string;code:string;name:string;resourceKind:string;workCenterId:string|null;machineId:string|null;operatorId:string|null;effectiveFrom:string|null;effectiveTo:string|null;revision:number;workCenter?:{code:string;name:string};machine?:{machineCode:string;name:string};operator?:{employeeNo:string;name:string}}
+export const planningMasterApi={
+ calendars:()=>api.get<WorkCalendarRow[]>('/planning-masters/calendars'),
+ createCalendar:(body:unknown)=>api.post<WorkCalendarRow>('/planning-masters/calendars',body),
+ days:(id:string)=>api.get<WorkCalendarDayRow[]>('/planning-masters/calendars/'+id+'/days'),
+ addDay:(id:string,body:unknown)=>api.post<WorkCalendarDayRow>('/planning-masters/calendars/'+id+'/days',body),
+ addInterval:(id:string,body:unknown)=>api.post<WorkCalendarDayRow>('/planning-masters/days/'+id+'/intervals',body),
+ resources:()=>api.get<ResourceBaselineRow[]>('/planning-masters/resources'),
+ resourceOptions:()=>api.get<{workCenters:{id:string;code:string;name:string}[];machines:{id:string;machineCode:string;name:string}[];operators:{id:string;employeeNo:string;name:string}[]}>('/planning-masters/resources/options'),
+ createResource:(body:unknown)=>api.post<ResourceBaselineRow>('/planning-masters/resources',body),
+}

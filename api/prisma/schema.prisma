@@ -150,6 +150,7 @@ model WorkCenter {
   routingSteps  RoutingStep[]
   operations    Operation[]
   qualityImprovementCases QualityImprovementCase[]
+  resourceBaselines ResourceBaseline[]
 
   @@index([code])
 }
@@ -172,6 +173,7 @@ model Machine {
   operations           Operation[]
   maintenanceRequests  MaintenanceRequest[]
   events               MachineEvent[]
+  resourceBaselines    ResourceBaseline[]
 
   @@index([workCenterId])
 }
@@ -203,6 +205,7 @@ model Operator {
   updatedAt     DateTime  @updatedAt
 
   laborLogs     LaborLog[]
+  resourceBaselines ResourceBaseline[]
 
   @@index([employeeNo])
 }
@@ -499,6 +502,109 @@ model NonConformanceReport {
   @@index([status])
 }
 
+
+
+/// Internal planning calendar metadata. It does not generate shifts or calculate planned capacity.
+model WorkCalendar {
+  id          String @id @default(cuid())
+  code        String @unique
+  name        String
+  timeZone    String
+  validFrom   DateTime? @db.Date
+  validTo     DateTime? @db.Date
+  isActive    Boolean @default(true)
+  revision    Int @default(1)
+  createdById String
+  createdByName String
+  updatedById String
+  updatedByName String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  days        WorkCalendarDay[]
+  @@index([isActive, validFrom, validTo])
+}
+
+model WorkCalendarDay {
+  id          String @id @default(cuid())
+  calendarId  String
+  calendar    WorkCalendar @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+  workDate    DateTime @db.Date
+  isWorkingDay Boolean
+  note        String?
+  revision    Int @default(1)
+  createdById String
+  createdByName String
+  updatedById String
+  updatedByName String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  intervals   WorkCalendarInterval[]
+  @@unique([calendarId, workDate])
+  @@index([workDate, isWorkingDay])
+}
+
+model WorkCalendarInterval {
+  id          String @id @default(cuid())
+  dayId       String
+  day         WorkCalendarDay @relation(fields: [dayId], references: [id], onDelete: Restrict)
+  sequence    Int
+  label       String?
+  startMinute Int
+  endMinute   Int
+  endsNextDay Boolean @default(false)
+  isActive    Boolean @default(true)
+  revision    Int @default(1)
+  createdById String
+  createdByName String
+  updatedById String
+  updatedByName String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@unique([dayId, sequence])
+  @@index([dayId, isActive, startMinute])
+}
+
+/// Internal resource catalog links one active WorkCenter, Machine, or Operator; no capacity is inferred.
+model ResourceBaseline {
+  id          String @id @default(cuid())
+  code        String @unique
+  name        String
+  resourceKind String
+  workCenterId String?
+  workCenter  WorkCenter? @relation(fields: [workCenterId], references: [id], onDelete: Restrict)
+  machineId   String?
+  machine     Machine? @relation(fields: [machineId], references: [id], onDelete: Restrict)
+  operatorId  String?
+  operator    Operator? @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  effectiveFrom DateTime? @db.Date
+  effectiveTo DateTime? @db.Date
+  isActive    Boolean @default(true)
+  revision    Int @default(1)
+  createdById String
+  createdByName String
+  updatedById String
+  updatedByName String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([resourceKind, isActive, effectiveFrom, effectiveTo])
+  @@index([workCenterId])
+  @@index([machineId])
+  @@index([operatorId])
+}
+
+model PlanningBaselineHistory {
+  id          String @id @default(cuid())
+  targetType  String
+  targetId    String
+  action      String
+  revision    Int
+  actorId     String
+  actorName   String
+  beforeJson  Json?
+  afterJson   Json
+  createdAt   DateTime @default(now())
+  @@index([targetType, targetId, createdAt])
+}
 
 /// Internal improvement tracking only; does not approve corrective action or change NCR disposition.
 model QualityImprovementCase {

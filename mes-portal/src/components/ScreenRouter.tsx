@@ -46,6 +46,7 @@ const ProductionOrderScreen     = lazy(() => import('@/components/screens/Produc
 const CodeMasterScreen = lazy(() => import('@/components/screens/CodeMasterScreen'))
 const InspectionMappingScreen = lazy(() => import('@/components/screens/InspectionMappingScreen'))
 const QualityImprovementScreen = lazy(() => import('@/components/screens/QualityImprovementScreen'))
+const PlanningMasterScreen = lazy(() => import('@/components/screens/PlanningMasterScreen'))
 
 // screenId → 컴포넌트 매핑 테이블
 // menu-data.ts의 item.id 와 1:1 매핑 — 새 화면 추가 시 여기에만 등록
@@ -74,6 +75,8 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'qa-070': InspectionMappingScreen,
   'mfgq-021': () => <QualityImprovementScreen mode="cases" />,
   'mfgq-024': () => <QualityImprovementScreen mode="activities" />,
+  'mrm-030': () => <PlanningMasterScreen mode="calendar" />,
+  'prod-002': () => <PlanningMasterScreen mode="resources" />,
 
   // ── Step 2: 품질검사 ──────────────────────────────
   'mfgq-001':  QualityInspectionScreen,  // 공정검사
