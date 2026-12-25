@@ -39,8 +39,8 @@ async function main(){
  await page.route(routeUrl,async route=>{
   sent.push(route.request().postDataJSON());const actual=await route.fetch();
   assert.equal(actual.status(),201,'server accepted the first report and duplicate retry');
-  const actualBody=await actual.json(),result=actualBody?.data??actualBody;acceptedIds.push(result.id);
-  assert.ok(result.id,'server response includes the durable production result id');
+  const actualBody=await actual.json(),result=actualBody?.data?.data??actualBody?.data??actualBody?.result??actualBody;acceptedIds.push(result.id);
+  assert.ok(result.id,`server response includes the durable production result id: ${JSON.stringify(actualBody)}`);
   if(loseFirstResponse){loseFirstResponse=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Synthetic response lost after server commit'})});return}
   await route.fulfill({status:actual.status(),headers:actual.headers(),body:JSON.stringify(actualBody)});
  });
