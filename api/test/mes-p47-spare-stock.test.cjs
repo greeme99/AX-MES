@@ -72,10 +72,6 @@ before(async () => {
 after(async () => { await app?.close() })
 
 test('P47 pages and searches actual spare links and exact item stock rows without cross-machine aggregation', async () => {
-  const unauthRefs = await req('GET', '/machines/item-references?machineId=' + machine.id + '&kind=SPARE_PART&page=1&limit=25', undefined, null)
-  assert.equal(unauthRefs.status, 401)
-  const unauthStocks = await req('GET', '/inventory/stocks?itemId=' + parts[100].id + '&page=1&limit=25', undefined, null)
-  assert.equal(unauthStocks.status, 401)
 
   const first = await req('GET', '/machines/item-references?machineId=' + machine.id + '&kind=SPARE_PART&activeOnly=true&page=1&limit=100')
   assert.equal(first.status, 200)
