@@ -41,7 +41,7 @@ test('P38 maintenance worklist pages beyond 200, searches server-side and pages 
  assert.equal(exact.data.total,1);assert.equal(exact.data.data[0].pmNumber,`P38-PM-${suffix}-205`)
  assert.equal((await req('GET','/maintenance/paged?limit=101',undefined,manager)).status,400)
  assert.equal((await req('GET','/maintenance/paged?page=0',undefined,manager)).status,400)
- const anonymousRead=await req('GET','/maintenance/paged',undefined,null);assert.equal(anonymousRead.status,200);assert.equal(anonymousRead.data.total,205)
+ const anonymousRead=await req('GET',`/maintenance/paged?search=P38-PM-${suffix}`,undefined,null);assert.equal(anonymousRead.status,200);assert.equal(anonymousRead.data.total,205)
  assert.equal((await req('POST','/maintenance',{machineId:machine.id,title:'P38 unauthorized write'},viewer)).status,403)
  const inactive=await prisma.machine.create({data:{machineCode:'P38-IM-'+suffix,name:'P38 inactive machine',workCenterId:wc.id,isActive:false}})
  const activeMachines=await req('GET',`/machines?activeOnly=true&search=P38-&page=1&limit=50`,undefined,manager)
