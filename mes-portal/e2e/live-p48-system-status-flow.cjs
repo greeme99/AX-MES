@@ -16,7 +16,7 @@ async function login(page,username){await page.goto(web.origin+'/login?callbackU
  assert.equal(created.status,201)
  const viewerLogin=await req('POST','/auth/login',{username:'p48-viewer-'+suffix,password});assert.equal(viewerLogin.status,201);viewerToken=viewerLogin.data.token;assert.ok(viewerToken)
  const anonymousHealth=await req('GET','/health/ping',undefined,undefined);assert.equal(anonymousHealth.status,200);assert.equal(anonymousHealth.data.status,'ok');assert.ok(Number.isFinite(Date.parse(anonymousHealth.data.timestamp)))
- assert.equal((await req('GET','/health',undefined,undefined)).status,200)
+ assert.equal((await req('GET','/health',undefined,undefined)).status,401)
  assert.equal((await req('GET','/health',undefined,adminToken)).status,200)
 
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})
