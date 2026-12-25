@@ -119,7 +119,7 @@ export class NcrService {
       // Serialize number allocation for this business date. Count-based allocation
       // races under concurrent requests and can reuse an existing number after
       // the Korea business date changes while the UTC calendar date has not.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('mes:ncr-number'), hashtext(${businessDay.dateKey}))`
+      await tx.$queryRaw`WITH lock_acquired AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtext('mes:ncr-number'), hashtext(${businessDay.dateKey}))) SELECT 1::int AS locked FROM lock_acquired`
       const prefix = `NCR-${businessDay.dateKey}-`
       const existingNumbers = await tx.nonConformanceReport.findMany({
         where: { ncrNumber: { startsWith: prefix } },
