@@ -7,7 +7,7 @@
 import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 import { useAuth } from '@/hooks/useAuth'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import {
   inventoryApi, itemApi,
   InventoryStock, WipRow, StockMovementRow, InventorySummary,
@@ -327,6 +327,7 @@ function MovementModal({ onClose, onSaved }: { onClose: () => void; onSaved: () 
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const movementRequest = useRef<{ fingerprint: string; key: string } | null>(null)
 
   useEffect(() => {
     itemApi.list({ isActive: true, limit: 200 })
@@ -340,7 +341,7 @@ function MovementModal({ onClose, onSaved }: { onClose: () => void; onSaved: () 
     }
     setSaving(true); setError(null)
     try {
-      await inventoryApi.createMovement({
+      const payload = {
         itemId: form.itemId,
         locationCode: form.locationCode,
         lotNo: form.lotNo || undefined,
@@ -349,7 +350,12 @@ function MovementModal({ onClose, onSaved }: { onClose: () => void; onSaved: () 
         targetLocationCode: form.targetLocationCode || undefined,
         referenceNo: form.referenceNo || undefined,
         note: form.note || undefined,
-      })
+      }
+      const fingerprint = JSON.stringify(payload)
+      if (!movementRequest.current || movementRequest.current.fingerprint !== fingerprint) {
+        movementRequest.current = { fingerprint, key: window.crypto.randomUUID() }
+      }
+      await inventoryApi.createMovement({ ...payload, idempotencyKey: movementRequest.current.key })
       onSaved()
     } catch (e: any) {
       setError(e.message)
@@ -358,7 +364,10 @@ function MovementModal({ onClose, onSaved }: { onClose: () => void; onSaved: () 
     }
   }
 
-  const set = (k: string, v: string) => setForm(prev => ({ ...prev, [k]: v }))
+  const set = (k: string, v: string) => {
+    movementRequest.current = null
+    setForm(prev => ({ ...prev, [k]: v }))
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
