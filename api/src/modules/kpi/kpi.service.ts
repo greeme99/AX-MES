@@ -23,6 +23,8 @@ export interface DashboardKpi {
     todayCompletedWo: number
     inProgressOpCount: number
     runningMachineCount: number
+    machineStatusConflictCount: number
+    machineStatusMissingCount: number
   }
   timestamp: string
 }
@@ -129,25 +131,66 @@ export class KpiService {
   // ─────────────────────────────────────────────
   async getQualityKpi(): Promise<KpiValue[]> {
     const today = this._todayStart()
-    const now   = new Date()
+    const now = new Date()
 
-    // ① 오늘 공정 불량률
-    const resultAgg = await this.prisma.productionResult.aggregate({
-      where: { reportedAt: { gte: today } },
-      _sum: { goodQty: true, defectQty: true },
+    // Use final-operation reports only, grouped by item unit and routing step.
+    // The dashboard exposes a single percentage only when that scope is unambiguous.
+    const reports = await this.prisma.productionResult.findMany({
+      where: {
+        reportedAt: { gte: today, lte: now },
+        operation: { workOrder: { status: { not: WorkOrderStatus.CANCELLED } } },
+      },
+      include: {
+        operation: {
+          select: {
+            sequence: true,
+            routingStepId: true,
+            workOrder: {
+              select: {
+                item: { select: { unit: true } },
+                operations: { select: { sequence: true } },
+              },
+            },
+          },
+        },
+      },
     })
-    const good   = Number(resultAgg._sum.goodQty   ?? 0)
-    const defect = Number(resultAgg._sum.defectQty ?? 0)
-    const defectRate = (good + defect) > 0
-      ? Math.round((defect / (good + defect)) * 10000) / 100
-      : 0
-
-    // ② 오늘 생산 실적 수
-    const resultCount = await this.prisma.productionResult.count({
-      where: { reportedAt: { gte: today } },
+    const finalReports = reports.filter(report => {
+      const sequences = report.operation.workOrder.operations.map(operation => operation.sequence)
+      return sequences.length > 0 && report.operation.sequence === Math.max(...sequences)
     })
+    const groups = new Map<string, {
+      unit: string; routingStepId: string | null; goodQty: number; defectQty: number; reportCount: number
+    }>()
+    for (const report of finalReports) {
+      const unit = report.operation.workOrder.item.unit
+      const routingStepId = report.operation.routingStepId
+      const key = JSON.stringify([unit, routingStepId])
+      const group = groups.get(key) ?? { unit, routingStepId, goodQty: 0, defectQty: 0, reportCount: 0 }
+      group.goodQty += Number(report.goodQty)
+      group.defectQty += Number(report.defectQty)
+      group.reportCount++
+      groups.set(key, group)
+    }
+    const rows = [...groups.values()]
+    const validScope = rows.length === 1
+      && Boolean(rows[0].routingStepId)
+      && Boolean(rows[0].unit?.trim())
+    const good = validScope ? rows[0].goodQty : null
+    const defect = validScope ? rows[0].defectQty : null
+    const total = good !== null && defect !== null ? good + defect : 0
+    const defectRate = total > 0 && defect !== null
+      ? Math.round((defect / total) * 10000) / 100
+      : null
+    const resultCount = finalReports.length
+    const noReports = resultCount === 0
+    const scopeMessage = noReports ? '자료 없음'
+      : rows.length > 1 && new Set(rows.map(row => row.unit)).size > 1 ? '단위 혼합'
+      : rows.length > 1 ? '공정 범위 혼합'
+      : !validScope ? '공정 연결 확인 필요'
+      : defectRate === null ? '분모 0'
+      : ''
 
-    // ③ 검사 대기 (IN_PROCESS inspection operations)
     const inspectionPending = await this.prisma.operation.count({
       where: {
         status: OperationStatus.IN_PROGRESS,
@@ -155,33 +198,36 @@ export class KpiService {
       },
     })
 
+    const qualityStatus = defectRate === null ? 'warning'
+      : defectRate < 1 ? 'normal' : defectRate < 3 ? 'warning' : 'danger'
     return [
       {
-        id: 'kpi-q-defect', category: '제조품질', title: '공정 불량률',
-        value: defectRate, unit: '%',
-        trend: defectRate < 1 ? 'down' : defectRate < 3 ? 'flat' : 'up',
-        trendValue: `${defectRate}%`,
-        status: defectRate < 1 ? 'normal' : defectRate < 3 ? 'warning' : 'danger',
+        id: 'kpi-q-defect', category: '제조품질', title: '최종공정 불량률',
+        value: defectRate ?? '—', unit: '%',
+        trend: defectRate === null ? 'flat' : defectRate < 1 ? 'down' : defectRate < 3 ? 'flat' : 'up',
+        trendValue: defectRate === null ? scopeMessage : String(defectRate) + '%',
+        status: qualityStatus,
         updatedAt: now.toISOString(),
       },
       {
-        id: 'kpi-q-total-good', category: '제조품질', title: '오늘 양품 수량',
-        value: good, unit: 'EA',
-        trend: 'up', trendValue: `+${good}`,
-        status: 'normal',
+        id: 'kpi-q-total-good', category: '제조품질', title: '오늘 최종공정 양품',
+        value: validScope && good !== null ? good : '—', unit: validScope ? rows[0].unit : '',
+        trend: 'flat',
+        trendValue: validScope ? String(good) + ' ' + rows[0].unit : scopeMessage,
+        status: validScope ? 'normal' : 'warning',
         updatedAt: now.toISOString(),
       },
       {
         id: 'kpi-q-inspection', category: '제조품질', title: '검사 진행 중',
         value: inspectionPending, unit: '건',
-        trend: 'flat', trendValue: `${inspectionPending}건`,
+        trend: 'flat', trendValue: String(inspectionPending) + '건',
         status: inspectionPending === 0 ? 'normal' : 'warning',
         updatedAt: now.toISOString(),
       },
       {
-        id: 'kpi-q-reports', category: '제조품질', title: '오늘 실적 보고',
+        id: 'kpi-q-reports', category: '제조품질', title: '오늘 최종공정 보고',
         value: resultCount, unit: '건',
-        trend: 'up', trendValue: `${resultCount}건`,
+        trend: 'flat', trendValue: String(resultCount) + '건',
         status: 'normal',
         updatedAt: now.toISOString(),
       },
@@ -189,63 +235,88 @@ export class KpiService {
   }
 
   // ─────────────────────────────────────────────
-  // 설비 KPI (OEE 기반)
+  // 현재 설비 상태 KPI (OEE가 아님)
   // ─────────────────────────────────────────────
   async getEquipmentKpi(): Promise<KpiValue[]> {
-    const today = this._todayStart()
-    const now   = new Date()
-
-    // 전체 활성 설비 수
-    const [totalMachines, runningMachines, downMachines, pmMachines] = await Promise.all([
-      this.prisma.machine.count({ where: { isActive: true } }),
-      this.prisma.machineStatusLog.count({
-        where: { endedAt: null, status: MachineStatusType.RUNNING },
-      }),
-      this.prisma.machineStatusLog.count({
-        where: { endedAt: null, status: MachineStatusType.DOWN },
-      }),
-      this.prisma.machineStatusLog.count({
-        where: { endedAt: null, status: MachineStatusType.PM },
-      }),
-    ])
-
-    // 가동률 (현재 RUNNING / 전체 활성 설비)
-    const availability = totalMachines > 0
-      ? Math.round((runningMachines / totalMachines) * 1000) / 10
-      : 0
+    const now = new Date()
+    const state = await this._getActiveMachineStateSnapshot(now)
+    const uncertain = state.conflictCount + state.missingCount
+    const availability = state.totalMachines > 0 && uncertain === 0
+      ? Math.round((state.runningMachines / state.totalMachines) * 1000) / 10
+      : null
+    const statusDetail = uncertain > 0
+      ? String(state.conflictCount) + ' 충돌 · ' + String(state.missingCount) + ' 미관측'
+      : String(state.validCount) + '/' + String(state.totalMachines) + '대 유효'
 
     return [
       {
-        id: 'kpi-eqp-oper', category: '설비', title: '설비 가동률',
-        value: availability, unit: '%',
-        trend: availability >= 85 ? 'up' : availability >= 70 ? 'flat' : 'down',
-        trendValue: `${availability}%`,
-        status: availability >= 85 ? 'normal' : availability >= 70 ? 'warning' : 'danger',
+        id: 'kpi-eqp-oper', category: '설비', title: '현재 RUNNING 비율',
+        value: availability ?? '—', unit: '%',
+        trend: 'flat', trendValue: availability === null ? (state.totalMachines === 0 ? '자료 없음' : '상태 확인 필요') : String(availability) + '%',
+        status: availability === null ? 'warning' : availability >= 85 ? 'normal' : availability >= 70 ? 'warning' : 'danger',
         updatedAt: now.toISOString(),
       },
       {
-        id: 'kpi-eqp-running', category: '설비', title: '가동 설비',
-        value: runningMachines, unit: `/${totalMachines}대`,
-        trend: 'flat', trendValue: `${runningMachines}대`,
-        status: 'normal',
+        id: 'kpi-eqp-running', category: '설비', title: '현재 RUNNING 설비',
+        value: state.runningMachines, unit: '/' + String(state.totalMachines) + '대',
+        trend: 'flat', trendValue: statusDetail,
+        status: uncertain > 0 ? 'warning' : 'normal',
         updatedAt: now.toISOString(),
       },
       {
-        id: 'kpi-eqp-bm', category: '설비', title: '고장(BM) 발생',
-        value: downMachines, unit: '대',
-        trend: downMachines > 0 ? 'up' : 'flat',
-        trendValue: downMachines > 0 ? `+${downMachines}대` : '±0',
-        status: downMachines === 0 ? 'normal' : downMachines <= 1 ? 'warning' : 'danger',
+        id: 'kpi-eqp-bm', category: '설비', title: '현재 DOWN 설비',
+        value: uncertain > 0 ? '—' : state.downMachines, unit: '대',
+        trend: 'flat', trendValue: uncertain > 0 ? '상태 확인 필요' : String(state.downMachines) + '대',
+        status: uncertain > 0 ? 'warning' : state.downMachines === 0 ? 'normal' : state.downMachines === 1 ? 'warning' : 'danger',
         updatedAt: now.toISOString(),
       },
       {
-        id: 'kpi-eqp-pm', category: '설비', title: 'PM 진행 중',
-        value: pmMachines, unit: '대',
-        trend: 'flat', trendValue: `${pmMachines}대`,
-        status: pmMachines <= 1 ? 'normal' : 'warning',
+        id: 'kpi-eqp-pm', category: '설비', title: '현재 PM 설비',
+        value: uncertain > 0 ? '—' : state.pmMachines, unit: uncertain > 0 ? '' : '대',
+        trend: 'flat', trendValue: uncertain > 0 ? '상태 확인 필요' : String(state.pmMachines) + '대',
+        status: uncertain > 0 ? 'warning' : state.pmMachines <= 1 ? 'normal' : 'warning',
         updatedAt: now.toISOString(),
       },
     ]
+  }
+
+  /** Count one effective state per active machine at the supplied instant. */
+  private async _getActiveMachineStateSnapshot(now: Date): Promise<{
+    totalMachines: number; validCount: number; runningMachines: number;
+    downMachines: number; pmMachines: number; missingCount: number; conflictCount: number;
+  }> {
+    const machines = await this.prisma.machine.findMany({
+      where: { isActive: true },
+      select: { id: true },
+    })
+    const ids = machines.map(machine => machine.id)
+    const logs = ids.length === 0 ? [] : await this.prisma.machineStatusLog.findMany({
+      where: { machineId: { in: ids }, endedAt: null, startedAt: { lte: now } },
+      select: { machineId: true, status: true },
+      orderBy: [{ machineId: 'asc' }, { startedAt: 'desc' }],
+    })
+    const byMachine = new Map<string, MachineStatusType[]>()
+    for (const log of logs) {
+      const states = byMachine.get(log.machineId) ?? []
+      states.push(log.status)
+      byMachine.set(log.machineId, states)
+    }
+
+    let runningMachines = 0, downMachines = 0, pmMachines = 0
+    let missingCount = 0, conflictCount = 0
+    for (const machine of machines) {
+      const states = byMachine.get(machine.id) ?? []
+      if (states.length === 0) { missingCount++; continue }
+      if (states.length !== 1) { conflictCount++; continue }
+      if (states[0] === MachineStatusType.RUNNING) runningMachines++
+      if (states[0] === MachineStatusType.DOWN) downMachines++
+      if (states[0] === MachineStatusType.PM) pmMachines++
+    }
+    return {
+      totalMachines: machines.length,
+      validCount: machines.length - missingCount - conflictCount,
+      runningMachines, downMachines, pmMachines, missingCount, conflictCount,
+    }
   }
 
   // ─────────────────────────────────────────────
@@ -254,7 +325,7 @@ export class KpiService {
   async getSummary() {
     const today = this._todayStart()
 
-    const [activeWoCount, todayCompletedWo, inProgressOpCount, runningMachineCount] = await Promise.all([
+    const [activeWoCount, todayCompletedWo, inProgressOpCount, machineState] = await Promise.all([
       this.prisma.workOrder.count({
         where: { status: { in: [WorkOrderStatus.RELEASED, WorkOrderStatus.IN_PROGRESS] } },
       }),
@@ -262,10 +333,10 @@ export class KpiService {
         where: { actualEnd: { gte: today }, status: { in: [WorkOrderStatus.COMPLETED, WorkOrderStatus.CLOSED] } },
       }),
       this.prisma.operation.count({ where: { status: OperationStatus.IN_PROGRESS } }),
-      this.prisma.machineStatusLog.count({ where: { endedAt: null, status: MachineStatusType.RUNNING } }),
+      this._getActiveMachineStateSnapshot(new Date()),
     ])
 
-    return { activeWoCount, todayCompletedWo, inProgressOpCount, runningMachineCount }
+    return { activeWoCount, todayCompletedWo, inProgressOpCount, runningMachineCount: machineState.runningMachines, machineStatusConflictCount: machineState.conflictCount, machineStatusMissingCount: machineState.missingCount }
   }
 
   // ─────────────────────────────────────────────

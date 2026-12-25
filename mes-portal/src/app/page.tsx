@@ -91,15 +91,16 @@ export default function PortalMain() {
       {kpi && (
         <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[
-            { label: '활성 작업지시',  value: kpi.summary.activeWoCount,       unit: '건', color: 'text-blue-600' },
-            { label: '오늘 완료 WO',   value: kpi.summary.todayCompletedWo,    unit: '건', color: 'text-green-600' },
-            { label: '진행 중 공정',   value: kpi.summary.inProgressOpCount,   unit: '개', color: 'text-amber-600' },
-            { label: '가동 중 설비',   value: kpi.summary.runningMachineCount, unit: '대', color: 'text-purple-600' },
+            { label: '활성 작업지시', value: kpi.summary.activeWoCount, unit: '건', color: 'text-blue-600' },
+            { label: '오늘 완료 WO', value: kpi.summary.todayCompletedWo, unit: '건', color: 'text-green-600' },
+            { label: '진행 중 공정', value: kpi.summary.inProgressOpCount, unit: '개', color: 'text-amber-600' },
+            { label: '가동 중 설비', value: kpi.summary.runningMachineCount, unit: '대', color: 'text-purple-600', detail: kpi.summary.machineStatusConflictCount || kpi.summary.machineStatusMissingCount ? String(kpi.summary.machineStatusConflictCount) + ' 충돌 · ' + String(kpi.summary.machineStatusMissingCount) + ' 미관측' : undefined },
           ].map(item => (
             <div key={item.label} className="bg-white rounded border border-gray-200 px-3 py-2.5 flex justify-between items-center">
               <span className="text-[11px] text-gray-500">{item.label}</span>
-              <span className={cn('text-[18px] font-bold', item.color)}>
+              <span className={cn('text-[18px] font-bold text-right', item.color)}>
                 {item.value}<span className="text-[11px] font-normal text-gray-400 ml-0.5">{item.unit}</span>
+                {'detail' in item && item.detail && <span className="block text-[10px] font-normal text-amber-600">{item.detail}</span>}
               </span>
             </div>
           ))}

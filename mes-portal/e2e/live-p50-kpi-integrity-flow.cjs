@@ -1,0 +1,91 @@
+/* P50 source-integrity E2E: isolated PostgreSQL, real API and Chromium. */
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),path=require('node:path'),{chromium}=require('playwright')
+const api=new URL(process.env.NEXT_PUBLIC_API_URL),web=new URL(process.env.BASE_URL)
+for(const u of[api,web])assert.ok(['localhost','127.0.0.1'].includes(u.hostname))
+assert.equal(process.env.MES_E2E,'1');assert.equal(process.env.NEXT_PUBLIC_DEMO_MODE,'false')
+const{PrismaClient}=require(path.join(process.env.MES_API_DIR,'node_modules/@prisma/client')),prisma=new PrismaClient()
+const password=randomUUID(),suffix=randomUUID().slice(0,8).toUpperCase(),dashboardPath='/'
+let browser,requests=[]
+async function req(method,path,body,token,extra={}){const r=await fetch(api.origin+'/api'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...extra},...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await r.json()}catch{data=null};return{status:r.status,data:data&&typeof data.statusCode==='number'&&Object.prototype.hasOwnProperty.call(data,'data')?data.data:data}}
+async function login(page,username){await page.goto(web.origin+'/login?callbackUrl='+encodeURIComponent(dashboardPath));await page.getByPlaceholder('email@example.com').fill(username);await page.locator('form input[type=password]').fill(password);await page.locator('form').getByRole('button',{name:'로그인',exact:true}).click();await page.waitForURL(u=>u.pathname==='/',{timeout:20000});await page.getByText('LIVE',{exact:true}).waitFor({timeout:15000})}
+const itemFor=async(unit,mark,wc)=>{
+ const item=await prisma.item.create({data:{itemCode:'P50-I-'+mark+'-'+suffix,name:'P50 synthetic '+mark,itemType:'PRODUCT',unit}})
+ const routing=await prisma.routing.create({data:{itemId:item.id,version:'1',steps:{create:[{sequence:1,operationCode:'P50-FINAL',operationName:'P50 final operation',workCenterId:wc.id}] }},include:{steps:true}})
+ const start=new Date(Date.now()-3600000),end=new Date(Date.now()+3600000)
+ const wo=await prisma.workOrder.create({data:{woNumber:'P50-WO-'+mark+'-'+suffix,itemId:item.id,routingId:routing.id,status:'IN_PROGRESS',plannedQty:10,plannedStart:start,plannedEnd:end}})
+ const op=await prisma.operation.create({data:{workOrderId:wo.id,routingStepId:routing.steps[0].id,workCenterId:wc.id,sequence:1,status:'COMPLETED',plannedQty:10}})
+ const result=await prisma.productionResult.create({data:{operationId:op.id,goodQty:unit==='EA'?9:100,defectQty:unit==='EA'?1:5,reportedAt:new Date(),note:'P50 synthetic only'}})
+ return{item,routing,wo,op,result}
+}
+;(async()=>{
+ const setup=await req('POST','/auth/setup',{username:'p50-admin-'+suffix,name:'P50 synthetic admin',email:'p50-admin-'+suffix+'@example.invalid',password},undefined,{'x-setup-admin-secret':process.env.SETUP_ADMIN_SECRET})
+ assert.equal(setup.status,201);const admin=setup.data.token
+ const viewerRole=await prisma.role.create({data:{code:'P50-VIEW-'+suffix,name:'P50 viewer',permissions:['*:read']}})
+ const viewer=await req('POST','/users',{username:'p50-viewer-'+suffix,name:'P50 viewer',email:'p50-viewer-'+suffix+'@example.invalid',password,roleId:viewerRole.id},admin)
+ assert.equal(viewer.status,201)
+ const viewerToken=(await req('POST','/auth/login',{username:'p50-viewer-'+suffix,password})).data.token
+ const wc=await prisma.workCenter.create({data:{code:'P50-WC-'+suffix,name:'P50 synthetic work center'}})
+ const [run,conflict,future,inactive]=await Promise.all(['RUN','CONFLICT','FUTURE','INACTIVE'].map(mark=>prisma.machine.create({data:{machineCode:'P50-M-'+mark+'-'+suffix,name:'P50 '+mark,workCenterId:wc.id,isActive:mark!=='INACTIVE'}})))
+ const past=new Date(Date.now()-60000),futureAt=new Date(Date.now()+60000)
+ await prisma.machineStatusLog.create({data:{machineId:run.id,status:'RUNNING',startedAt:past}})
+ const conflictRun=await prisma.machineStatusLog.create({data:{machineId:conflict.id,status:'RUNNING',startedAt:past}})
+ await prisma.machineStatusLog.create({data:{machineId:conflict.id,status:'DOWN',startedAt:new Date(past.getTime()+1000)}})
+ await prisma.machineStatusLog.create({data:{machineId:future.id,status:'DOWN',startedAt:futureAt}})
+ await prisma.machineStatusLog.create({data:{machineId:inactive.id,status:'DOWN',startedAt:past}})
+ const ea=await itemFor('EA','EA',wc),kg=await itemFor('KG','KG',wc)
+ const equipmentPath='/kpi/equipment',qualityPath='/kpi/quality'
+ const e1=await req('GET',equipmentPath,undefined,admin),q1=await req('GET',qualityPath,undefined,admin)
+ assert.equal(e1.status,200);assert.equal(q1.status,200)
+ const metric=(data,id)=>data.find(x=>x.id===id)
+ assert.equal(metric(e1.data,'kpi-eqp-oper').value,'—')
+ assert.equal(metric(e1.data,'kpi-eqp-running').value,1)
+ assert.equal(metric(e1.data,'kpi-eqp-running').trendValue,'1 충돌 · 1 미관측')
+ assert.equal(metric(e1.data,'kpi-eqp-bm').value,'—')
+ assert.equal(metric(q1.data,'kpi-q-defect').value,'—')
+ assert.equal(metric(q1.data,'kpi-q-defect').trendValue,'단위 혼합')
+ assert.equal(metric(q1.data,'kpi-q-total-good').value,'—')
+
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})
+ const page=await browser.newPage({viewport:{width:1365,height:900}})
+ page.on('request',r=>{if(new URL(r.url()).origin===api.origin&&r.method()!=='GET')requests.push(r.method()+' '+new URL(r.url()).pathname)})
+ await login(page,'p50-admin-'+suffix)
+ let body=await page.locator('body').innerText()
+ assert.match(body,/현재 DOWN 설비/)
+ assert.match(body,/1 충돌 · 1 미관측/)
+ assert.match(body,/단위 혼합/)
+ assert.match(body,/최종공정 불량률/)
+ assert.equal(requests.length,0,'dashboard must be read-only')
+ const refresh=async()=>{await page.getByRole('button',{name:/새로고침/}).first().click();await page.waitForTimeout(1200)}
+ await prisma.machineStatusLog.update({where:{id:conflictRun.id},data:{endedAt:new Date()}})
+ await prisma.machineStatusLog.updateMany({where:{machineId:future.id,status:'DOWN'},data:{startedAt:new Date(Date.now()-30000)}})
+ const e2=await req('GET',equipmentPath,undefined,admin)
+ assert.equal(metric(e2.data,'kpi-eqp-oper').value,33.3)
+ assert.equal(metric(e2.data,'kpi-eqp-bm').value,2)
+ await refresh();body=await page.locator('body').innerText()
+ assert.match(body,/2대/)
+
+ await prisma.productionResult.delete({where:{id:kg.result.id}})
+ const q2=await req('GET',qualityPath,undefined,admin)
+ assert.equal(metric(q2.data,'kpi-q-defect').value,10)
+ assert.equal(metric(q2.data,'kpi-q-total-good').value,9)
+ assert.equal(metric(q2.data,'kpi-q-total-good').unit,'EA')
+ await refresh();body=await page.locator('body').innerText()
+ assert.match(body,/최종공정 불량률/)
+ assert.match(body,/10/)
+ assert.match(body,/9EA|9 EA/)
+
+ await prisma.productionResult.update({where:{id:ea.result.id},data:{goodQty:0,defectQty:0}})
+ const q3=await req('GET',qualityPath,undefined,admin)
+ assert.equal(metric(q3.data,'kpi-q-defect').value,'—')
+ assert.equal(metric(q3.data,'kpi-q-defect').trendValue,'분모 0')
+ await refresh();body=await page.locator('body').innerText()
+ assert.match(body,/분모 0/)
+ assert.equal(requests.length,0)
+
+ const viewerPage=await browser.newPage({viewport:{width:1365,height:900}})
+ viewerPage.on('request',r=>{if(new URL(r.url()).origin===api.origin&&r.method()!=='GET')requests.push(r.method()+' '+new URL(r.url()).pathname)})
+ await login(viewerPage,'p50-viewer-'+suffix)
+ assert.match(await viewerPage.locator('body').innerText(),/현재 RUNNING 설비/)
+ assert.equal(requests.length,0,'viewer dashboard is read-only')
+ console.log('P50 synthetic PostgreSQL + API + Chromium: active-only unique status, conflict/missing/future state, DOWN count boundary, final-operation scope, EA/KG, zero denominator, viewer read-only')
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await prisma.$disconnect()})
