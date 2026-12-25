@@ -9,7 +9,7 @@ async function good(method,p,body,token,headers){const r=await request(method,p,
 (async()=>{
  const setup=await good('POST','/auth/setup',{username:'p44-admin',name:'P44 synthetic admin',email:'p44-admin@example.invalid',password},undefined,{'x-setup-admin-secret':process.env.SETUP_ADMIN_SECRET});
  const item=await prisma.item.create({data:{itemCode:'P44-UI-'+randomUUID().slice(0,8),name:'P44 retry receipt',itemType:'RAW_MATERIAL',unit:'EA'}});
- const accessToken=setup.accessToken??setup.access_token;assert.ok(accessToken,'setup must return the isolated admin token');
+ const accessToken=setup.token;assert.ok(accessToken,'setup must return the isolated admin token');
  const listed=await good('GET','/items?isActive=true&limit=200',undefined,accessToken);assert.ok(Array.isArray(listed.data),'item API must return paged data');assert.ok(listed.data.some(row=>row.id===item.id),`synthetic item must be visible through the real item API; got ${listed.data.length} rows`);
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  page=await browser.newPage({viewport:{width:1365,height:900}});
