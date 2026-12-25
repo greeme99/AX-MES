@@ -14,7 +14,7 @@ export class CreateMovementDto {
   @ApiPropertyOptional({ description: '동일 요청 재시도용 키 (선택, 1~128자)' })
   @IsString()
   @Length(1, 128)
-  @Matches(/\\S/, { message: 'idempotencyKey는 공백이 아닌 문자열이어야 합니다.' })
+  @Matches(/\S/, { message: 'idempotencyKey는 공백이 아닌 문자열이어야 합니다.' })
   @IsOptional()
   idempotencyKey?: string
 
