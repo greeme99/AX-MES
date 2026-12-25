@@ -48,7 +48,7 @@ async function login(page,username){await page.goto(web.origin+'/login?callbackU
  })
  routeMode='network';await screen.getByRole('button',{name:'상태 새로고침'}).click()
  await state.getByText(/네트워크 또는 서버 응답 확인 필요/).waitFor()
- routeMode='401';await screen.getByRole('button',{name:'상태 새로고침'}).click();await state.getByText(/401/.waitFor()
+ routeMode='401';await screen.getByRole('button',{name:'상태 새로고침'}).click();await state.getByText(/401/).waitFor()
  assert.doesNotMatch(await screen.innerText(),/secret token|internal url/)
  routeMode='403';await screen.getByRole('button',{name:'상태 새로고침'}).click();await state.getByText(/403/).waitFor()
  routeMode='race';requestCount=0;let resolveStarted;const started=new Promise(resolve=>{resolveStarted=resolve});raceStarted=resolveStarted
