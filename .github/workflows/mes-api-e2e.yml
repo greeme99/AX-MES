@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability]
+        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p33-release-candidate]
     services:
       postgres:
         image: postgres:16
@@ -22,7 +22,7 @@ jobs:
           POSTGRES_PASSWORD: ci_test_only
           POSTGRES_DB: mes_e2e
         ports:
-          - 55432:5432
+          - 5432/tcp
         options: >-
           --health-cmd "pg_isready -U mes_test -d mes_e2e"
           --health-interval 5s
@@ -32,10 +32,12 @@ jobs:
       run:
         working-directory: api
     env:
-      DATABASE_URL: postgresql://mes_test:ci_test_only@127.0.0.1:55432/mes_e2e
       MES_E2E: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Export randomized synthetic PostgreSQL URL
+        shell: bash
+        run: echo "DATABASE_URL=postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/mes_e2e" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -47,7 +49,7 @@ jobs:
       # Only on the fresh, isolated GitHub Actions service database.
       - run: npx prisma db push --skip-generate
       - name: Additive P25-to-P26 migration preserves synthetic data
-        if: matrix.suite == 'p26-code-master' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar' && github.base_ref != 'feat/p30-plan-exception-control' && github.base_ref != 'feat/p31-demand-forecast-integrity'
+        if: matrix.suite == 'p26-code-master' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar' && github.base_ref != 'feat/p30-plan-exception-control' && github.base_ref != 'feat/p31-demand-forecast-integrity' && github.base_ref != 'feat/p32-alarm-durability'
         run: bash test/p26-migration-preservation.sh
       - name: Additive P26-to-P27 migration preserves synthetic data
         if: matrix.suite == 'p27-inspection-mapping' && github.base_ref == 'feat/p26-code-registry'
@@ -67,13 +69,129 @@ jobs:
       - name: Additive P31-to-P32 migration preserves existing alerts
         if: matrix.suite == 'p32-alarm-durability' && github.base_ref == 'feat/p31-demand-forecast-integrity'
         run: bash test/p32-migration-preservation.sh
+      - name: Main baseline to P32 cumulative additive migrations preserve seeded data
+        if: matrix.suite == 'p33-release-candidate'
+        run: bash test/p33-cumulative-migration-preservation.sh
       - name: HTTP workflow and transaction invariants
         shell: bash
         run: |
           set -o pipefail
-          node --test test/mes-${{ matrix.suite }}.test.cjs | tee /tmp/mes-api-e2e.txt
+          if [[ "${{ matrix.suite }}" == p33-release-candidate ]]; then
+            node --test test/mes-integration.test.cjs | tee /tmp/mes-api-e2e.txt
+          else
+            node --test test/mes-${{ matrix.suite }}.test.cjs | tee /tmp/mes-api-e2e.txt
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mes-api-e2e-${{ matrix.suite }}
           path: /tmp/mes-api-e2e.txt
+  p33-cross-app:
+    name: P33 synthetic ERP-MES (${{ matrix.erp_case }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        erp_case: [main-only, pr6-pr7]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mes_test
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: mes_e2e
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U mes_test -d mes_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ERP_MES_COMPLETION_KEY: synthetic-p9-completion-key-only-0001
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export randomized synthetic PostgreSQL URLs
+        shell: bash
+        run: |
+          echo "MES_DATABASE_URL=postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/mes_e2e" >> "$GITHUB_ENV"
+          echo "ERP_DATABASE_URL=postgresql://mes_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/erp_e2e" >> "$GITHUB_ENV"
+      - name: Checkout ERP at exact main baseline and local test branches
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --no-tags https://github.com/greeme99/AX-ERP.git erp
+          git -C erp checkout --detach 8c9bf264d489cb77573c30c814ddce04fa6e670f
+          if [[ "${{ matrix.erp_case }}" == pr6-pr7 ]]; then
+            git -C erp fetch --no-tags origin \
+              refs/pull/6/head:refs/remotes/origin/pr-6 \
+              refs/pull/7/head:refs/remotes/origin/pr-7
+            test "$(git -C erp rev-parse refs/remotes/origin/pr-6)" = 0e2bba41335b5d56f253003ff89cea4ac64fb3d8
+            test "$(git -C erp rev-parse refs/remotes/origin/pr-7)" = d714ea8e45e0aa1e4e7be35d7378720c2096ab43
+            git -C erp config user.name "P33 synthetic CI"
+            git -C erp config user.email "p33-ci@example.invalid"
+            git -C erp merge --no-ff --no-edit refs/remotes/origin/pr-6
+            git -C erp merge --no-ff --no-edit refs/remotes/origin/pr-7
+          fi
+          echo "ERP test tree: $(git -C erp rev-parse HEAD)"
+          git -C erp diff --name-only 8c9bf264d489cb77573c30c814ddce04fa6e670f...HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install ERP test dependencies
+        run: python -m pip install -r erp/prototype/requirements.txt pytest
+      - name: Create separate synthetic ERP database
+        run: docker exec "${{ job.services.postgres.id }}" createdb -U mes_test erp_e2e
+      - name: Prepare ERP 0010 to 0012 and seed legacy evidence
+        working-directory: erp/prototype
+        run: DATABASE_URL="$ERP_DATABASE_URL" P12_E2E=1 python scripts/p12_rollout_postgres_e2e.py prepare
+      - name: Start prepared ERP for synthetic fixture setup
+        working-directory: erp/prototype
+        shell: bash
+        run: |
+          set -euo pipefail
+          DATABASE_URL="$ERP_DATABASE_URL" ERP_MES_COMPLETION_KEY="$ERP_MES_COMPLETION_KEY" \
+            python -m uvicorn app.main:app --host 127.0.0.1 --port 58000 >/tmp/p33-erp-${{ matrix.erp_case }}.log 2>&1 &
+          echo $! >/tmp/p33-erp-${{ matrix.erp_case }}.pid
+          for attempt in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:58000/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:58000/health
+      - name: Seed synthetic P9 to P11 ERP work orders
+        working-directory: erp/prototype
+        run: env -u P11_BROWSER_E2E DATABASE_URL="$ERP_DATABASE_URL" P11_E2E=1 ERP_MES_COMPLETION_KEY="$ERP_MES_COMPLETION_KEY" python scripts/seed_p11_contract_e2e.py
+      - name: Verify durable inbox, reviewer permissions, and no posting
+        working-directory: erp/prototype
+        run: DATABASE_URL="$ERP_DATABASE_URL" P12_E2E=1 ERP_MES_COMPLETION_KEY="$ERP_MES_COMPLETION_KEY" python scripts/p12_rollout_postgres_e2e.py verify_http
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Build MES candidate on isolated PostgreSQL
+        working-directory: api
+        run: |
+          export DATABASE_URL="$MES_DATABASE_URL"
+          npm ci
+          npm run db:generate
+          npm run build
+          npx prisma db push --skip-generate
+      - name: Run P9 real ERP HTTP relay and integration regression
+        working-directory: api
+        shell: bash
+        run: |
+          set -o pipefail
+          export DATABASE_URL="$MES_DATABASE_URL"
+          export MES_E2E=1
+          export P9_ERP_URL=http://127.0.0.1:58000/api/integrations/mes/work-order-completed
+          export P9_ERP_KEY="$ERP_MES_COMPLETION_KEY"
+          node --test test/mes-integration.test.cjs | tee "/tmp/p33-cross-app-${{ matrix.erp_case }}.tap"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p33-cross-app-${{ matrix.erp_case }}-evidence
+          path: |
+            /tmp/p33-cross-app-${{ matrix.erp_case }}.tap
+            /tmp/p33-erp-${{ matrix.erp_case }}.log
