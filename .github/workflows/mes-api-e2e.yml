@@ -52,7 +52,7 @@ jobs:
         if: matrix.suite == 'workflow' && github.base_ref == 'feat/p41-production-result-integrity'
         run: bash test/p42-production-result-key-migration.sh
       - name: Additive P25-to-P26 migration preserves synthetic data
-        if: matrix.suite == 'p26-code-master' && github.base_ref != 'main' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar' && github.base_ref != 'feat/p30-plan-exception-control' && github.base_ref != 'feat/p31-demand-forecast-integrity' && github.base_ref != 'feat/p32-alarm-durability' && github.base_ref != 'feat/p33-cumulative-release-e2e' && github.base_ref != 'feat/p34-field-playbooks' && github.base_ref != 'feat/p35-quality-issue-views' && github.base_ref != 'feat/p36-equipment-item-links' && github.base_ref != 'feat/p37-master-selector-search' && github.base_ref != 'feat/p38-maintenance-candidate-pagination' && github.base_ref != 'feat/p39-line-observation-draft' && github.base_ref != 'feat/p40-resource-operations-view' && github.base_ref != 'feat/p41-production-result-integrity'
+        if: matrix.suite == 'p26-code-master' && github.base_ref != 'main' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar' && github.base_ref != 'feat/p30-plan-exception-control' && github.base_ref != 'feat/p31-demand-forecast-integrity' && github.base_ref != 'feat/p32-alarm-durability' && github.base_ref != 'feat/p33-cumulative-release-e2e' && github.base_ref != 'feat/p34-field-playbooks' && github.base_ref != 'feat/p35-quality-issue-views' && github.base_ref != 'feat/p36-equipment-item-links' && github.base_ref != 'feat/p37-master-selector-search' && github.base_ref != 'feat/p38-maintenance-candidate-pagination' && github.base_ref != 'feat/p39-line-observation-draft' && github.base_ref != 'feat/p40-resource-operations-view' && github.base_ref != 'feat/p41-production-result-integrity' && github.base_ref != 'feat/p42-production-result-idempotency'
         run: bash test/p26-migration-preservation.sh
       - name: Additive P26-to-P27 migration preserves synthetic data
         if: matrix.suite == 'p27-inspection-mapping' && github.base_ref == 'feat/p26-code-registry'
@@ -290,6 +290,7 @@ jobs:
           export MES_E2E=1
           export P9_ERP_URL=http://127.0.0.1:58000/api/integrations/mes/work-order-completed
           export P9_ERP_KEY="$ERP_MES_COMPLETION_KEY"
+          export P43_RELEASE_E2E=1
           export OUTBOX_RELAY_MS=3600000
           node --test --test-name-pattern='P43 keyed production reports' test/mes-integration.test.cjs | tee /tmp/p43-cumulative-release.tap
       - uses: actions/upload-artifact@v4
