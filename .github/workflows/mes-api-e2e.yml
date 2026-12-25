@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p33-release-candidate, p36-equipment-items]
+        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p33-release-candidate, p36-equipment-items, p37-master-selectors]
     services:
       postgres:
         image: postgres:16
@@ -81,6 +81,8 @@ jobs:
           set -o pipefail
           if [[ "${{ matrix.suite }}" == p33-release-candidate ]]; then
             node --test test/mes-integration.test.cjs | tee /tmp/mes-api-e2e.txt
+          elif [[ "${{ matrix.suite }}" == p37-master-selectors ]]; then
+            node --test test/mes-p36-equipment-items.test.cjs | tee /tmp/mes-api-e2e.txt
           else
             node --test test/mes-${{ matrix.suite }}.test.cjs | tee /tmp/mes-api-e2e.txt
           fi
