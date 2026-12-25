@@ -10,6 +10,17 @@ import { AlarmService, THRESHOLDS } from '../alarm/alarm.service'
 
 const KPI_INTERVAL_MS = 5_000   // 5초 브로드캐스트
 
+/**
+ * Return only the count backed by the current MachineStatusLog DOWN query.
+ * OEE and observed RUNNING/active-machine availability are different measures.
+ */
+export function getDownMachineCount(kpi: DashboardKpi): number | null {
+  const metric = kpi.equipment.find(item => item.id === 'kpi-eqp-bm')
+  if (!metric || metric.category !== '설비' || metric.unit !== '대') return null
+  const count = typeof metric.value === 'number' ? metric.value : Number(metric.value)
+  return Number.isSafeInteger(count) && count >= 0 ? count : null
+}
+
 @WebSocketGateway({
   cors: {
     origin: [
@@ -131,9 +142,8 @@ export class KpiGateway implements OnGatewayInit, OnGatewayConnection, OnGateway
     }
 
     // ③ DOWN 설비 수 체크
-    const downKpi = kpi.equipment.find(k => k.id === 'kpi-eqp-down')
-    if (downKpi) {
-      const downCount = Number(downKpi.value)
+    const downCount = getDownMachineCount(kpi)
+    if (downCount !== null) {
       if (downCount >= THRESHOLDS.DOWN_MACHINE_CRITICAL) {
         const alarm = await this.alarmService.create({
           severity: 'CRITICAL', category: 'KPI', code: 'DOWN_MACHINE_CRITICAL',
