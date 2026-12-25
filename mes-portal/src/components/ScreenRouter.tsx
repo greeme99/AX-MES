@@ -56,6 +56,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'mfgq-001':  QualityInspectionScreen,  // 공정검사
   'mfgq-002':  QualityInspectionScreen,  // 공정품질 현황
   'mfgq-010':  () => <QualityInspectionScreen inspectionType="OUTGOING" />, // 출하검사 실시
+  'mfgq-012':  () => <TraceabilityScreen inspectionOnly />, // LOT 검사결과 조회
 
   // ── Step 2: 알람 & 예외 ────────────────────────────
   'mes-alarm-001': AlarmScreen,          // 알람 & 예외 현황

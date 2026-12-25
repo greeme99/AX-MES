@@ -141,7 +141,7 @@ function LotNcrHistory({ workOrderId }: { workOrderId: string }) {
 }
 
 // ── 공정 타임라인 카드 ────────────────────────────────────────
-function OpCard({ op, last }: { op: LotTraceOperation; last: boolean }) {
+function OpCard({ op, last, inspectionOnly = false }: { op: LotTraceOperation; last: boolean; inspectionOnly?: boolean }) {
   const [open, setOpen] = useState(true)
 
   const totalGood   = op.productionResults.reduce((s, r) => s + Number(r.goodQty), 0)
@@ -212,7 +212,7 @@ function OpCard({ op, last }: { op: LotTraceOperation; last: boolean }) {
             </div>
 
             {/* 생산실적 */}
-            {op.productionResults.length > 0 && (
+            {!inspectionOnly && op.productionResults.length > 0 && (
               <div>
                 <div className="flex items-center gap-1.5 mb-1.5">
                   <Layers className="w-3 h-3 text-blue-400" />
@@ -261,7 +261,7 @@ function OpCard({ op, last }: { op: LotTraceOperation; last: boolean }) {
             )}
 
             {/* 실적/검사 없음 */}
-            {op.productionResults.length === 0 && op.inspections.length === 0 && (
+            {(inspectionOnly ? op.inspections.length === 0 : op.productionResults.length === 0 && op.inspections.length === 0) && (
               <div className="text-[10px] text-gray-400 py-1">실적 및 검사 데이터 없음</div>
             )}
           </div>
@@ -272,12 +272,13 @@ function OpCard({ op, last }: { op: LotTraceOperation; last: boolean }) {
 }
 
 // ── 메인 화면 ─────────────────────────────────────────────────
-export default function TraceabilityScreen() {
+export default function TraceabilityScreen({ inspectionOnly = false }: { inspectionOnly?: boolean } = {}) {
   const {
     query, setQuery,
     results, searching, searchError, search,
     trace, tracing, traceError, fetchTrace, clearTrace,
   } = useTraceability()
+  const visibleOperations = inspectionOnly ? (trace?.operations.filter(op => op.inspections.length > 0) ?? []) : (trace?.operations ?? [])
 
   const [selectedLotNo, setSelectedLotNo] = useState<string | null>(null)
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -286,6 +287,7 @@ export default function TraceabilityScreen() {
   function handleInput(e: React.ChangeEvent<HTMLInputElement>) {
     const v = e.target.value
     setQuery(v)
+    if (selectedLotNo) { setSelectedLotNo(null); clearTrace() }
     if (searchTimer.current) clearTimeout(searchTimer.current)
     searchTimer.current = setTimeout(() => search(v), 350)
   }
@@ -314,7 +316,7 @@ export default function TraceabilityScreen() {
         <div className="px-3 py-3 border-b border-gray-100">
           <div className="text-[11px] font-semibold text-gray-700 mb-2 flex items-center gap-1.5">
             <Tag className="w-3.5 h-3.5 text-blue-500" />
-            LOT / WO 검색
+            {inspectionOnly ? 'LOT 검사결과 조회' : 'LOT / WO 검색'}
           </div>
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
@@ -366,7 +368,7 @@ export default function TraceabilityScreen() {
           <div className="flex items-center gap-2">
             <Box className="w-4 h-4 text-blue-500" />
             <span className="text-[12px] font-semibold text-gray-800">
-              {trace ? `LOT 계보: ${trace.lotNo ?? '-'}` : 'LOT 계보 추적'}
+              {trace ? `${inspectionOnly ? 'LOT 검사결과' : 'LOT 계보'}: ${trace.lotNo ?? '-'}` : inspectionOnly ? 'LOT 검사결과 조회' : 'LOT 계보 추적'}
             </span>
             {trace && (
               <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${WO_STATUS_COLOR[trace.status]}`}>
@@ -420,8 +422,7 @@ export default function TraceabilityScreen() {
           {!tracing && !traceError && trace && (
             <div className="max-w-3xl mx-auto">
 
-              {/* WO 요약 카드 */}
-              <div className="bg-white border border-gray-200 rounded-lg p-4 mb-5">
+              {!inspectionOnly && <div className="bg-white border border-gray-200 rounded-lg p-4 mb-5">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[11px]">
                   <div>
                     <div className="text-gray-400 text-[10px]">WO 번호</div>
@@ -492,20 +493,20 @@ export default function TraceabilityScreen() {
                       : 0}%
                   </div>
                 </div>
-              </div>
+              </div>}
 
-              <LotNcrHistory key={trace.id} workOrderId={trace.id} />
+              {!inspectionOnly && <LotNcrHistory key={trace.id} workOrderId={trace.id} />}
 
               {/* 공정 타임라인 */}
               <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-3 flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5" />
-                공정 계보
+                {inspectionOnly ? '검사 결과' : '공정 계보'}
               </div>
-              {trace.operations.length === 0 ? (
-                <div className="text-center text-[11px] text-gray-400 py-8">공정 데이터 없음 (미릴리즈 상태)</div>
+              {visibleOperations.length === 0 ? (
+                <div className="text-center text-[11px] text-gray-400 py-8">{inspectionOnly ? '이 LOT에 검사 기록이 없습니다.' : '공정 데이터 없음 (미릴리즈 상태)'}</div>
               ) : (
-                trace.operations.map((op, i) => (
-                  <OpCard key={op.id} op={op} last={i === trace.operations.length - 1} />
+                visibleOperations.map((op, i) => (
+                  <OpCard key={op.id} op={op} last={i === visibleOperations.length - 1} inspectionOnly={inspectionOnly} />
                 ))
               )}
             </div>
