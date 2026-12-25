@@ -558,7 +558,7 @@ export const MENU_DATA: MenuCategoryData[] = [
         title: '시스템 설정',
         items: [
           { id: 'sys-cfg-001', label: '공장 기준정보', screenType: 'placeholder', enabled: true },
-          { id: 'sys-cfg-002', label: '코드 마스터',   screenType: 'placeholder', enabled: true },
+          { id: 'sys-cfg-002', label: '코드 마스터',   screenType: 'master', enabled: true },
           { id: 'sys-cfg-003', label: '알람 임계값 설정', screenType: 'placeholder', enabled: true },
         ],
       },

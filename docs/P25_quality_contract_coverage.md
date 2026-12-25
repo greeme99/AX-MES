@@ -33,3 +33,7 @@ Next B-group sequence:
 - Internal master/workflow structures can be designed first: prod-050/prod-052 code and category masters; qa-070/qa-071/qa-072 inspection mapping, TSI, CTQ; mfgq-020/mfgq-021/mfgq-024 audit and improvement records. Define owners, version/effective dates, audit history, and permissions before write workflows.
 - Business approval must precede numeric or state-changing behavior: LCM/SPC/measurement definitions (mfgq-004/005, qa-010/011/012), shipping HOLD/Gatekeeper rules (mfgq-014, qa-040), resource and on-time denominators (prod-001~004, eqp-033, log-073), and forecast accuracy keys (scm-fc-003).
 - C45 remains dependent on external source-of-truth owners for ERP/WMS, PLC/AOI/MFM, HR/GHRP, logistics platforms, market claims, BCR/NPC, and workplace systems.
+
+## P26 delta
+
+P26 now implements the first three internal B candidates as one independent registry function: `prod-050` (`PROD_CATEGORY`), `prod-052` (`PROD_COMMON`), and `sys-cfg-002` (`SYS_COMMON`/all-domain view). These are registry readiness entries, not replacements for live enums, item/process/ERP keys, or applied production rules. Current readiness counts are **A 11 / B 44 / C 45**; initial P24 counts above remain the baseline snapshot.

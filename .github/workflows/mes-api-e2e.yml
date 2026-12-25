@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations]
+        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master]
     services:
       postgres:
         image: postgres:16
@@ -46,6 +46,9 @@ jobs:
       - run: npm run build
       # Only on the fresh, isolated GitHub Actions service database.
       - run: npx prisma db push --skip-generate
+      - name: Additive P25-to-P26 migration preserves synthetic data
+        if: matrix.suite == 'p26-code-master'
+        run: bash test/p26-migration-preservation.sh
       - name: HTTP workflow and transaction invariants
         shell: bash
         run: |
