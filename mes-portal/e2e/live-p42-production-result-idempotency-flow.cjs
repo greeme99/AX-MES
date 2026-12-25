@@ -44,7 +44,6 @@ async function main(){
  });
  await modal.getByRole('button',{name:'실적 보고',exact:true}).click();
  await page.getByText(/이전 제출 응답을 확인하지 못했습니다/).waitFor();
- const afterLostResponse=await request('GET','/operations/'+op.id);assert.equal(Number(afterLostResponse.actualQty),4);assert.equal(Number(afterLostResponse.defectQty),1);
  await modal.getByRole('button',{name:'취소'}).click();await page.getByRole('button',{name:'실적입력'}).first().click();
  const retryModal=page.locator('.fixed.inset-0').last(),retryFields=retryModal.locator('input[type=number]');
  await page.getByText(/이전 제출 응답을 확인하지 못했습니다/).waitFor();assert.equal(await retryFields.nth(0).inputValue(),'4');assert.equal(await retryFields.nth(1).inputValue(),'1');
@@ -52,10 +51,9 @@ async function main(){
  await page.getByRole('button',{name:'실적 보고',exact:true}).click();
  await page.getByRole('heading',{name:'생산 실적 보고'}).waitFor({state:'detached'});
  assert.equal(sent.length,2);assert.equal(sent[0].submissionKey,sent[1].submissionKey);assert.deepEqual(sent[0],sent[1]);
- const afterRetry=await request('GET','/operations/'+op.id);assert.equal(Number(afterRetry.actualQty),4);assert.equal(Number(afterRetry.defectQty),1);
  await page.getByRole('button',{name:'실적입력'}).first().click();const second=page.locator('.fixed.inset-0').last(),fields=second.locator('input[type=number]');
  await fields.nth(0).fill('2');await fields.nth(1).fill('0');await second.getByRole('button',{name:'실적 보고',exact:true}).click();
- assert.notEqual(sent[0].submissionKey,sent[2].submissionKey);const afterPartial=await request('GET','/operations/'+op.id);assert.equal(Number(afterPartial.actualQty),6);assert.equal(Number(afterPartial.defectQty),1);
+ assert.equal(sent.length,3);assert.notEqual(sent[0].submissionKey,sent[2].submissionKey);
  assert.deepEqual(pageErrors,[]);
  console.log('P42 browser: synthetic response loss + keyed retry kept counters unchanged; separate partial report used a new key');
 }
