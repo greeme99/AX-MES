@@ -1591,6 +1591,7 @@ export interface InventorySummary {
 }
 
 export interface CreateMovementDto {
+  idempotencyKey?:      string
   itemId:              string
   locationCode:        string
   lotNo?:              string

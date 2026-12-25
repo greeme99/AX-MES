@@ -1131,6 +1131,15 @@ model StockMovement {
   @@index([createdAt])
 }
 
+/// Optional HTTP command idempotency for stock movements. Existing ledger rows are not rewritten.
+model InventoryMovementRequest {
+  id             String   @id @default(cuid())
+  idempotencyKey String   @unique
+  payloadHash    String
+  response       Json
+  createdAt      DateTime @default(now())
+}
+
 // 재공품 현황 (TB_WIP)
 model Wip {
   id          String    @id @default(cuid())

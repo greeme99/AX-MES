@@ -109,3 +109,31 @@ test('INV-12 failed destination write rolls back source quantity and ledger',asy
  finally{await prisma.$executeRawUnsafe('ALTER TABLE "InventoryStock" DROP CONSTRAINT e2e_reject_target');}
  assert.equal((await coherent(i,50,1)).length,1);
 });
+
+test('P44 keyed stock movement replay does not double-apply inventory or ledger',async()=>{
+ const i=await item('p44-retry'),key='P44-'+randomUUID();
+ const payload={itemId:i.id,locationCode:'WH-A',movementType:'RECEIPT',qty:10,idempotencyKey:key,referenceNo:'P44-SYNTH'};
+ const first=good(await req('POST','/inventory/movements',payload));
+ const replay=good(await req('POST','/inventory/movements',payload));
+ assert.deepEqual(replay,first);
+ await coherent(i,10,1);
+ bad(await req('POST','/inventory/movements',{...payload,qty:11}),[409]);
+ await coherent(i,10,1);
+});
+test('P44 concurrent same-key requests create one movement and one stock delta',async()=>{
+ const i=await item('p44-race'),key='P44-RACE-'+randomUUID();
+ const payload={itemId:i.id,locationCode:'WH-A',movementType:'RECEIPT',qty:17.125,idempotencyKey:key};
+ const rs=await Promise.all([req('POST','/inventory/movements',payload),req('POST','/inventory/movements',payload)]);
+ rs.forEach(r=>good(r));assert.deepEqual(rs[0].data,rs[1].data);
+ await coherent(i,17.125,1);
+});
+test('P44 keyed transfer replay keeps both sides and both ledger rows exactly once',async()=>{
+ const i=await item('p44-transfer'),key='P44-XFER-'+randomUUID();
+ good(await move(i,'RECEIPT',50,{lotNo:'LOT-P44'}));
+ const payload={itemId:i.id,locationCode:'WH-A',movementType:'TRANSFER',qty:12.5,targetLocationCode:'WH-B',lotNo:'LOT-P44',idempotencyKey:key,referenceNo:'P44-XFER-SYNTH'};
+ const first=good(await req('POST','/inventory/movements',payload));
+ const replay=good(await req('POST','/inventory/movements',payload));
+ assert.deepEqual(replay,first);
+ const rows=await coherent(i,50,3);
+ assert.deepEqual(rows.map(x=>[x.locationCode,x.lotNo,Number(x.qtyOnHand)]),[['WH-A','LOT-P44',37.5],['WH-B','LOT-P44',12.5]]);
+});
