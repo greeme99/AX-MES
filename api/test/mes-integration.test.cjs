@@ -269,7 +269,7 @@ test('P43 keyed production reports survive retries and reconcile once to ERP wit
  assert.equal(login.status,200);const erpHeaders={Authorization:'Bearer '+(await login.json()).access_token};
  const read=async path=>{const r=await fetch(root+path,{headers:erpHeaders});assert.equal(r.status,200);return r.json()};
  const inventoryBefore=await read('/api/inventory/transactions');
- const po=await order('P43-KEYED-ERP',{erpOrderNo:'P11-RACE',planQty:6});good(await status(po,'PLANNED'));good(await status(po,'RELEASED'));
+ const po=await order('P11-RACE',{planQty:6});good(await status(po,'PLANNED'));good(await status(po,'RELEASED'));
  const wo=good(await allocate(po,6),201).workOrders[0];good(await req('PATCH','/work-orders/'+wo.id+'/status',{status:'RELEASED'}));
  const ops=good(await req('GET','/operations/by-work-order/'+wo.id));assert.equal(ops.length,2);
  const intermediate=ops[0];good(await req('PATCH','/operations/'+intermediate.id+'/status',{status:'IN_PROGRESS'}));
