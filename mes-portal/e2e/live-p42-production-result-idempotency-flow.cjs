@@ -10,12 +10,12 @@ for(const u of [db,web,api])assert.ok(['localhost','127.0.0.1'].includes(u.hostn
 assert.equal(db.pathname,'/mes_e2e');assert.equal(process.env.MES_E2E,'1');
 const {PrismaClient}=require(path.join(process.env.MES_API_DIR,'node_modules/@prisma/client'));
 const prisma=new PrismaClient();const password=randomUUID();let token,browser,page;
-async function request(method,url,body){
- const r=await fetch(api.origin+'/api'+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+async function request(method,url,body,extraHeaders={}){
+ const r=await fetch(api.origin+'/api'+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{ }),...extraHeaders},...(body===undefined?{}:{body:JSON.stringify(body)})});
  let data;try{data=await r.json()}catch{data=null};assert.ok(r.ok,`${method} ${url} HTTP ${r.status}: ${JSON.stringify(data)}`);return data?.data??data;
 }
 async function main(){
- const setup=await request('POST','/auth/setup',{username:'p42-browser-admin',password,name:'P42 Synthetic Admin',email:'p42-browser@example.invalid'});token=setup.token;
+ const setup=await request('POST','/auth/setup',{username:'p42-browser-admin',password,name:'P42 Synthetic Admin',email:'p42-browser@example.invalid'},{'x-setup-admin-secret':process.env.SETUP_ADMIN_SECRET});token=setup.token;
  const key='P42-'+randomUUID().slice(0,8),item=await prisma.item.create({data:{itemCode:key,name:'P42 synthetic item',itemType:'PRODUCT'}}),wc=await prisma.workCenter.create({data:{code:key,name:'P42 synthetic center'}});
  await prisma.routing.create({data:{itemId:item.id,version:'1',steps:{create:[{sequence:1,operationCode:'P42',operationName:'P42 assembly',workCenterId:wc.id}]}}});
  const po=await prisma.productionOrder.create({data:{erpOrderNo:key,itemId:item.id,planQty:20,dueDate:new Date(Date.now()+86400000),status:'RELEASED',customer:'Synthetic'}});
