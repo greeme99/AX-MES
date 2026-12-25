@@ -29,3 +29,18 @@ test('P28 internal improvement records enforce scope, duplicate/revision conflic
  const ah=await req('GET','/quality-improvements/'+row.id+'/activities',undefined,viewer);assert.equal(ah.data[0].status,'DONE')
  assert.equal((await req('POST','/quality-improvements/'+row.id+'/approve',{})).status,404,'no corrective-action approval route exists')
 })
+
+test('P35 my issues are server-scoped to JWT subject and summary aggregates cases/activities independently with UTC overdue rules',async()=>{
+ const second=await prisma.user.create({data:{username:'p35-other-'+crypto.randomUUID().slice(0,6),email:'p35-other-'+crypto.randomUUID().slice(0,6)+'@example.invalid',passwordHash:'unused',name:'P35 Other',roleId:owner.roleId}})
+ const ownerToken=sign(owner.id,owner.username,'P28_QUALITY')
+ const due= new Date(Date.now()-60_000).toISOString()
+ const own=await req('POST','/quality-improvements',{caseCode:'P35-OWN-'+crypto.randomUUID().slice(0,6),title:'Assigned owner case',workCenterId:wc.id,ownerId:owner.id,dueAt:due},admin);assert.equal(own.status,201)
+ const other=await req('POST','/quality-improvements',{caseCode:'P35-OTHER-'+crypto.randomUUID().slice(0,6),title:'Other owner case',workCenterId:wc.id,ownerId:second.id,dueAt:due},admin);assert.equal(other.status,201)
+ const mineActivity=await req('POST','/quality-improvements/'+own.data.id+'/activities',{activityCode:'P35-ACT-'+crypto.randomUUID().slice(0,5),title:'Owner action',ownerId:owner.id,dueAt:due},admin);assert.equal(mineActivity.status,201)
+ const otherActivity=await req('POST','/quality-improvements/'+own.data.id+'/activities',{activityCode:'P35-OTHER-ACT-'+crypto.randomUUID().slice(0,5),title:'Other action',ownerId:second.id,dueAt:due},admin);assert.equal(otherActivity.status,201)
+ assert.equal((await req('GET','/quality-improvements/mine',undefined,null)).status,401)
+ const mine=await req('GET','/quality-improvements/mine?ownerId='+second.id,undefined,ownerToken);assert.equal(mine.status,200)
+ assert.deepEqual(mine.data.cases.map(x=>x.id),[own.data.id]);assert.deepEqual(mine.data.activities.map(x=>x.id),[mineActivity.data.id]);assert.equal(mine.data.activities[0].improvementCase.ownerId,owner.id)
+ const summary=await req('GET','/quality-improvements/summary',undefined,viewer);assert.equal(summary.status,200);assert.equal(summary.data.scope,'INTERNAL_TRACKING_ONLY');assert.ok(summary.data.cases.total>=2);assert.ok(summary.data.activities.total>=2);assert.ok(summary.data.cases.overdue>=2);assert.ok(summary.data.activities.overdue>=2)
+ const ownHistory=await req('GET','/quality-improvements/'+own.data.id+'/history',undefined,admin);assert.equal(ownHistory.status,200);assert.equal(ownHistory.data.length,1)
+})
