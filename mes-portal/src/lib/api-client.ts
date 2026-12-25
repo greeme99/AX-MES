@@ -582,6 +582,23 @@ export const inspectionApi = {
 }
 
 // ── WorkCenter ────────────────────────────────────────────────
+
+export type EquipmentItemReferenceKind = 'JIG' | 'SPARE_PART'
+export interface EquipmentItemReference {
+  id:string; machineId:string; itemId:string; kind:EquipmentItemReferenceKind; maintenanceRequestId:string|null
+  note:string|null; isActive:boolean; revision:number; createdById:string; createdByName:string; updatedById:string; updatedByName:string
+  machine:{id:string;machineCode:string;name:string;isActive:boolean;workCenter:{id:string;code:string;name:string;isActive:boolean}}
+  item:{id:string;itemCode:string;name:string;itemType:ItemType;unit:string;isActive:boolean}
+  maintenanceRequest?:{id:string;pmNumber:string;title:string;status:string;machineId:string}|null
+}
+export const equipmentItemReferenceApi = {
+  list:(params?:{machineId?:string;kind?:EquipmentItemReferenceKind;activeOnly?:boolean})=>api.get<EquipmentItemReference[]>('/machines/item-references',params),
+  history:(id:string)=>api.get<Array<{id:string;action:string;revision:number;actorId:string;actorName:string;createdAt:string}>>('/machines/item-references/'+id+'/history'),
+  create:(body:{machineId:string;itemId:string;kind:EquipmentItemReferenceKind;maintenanceRequestId?:string;note?:string})=>api.post<EquipmentItemReference>('/machines/item-references',body),
+  update:(id:string,body:{revision:number;note?:string|null;isActive?:boolean})=>api.patch<EquipmentItemReference>('/machines/item-references/'+id,body),
+}
+
+
 export interface WorkCenter {
   id:          string
   code:        string

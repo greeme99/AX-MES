@@ -63,6 +63,11 @@ enum InspectionType {
   OUTGOING       // 출하검사
 }
 
+enum EquipmentItemReferenceKind {
+  JIG
+  SPARE_PART
+}
+
 // ─────────────────────────────────────────────
 // 1. 기준정보 (MRM)
 // ─────────────────────────────────────────────
@@ -95,6 +100,7 @@ model Item {
   productionOrders ProductionOrder[]
   inspectionMappingDrafts InspectionMappingDraft[]
   forecastSnapshotDrafts DemandForecastSnapshotDraft[]
+  equipmentItemReferences EquipmentItemReference[]
 
   @@index([itemCode])
   @@index([itemType])
@@ -175,6 +181,7 @@ model Machine {
   maintenanceRequests  MaintenanceRequest[]
   events               MachineEvent[]
   resourceBaselines    ResourceBaseline[]
+  equipmentItemReferences EquipmentItemReference[]
 
   @@index([workCenterId])
 }
@@ -712,6 +719,48 @@ enum MaintenanceStatus {
 }
 
 /// 설비 유지보수 요청 / PM 작업지시
+/// 설비-품목의 Jig/예비부품 기준 연결. 실제 수량/수불/사용 기록은 포함하지 않는다.
+model EquipmentItemReference {
+  id                  String @id @default(cuid())
+  machineId           String
+  machine             Machine @relation(fields: [machineId], references: [id], onDelete: Restrict)
+  itemId              String
+  item                Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  kind                EquipmentItemReferenceKind
+  maintenanceRequestId String?
+  maintenanceRequest  MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id], onDelete: Restrict)
+  note                String?
+  isActive            Boolean @default(true)
+  revision            Int @default(1)
+  createdById         String
+  createdByName       String
+  updatedById         String
+  updatedByName       String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  history             EquipmentItemReferenceHistory[]
+
+  @@unique([machineId, itemId, kind])
+  @@index([machineId, kind, isActive])
+  @@index([itemId, kind])
+  @@index([maintenanceRequestId])
+}
+
+model EquipmentItemReferenceHistory {
+  id             String @id @default(cuid())
+  referenceId    String
+  reference      EquipmentItemReference @relation(fields: [referenceId], references: [id], onDelete: Restrict)
+  action         String
+  revision       Int
+  actorId        String
+  actorName      String
+  beforeJson     Json?
+  afterJson      Json?
+  createdAt      DateTime @default(now())
+
+  @@index([referenceId, createdAt])
+}
+
 model MaintenanceRequest {
   id            String              @id @default(cuid())
   pmNumber      String              @unique   // PM-YYYYMMDD-XXXX
@@ -744,6 +793,7 @@ model MaintenanceRequest {
 
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
+  equipmentItemReferences EquipmentItemReference[]
 
   @@index([machineId])
   @@index([status])
