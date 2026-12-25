@@ -16,7 +16,8 @@ DATABASE_URL="$test_url" npx prisma db execute --schema prisma/schema.prisma --s
 INSERT INTO "Item" ("id", "itemCode", "name", "itemType", "updatedAt")
 VALUES ('P26-MIGRATION-PRESERVE', 'P26-MIGRATION-PRESERVE', 'P26 synthetic preserved item', 'COMPONENT', CURRENT_TIMESTAMP);
 SQL
-DATABASE_URL="$test_url" npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261225120000_code_master_registry/migration.sql
+{ printf 'SET search_path TO p26_migration;\n'; cat prisma/migrations/20261225120000_code_master_registry/migration.sql; } > /tmp/p26-code-master-registry.sql
+DATABASE_URL="$test_url" npx prisma db execute --schema prisma/schema.prisma --file /tmp/p26-code-master-registry.sql
 DATABASE_URL="$test_url" node <<'NODE'
 const assert = require('node:assert/strict')
 const { PrismaClient } = require('@prisma/client')

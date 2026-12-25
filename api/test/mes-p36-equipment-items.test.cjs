@@ -25,5 +25,7 @@ test('P36 equipment item reference enforces actual FK context, audit/revision, r
  const current=await prisma.equipmentItemReference.findUniqueOrThrow({where:{id:row.id}});assert.equal(current.revision,2)
  const reactivated=await req('PATCH','/machines/item-references/'+row.id,{revision:2,isActive:true},manager);assert.equal(reactivated.status,200);assert.equal(reactivated.data.isActive,true);const history=await req('GET','/machines/item-references/'+row.id+'/history',undefined,viewer);assert.equal(history.status,200);assert.equal(history.data.length,3);assert.deepEqual(history.data.map(x=>x.revision),[1,2,3])
  const list=await req('GET','/machines/item-references?machineId='+machine.id+'&kind=JIG',undefined,viewer);assert.equal(list.status,200);assert.equal(list.data.length,1);assert.equal(list.data[0].machine.workCenter.code,wc.code)
+ const pmSearch=await req('GET','/maintenance?'+new URLSearchParams({machineId:machine.id,search:'P36 synthetic maintenance',page:'1',limit:'100'}),undefined,manager);assert.equal(pmSearch.status,200);assert.equal(pmSearch.data.length,1);assert.equal(pmSearch.data[0].id,maintenance.id)
+ assert.equal((await req('GET','/maintenance?limit=201',undefined,manager)).status,400)
  assert.equal((await prisma.inventoryStock.count()),before.stock);assert.equal((await prisma.item.findUnique({where:{id:legacy.id}})).itemCode,before.item.itemCode);assert.equal((await prisma.maintenanceRequest.findUnique({where:{id:maintenance.id}})).partsUsed,before.partsUsed)
 })

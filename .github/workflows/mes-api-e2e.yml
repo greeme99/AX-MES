@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p33-release-candidate, p36-equipment-items]
+        suite: [workflow, auth, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p33-release-candidate, p36-equipment-items, p37-master-selectors]
     services:
       postgres:
         image: postgres:16
@@ -49,7 +49,7 @@ jobs:
       # Only on the fresh, isolated GitHub Actions service database.
       - run: npx prisma db push --skip-generate
       - name: Additive P25-to-P26 migration preserves synthetic data
-        if: matrix.suite == 'p26-code-master' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar' && github.base_ref != 'feat/p30-plan-exception-control' && github.base_ref != 'feat/p31-demand-forecast-integrity' && github.base_ref != 'feat/p32-alarm-durability' && github.base_ref != 'feat/p33-cumulative-release-e2e' && github.base_ref != 'feat/p34-field-playbooks' && github.base_ref != 'feat/p35-quality-issue-views'
+        if: matrix.suite == 'p26-code-master' && github.base_ref != 'feat/p26-code-registry' && github.base_ref != 'feat/p27-inspection-mapping' && github.base_ref != 'feat/p28-quality-improvements' && github.base_ref != 'feat/p29-resource-calendar' && github.base_ref != 'feat/p30-plan-exception-control' && github.base_ref != 'feat/p31-demand-forecast-integrity' && github.base_ref != 'feat/p32-alarm-durability' && github.base_ref != 'feat/p33-cumulative-release-e2e' && github.base_ref != 'feat/p34-field-playbooks' && github.base_ref != 'feat/p35-quality-issue-views' && github.base_ref != 'feat/p36-equipment-item-links' && github.base_ref != 'feat/p37-master-selector-search'
         run: bash test/p26-migration-preservation.sh
       - name: Additive P26-to-P27 migration preserves synthetic data
         if: matrix.suite == 'p27-inspection-mapping' && github.base_ref == 'feat/p26-code-registry'
@@ -73,7 +73,7 @@ jobs:
         if: matrix.suite == 'p33-release-candidate'
         run: bash test/p33-cumulative-migration-preservation.sh
       - name: P36 additive equipment reference migration preserves existing data
-        if: matrix.suite == 'p36-equipment-items'
+        if: matrix.suite == 'p36-equipment-items' && github.base_ref == 'feat/p35-quality-issue-views'
         run: bash test/p36-equipment-item-reference-migration.sh
       - name: HTTP workflow and transaction invariants
         shell: bash
@@ -81,6 +81,8 @@ jobs:
           set -o pipefail
           if [[ "${{ matrix.suite }}" == p33-release-candidate ]]; then
             node --test test/mes-integration.test.cjs | tee /tmp/mes-api-e2e.txt
+          elif [[ "${{ matrix.suite }}" == p37-master-selectors ]]; then
+            node --test test/mes-p36-equipment-items.test.cjs | tee /tmp/mes-api-e2e.txt
           else
             node --test test/mes-${{ matrix.suite }}.test.cjs | tee /tmp/mes-api-e2e.txt
           fi

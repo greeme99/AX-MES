@@ -163,7 +163,10 @@ function buildColumns(
 
 // ── 작업지시 생성 폼 ──────────────────────────────────────────
 function CreateWoModal({ onClose, onCreate }: { onClose: () => void; onCreate: (dto: CreateWorkOrderDto) => Promise<void> }) {
-  const { data: items, loading: itemsLoading } = useItems({ limit: 100 })
+  const { data: items, total: itemTotal, page: itemPage, setPage: setItemPage, setFilter: setItemFilter, loading: itemsLoading, error: itemsError } = useItems({ limit: 100 })
+  const [itemSearch, setItemSearch] = useState('')
+  const [selectedItem, setSelectedItem] = useState<(typeof items)[number] | null>(null)
+  const itemPages = Math.max(1, Math.ceil(itemTotal / 100))
 
   const today = new Date().toISOString().slice(0, 10)
   const [form, setForm] = useState({
@@ -218,16 +221,19 @@ function CreateWoModal({ onClose, onCreate }: { onClose: () => void; onCreate: (
       {/* 품목 선택 */}
       <div>
         <Label text="품목" req />
+        <input aria-label="작업지시 품목 검색" value={itemSearch} onChange={e => { setItemSearch(e.target.value); setItemFilter({ search: e.target.value.trim() || undefined }) }} placeholder="품목 코드 또는 명칭 검색" className="w-full mb-1 border border-gray-300 rounded px-3 py-1.5 text-[12px]" />
+        {itemsError && <p role="alert" className="text-[11px] text-red-600">{itemsError}</p>}
         {itemsLoading ? (
           <div className="text-[12px] text-gray-400 py-1">품목 불러오는 중…</div>
         ) : (
           <select
+            aria-label="작업지시 품목 선택"
             value={form.itemId}
-            onChange={set('itemId')}
+            onChange={e => { setForm(p => ({ ...p, itemId: e.target.value })); setSelectedItem(items.find(i => i.id === e.target.value) ?? selectedItem) }}
             className="w-full border border-gray-300 rounded px-3 py-1.5 text-[12px] focus:outline-none focus:border-blue-400 bg-white"
           >
             <option value="">품목 선택…</option>
-            {items
+            {[...(selectedItem && !items.some(i => i.id === selectedItem.id) ? [selectedItem] : []), ...items]
               .filter(i => i.isActive && (['PRODUCT','SEMI_PRODUCT','COMPONENT'].includes(i.itemType)))
               .map(i => (
                 <option key={i.id} value={i.id}>
@@ -237,6 +243,10 @@ function CreateWoModal({ onClose, onCreate }: { onClose: () => void; onCreate: (
             }
           </select>
         )}
+        <div className="flex items-center justify-between mt-1 text-[11px]">
+          <span>품목 {itemPage}/{itemPages} · 총 {itemTotal}건</span>
+          <span className="flex gap-1"><button type="button" disabled={itemsLoading || itemPage <= 1} onClick={() => setItemPage(Math.max(1, itemPage - 1))}>이전 품목</button><button type="button" disabled={itemsLoading || itemPage >= itemPages} onClick={() => setItemPage(itemPage + 1)}>다음 품목</button></span>
+        </div>
       </div>
 
       {/* 계획수량 + 우선순위 */}

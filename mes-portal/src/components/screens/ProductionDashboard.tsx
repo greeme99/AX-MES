@@ -140,7 +140,7 @@ function MachineMini({ m }: { m: Machine }) {
 
 // ── 메인 컴포넌트 ─────────────────────────────────────────────
 export default function ProductionDashboard() {
-  const [lastUpdated, setLastUpdated] = useState(new Date())
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
   // 활성 WO (IN_PROGRESS + RELEASED)
   const { data: inProgressWo, refresh: refreshWo } = useWorkOrders({ status: 'IN_PROGRESS', limit: 10 })
@@ -155,6 +155,7 @@ export default function ProductionDashboard() {
 
   // 30초 자동 갱신
   useEffect(() => {
+    setLastUpdated(new Date())
     const t = setInterval(refresh, 30_000)
     return () => clearInterval(t)
   }, [refresh])
@@ -192,7 +193,7 @@ export default function ProductionDashboard() {
         <span className="text-[10px] text-gray-400">기준: 오늘 / 30초 자동 갱신</span>
         <div className="flex-1" />
         <span className="text-[10px] text-gray-400">
-          갱신 {lastUpdated.toLocaleTimeString('ko-KR')}
+          갱신 {lastUpdated ? lastUpdated.toLocaleTimeString('ko-KR') : '—'}
         </span>
         <button onClick={refresh} className="p-1.5 rounded hover:bg-gray-100 text-gray-500">
           <RefreshCw className="w-3.5 h-3.5" />

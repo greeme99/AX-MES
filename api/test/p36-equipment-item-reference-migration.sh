@@ -21,7 +21,8 @@ VALUES ('P36-MIG-ITEM', 'P36-MIG-ITEM', 'P36 legacy item', 'COMPONENT', 'EA', 'A
 INSERT INTO "MaintenanceRequest" ("id", "pmNumber", "machineId", "title", "partsUsed", "createdAt", "updatedAt")
 VALUES ('P36-MIG-PM', 'P36-MIG-PM', 'P36-MIG-MACHINE', 'P36 legacy maintenance', 'legacy unstructured use note', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 SQL
-DATABASE_URL="$test_url" npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261225160000_equipment_item_references/migration.sql
+{ printf 'SET search_path TO p36_migration;\n'; cat prisma/migrations/20261225160000_equipment_item_references/migration.sql; } > /tmp/p36-equipment-item-references.sql
+DATABASE_URL="$test_url" npx prisma db execute --schema prisma/schema.prisma --file /tmp/p36-equipment-item-references.sql
 DATABASE_URL="$test_url" node <<'NODE'
 const assert=require('node:assert/strict')
 const {PrismaClient}=require('@prisma/client')

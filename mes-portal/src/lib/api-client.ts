@@ -373,7 +373,7 @@ export interface Machine {
 }
 
 export const machineApi = {
-  list(params?: { workCenterId?: string; page?: number; limit?: number }) {
+  list(params?: { workCenterId?: string; search?: string; page?: number; limit?: number }) {
     return api.get<PaginatedResponse<Machine>>('/machines', params)
   },
 
@@ -1009,7 +1009,7 @@ export interface UpdateMaintenanceDto {
 }
 
 export const maintenanceApi = {
-  list(params?: { machineId?: string; status?: string; type?: string; limit?: number }) {
+  list(params?: { machineId?: string; status?: string; type?: string; search?: string; page?: number; limit?: number }) {
     return api.get<MaintenanceRequest[]>('/maintenance', params)
   },
   summary() {
