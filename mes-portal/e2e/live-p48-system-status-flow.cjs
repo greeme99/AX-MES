@@ -32,7 +32,7 @@ async function login(page,username){await page.goto(web.origin+'/login?callbackU
  assert.match(await screen.innerText(),/역할: Administrator|역할: 관리자/)
  assert.match(await screen.getByTestId('api-reported-time').innerText(),/API 응답 시각:/)
  assert.match(await screen.getByTestId('checked-at').innerText(),/마지막 확인 시작:/)
- assert.doesNotMatch(await screen.innerText(),new RegExp(api.origin.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')),'configured API address must not be displayed')
+ assert.ok(!(await screen.innerText()).includes(api.origin),'configured API address must not be displayed')
  assert.match(await screen.innerText(),/DB·ERP·재고·전표.*검사하지 않습니다/)
 
  await page.route('**/api/health/ping',async route=>{
@@ -64,7 +64,7 @@ async function login(page,username){await page.goto(web.origin+'/login?callbackU
  await login(viewerPage,'p48-viewer-'+suffix)
  const viewerScreen=viewerPage.locator('[data-screen-id="mrm-040"]')
  await viewerScreen.getByRole('heading',{name:'시스템 운영 상태 진단'}).waitFor()
- await viewerScreen.getByText(new RegExp('역할: '+viewerRole.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))).waitFor()
+ await viewerScreen.getByText('역할: '+viewerRole.name+' ('+viewerRole.code+')',{exact:true}).waitFor()
  assert.match(await viewerScreen.getByTestId('session-state').innerText(),/로그인됨/)
  assert.equal(await viewerScreen.getByRole('button',{name:'상태 새로고침'}).count(),1)
  assert.equal(nonGetApi.length,0)
