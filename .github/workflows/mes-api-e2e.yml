@@ -168,7 +168,6 @@ jobs:
           DATABASE_URL: ${{ env.ERP_DATABASE_URL }}
           P12_E2E: '1'
         run: python scripts/p12_rollout_postgres_e2e.py verify_http
-          python scripts/p12_rollout_postgres_e2e.py verify_http
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
