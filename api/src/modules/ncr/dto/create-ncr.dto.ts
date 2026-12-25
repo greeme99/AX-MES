@@ -46,7 +46,7 @@ export class CreateNcrDto {
   @IsEnum(NcrDispositionDto)
   disposition?: NcrDispositionDto
 
-  @ApiPropertyOptional({ description: '보고자' })
+  @ApiPropertyOptional({ description: '호환용 입력 필드 (서버는 무시하고 인증된 사용자로 기록)' })
   @IsOptional()
   @IsString()
   reportedBy?: string

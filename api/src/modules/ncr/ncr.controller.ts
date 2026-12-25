@@ -1,7 +1,7 @@
 import { WritePermission } from '../auth/guards/access-policy'
 import {
   Controller, Get, Post, Patch,
-  Param, Query, Body, HttpCode, HttpStatus,
+  Param, Query, Body, HttpCode, HttpStatus, Req,
 } from '@nestjs/common'
 import { ApiTags, ApiOperation } from '@nestjs/swagger'
 import { NcrService } from './ncr.service'
@@ -50,8 +50,11 @@ export class NcrController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'NCR 생성 (WO ON_HOLD 또는 IN_PROGRESS 상태)' })
-  create(@Body() dto: CreateNcrDto) {
-    return this.ncrService.create(dto)
+  create(
+    @Body() dto: CreateNcrDto,
+    @Req() req: { user: { username: string } },
+  ) {
+    return this.ncrService.create(dto, req.user.username)
   }
 
   // PATCH /api/ncr/:id/rework-wo

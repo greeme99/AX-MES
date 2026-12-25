@@ -111,3 +111,5 @@ P20 후 menu inventory는 164개 중 **58 구현 / 106 placeholder**다. 신규 
 `scm-fc-002 모델별 수요예측`과 `scm-fc-003 예측정확도 관리`는 실제 모델 실행/버전 및 시점별 forecast snapshot과 actual-order 대사 키 계약이 확인되지 않았다. 기존 `DemandForecastScreen`의 임의 데이터/MAPE를 운영 예측처럼 재사용하지 않는다. 모델별 예측과 MAPE는 해당 계약이 생길 때까지 placeholder다. `log-001`도 독립 계획 API가 제공되기 전에는 조회 전용 기존 요청 범위만 구현 상태로 센다.
 
 P21 후 menu inventory는 164개 중 **60 구현 / 104 placeholder**다. `live-p21-material-move-plan-flow.cjs`는 합성 PostgreSQL·실제 Item/LogisticsMove API·Chromium에서 분류/단위/빈 검색·pending 이동요청 수량/단위·role-based 조회를 검증한다. Demo menu probe는 두 신규 화면에 POST/PATCH/DELETE 요청과 쓰기 action이 없는지 확인한다.
+
+P22 후 menu inventory는 164개 중 **61 구현 / 103 placeholder**다. 신규 `mfgq-013 재작업 의뢰`는 기존 NCR/Rework WorkOrder 계약에 연결한다. `live-p22-ncr-rework-flow.cjs`는 합성 PostgreSQL·실제 MES API·Chromium에서 인증 사용자 보고자 강제, 종결/자기연계/품목불일치/비-REWORK 차단, 단일 WO 중복·동시 경쟁, 권한 및 실제 브라우저 의뢰 연결을 검증한다. 데모 화면은 쓰기 요청 없이 생성 동작이 비활성인지 확인한다. `qa-060 나의 이슈`는 NCR에 담당자 계약이 없어, `qa-061 개선현황`은 시정조치 owner/due-date/closure 계약이 없어 placeholder 유지한다. `mfgq-014 출하 HOLD/해제`는 승인된 정책·출하 차단 지점 계약이 없으므로 별도 보류하며 P22 변경은 이에 영향이 없다.

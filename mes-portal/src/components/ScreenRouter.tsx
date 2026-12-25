@@ -70,6 +70,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   // ── Step 2: NCR / Hold ──────────────────────────────
   'mes-ncr-001':   NcrScreen,            // 부적합/NCR 관리
   'mfgq-ncr-001':  NcrScreen,            // 품질 > NCR
+  'mfgq-013':      () => <NcrScreen reworkOnly />, // REWORK NCR와 연결 가능한 재작업 WO 조회/연계
 
   // ── Step 2: 자재투입 관리 ─────────────────────────────
   'mes-mat-001': MaterialInputScreen,   // 자재투입 관리

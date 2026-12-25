@@ -80,7 +80,7 @@ export class NcrService {
   }
 
   // ── 생성 ─────────────────────────────────────────
-  async create(dto: CreateNcrDto) {
+  async create(dto: CreateNcrDto, actorUsername: string) {
     // WO 존재 확인
     const wo = await this.prisma.workOrder.findUnique({
       where: { id: dto.workOrderId },
@@ -117,7 +117,9 @@ export class NcrService {
           description:  dto.description,
           disposition:  (dto.disposition as NcrDisposition) ?? NcrDisposition.REWORK,
           status:       NcrStatus.OPEN,
-          reportedBy:   dto.reportedBy,
+          // The authenticated principal is authoritative; dto.reportedBy remains
+          // accepted only for request compatibility and is never trusted.
+          reportedBy:   actorUsername,
         },
         include: {
           workOrder: { select: { woNumber: true, item: { select: { name: true } } } },
@@ -131,24 +133,51 @@ export class NcrService {
 
   // ── 재작업 WO 연결 ────────────────────────────────
   async linkReworkWo(id: string, reworkWoId: string) {
-    const ncr    = await this.findOne(id)
-    const rework = await this.prisma.workOrder.findUnique({ where: { id: reworkWoId } })
-    if (!rework) throw new MesNotFoundException('WorkOrder(rework)', reworkWoId)
+    return this.prisma.$transaction(async (tx) => {
+      const rework = await tx.workOrder.findUnique({ where: { id: reworkWoId } })
+      if (!rework) throw new MesNotFoundException('WorkOrder(rework)', reworkWoId)
 
-    if (ncr.disposition !== NcrDisposition.REWORK) {
-      throw new BadRequestException('처리 방향이 REWORK인 NCR에만 재작업 WO를 연결할 수 있습니다.')
-    }
+      // Serialize claims on this rework WO so concurrent NCR links cannot both
+      // pass the unlinked check. This locks only the synthetic/application WO row.
+      await tx.$queryRaw`SELECT "id" FROM "WorkOrder" WHERE "id" = ${reworkWoId} FOR UPDATE`
 
-    return this.prisma.nonConformanceReport.update({
-      where: { id },
-      data: {
-        reworkWoId,
-        status: NcrStatus.REWORK_IN_PROGRESS,
-      },
-      include: {
-        workOrder: { select: { woNumber: true } },
-        reworkWo:  { select: { woNumber: true, status: true } },
-      },
+      const ncr = await tx.nonConformanceReport.findUnique({
+        where: { id },
+        select: { id: true, status: true, disposition: true, workOrderId: true, reworkWoId: true },
+      })
+      if (!ncr) throw new MesNotFoundException('NCR', id)
+      if (ncr.disposition !== NcrDisposition.REWORK) {
+        throw new BadRequestException('처리 방향이 REWORK인 NCR에만 재작업 WO를 연결할 수 있습니다.')
+      }
+      if (ncr.status !== NcrStatus.OPEN) {
+        throw new BadRequestException(`OPEN 상태의 NCR에만 재작업 WO를 연결할 수 있습니다. (${ncr.status})`)
+      }
+      if (ncr.workOrderId === reworkWoId) {
+        throw new BadRequestException('원 작업지시를 자기 재작업 WO로 연결할 수 없습니다.')
+      }
+      const original = await tx.workOrder.findUnique({ where: { id: ncr.workOrderId }, select: { itemId: true } })
+      if (!original || original.itemId !== rework.itemId) {
+        throw new BadRequestException('원 작업지시와 품목이 같은 작업지시만 재작업 WO로 연결할 수 있습니다.')
+      }
+      if (ncr.reworkWoId) {
+        throw new BadRequestException('이미 재작업 WO가 연결된 NCR입니다.')
+      }
+      const linked = await tx.nonConformanceReport.findFirst({ where: { reworkWoId } })
+      if (linked) throw new BadRequestException('해당 재작업 WO는 다른 NCR에 이미 연결되어 있습니다.')
+
+      const changed = await tx.nonConformanceReport.updateMany({
+        where: { id, status: NcrStatus.OPEN, disposition: NcrDisposition.REWORK, reworkWoId: null, workOrderId: { not: reworkWoId } },
+        data: { reworkWoId, status: NcrStatus.REWORK_IN_PROGRESS },
+      })
+      if (changed.count !== 1) throw new BadRequestException('NCR 상태가 변경되어 재작업 WO를 연결하지 못했습니다.')
+
+      return tx.nonConformanceReport.findUnique({
+        where: { id },
+        include: {
+          workOrder: { select: { woNumber: true } },
+          reworkWo: { select: { woNumber: true, status: true } },
+        },
+      })
     })
   }
 
