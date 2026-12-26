@@ -21,8 +21,15 @@ test('P49 binds DOWN threshold only to the exact current DOWN log count and coun
 test('P49 threshold check emits at two DOWN machines and leaves OEE, availability and defect thresholds unmapped', async () => {
   const emitted = []
   const created = []
-  const gateway = new KpiGateway({}, { create: async alarm => { created.push(alarm); return { id: String(created.length), ...alarm } } })
-  gateway.server = { emit: (event, value) => emitted.push({ event, value }) }
+  const socket = {
+    handshake: { auth: { token: 'synthetic-test-token' } },
+    data: {},
+    emit: (event, value) => emitted.push({ event, value }),
+  }
+  const authGuard = { authenticateToken: async () => ({ source: 'legacy', sub: 'active-test-user', username: 'test', roleCode: 'ADMIN', permissions: ['*'] }) }
+  const alarmService = { create: async alarm => { created.push(alarm); return { id: String(created.length), ...alarm } } }
+  const gateway = new KpiGateway({}, authGuard, alarmService)
+  gateway.server = { sockets: new Map([['synthetic-test-socket', socket]]) }
   const base = dashboard([
     metric('kpi-eqp-oper', 99, '%'),
     metric('kpi-q-defect', 100, '%'),
