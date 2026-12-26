@@ -23,7 +23,7 @@ const serviceActor={type:'SERVICE',id:'p57-synthetic-erp'}
 const suffix=randomUUID().slice(0,8).toUpperCase()
 
 async function fixture(tag) {
- const item=await prisma.item.create({data:{itemCode:'P57-'+tag+'-'+suffix,name:'P57 '+tag,itemType:'PRODUCT',unit:'EA'}})
+ const item=await prisma.item.create({data:{itemCode:'P57-'+tag+'-'+suffix,mdmItemId:randomUUID(),name:'P57 '+tag,itemType:'PRODUCT',unit:'EA'}})
  const center=await prisma.workCenter.create({data:{code:'P57-'+tag+'-'+suffix,name:'P57 '+tag,capacity:1}})
  const lotNo='P57-LOT-'+tag+'-'+suffix
  const wo=await prisma.workOrder.create({data:{woNumber:'P57-WO-'+tag+'-'+suffix,itemId:item.id,status:'IN_PROGRESS',plannedQty:10,plannedStart:new Date(Date.now()-3600000),plannedEnd:new Date(Date.now()+3600000),lotNo}})
@@ -33,13 +33,20 @@ async function fixture(tag) {
  return{item,center,lotNo,wo,operation,inspection,shipment}
 }
 async function allocation(f, opts={}) {
+ const allocatedQty=opts.allocatedQty||'10'
  return prisma.shipmentLineAllocation.create({data:{
   erpShipmentLineId:opts.erpShipmentLineId||randomUUID(),
+  erpReservationId:opts.erpReservationId||randomUUID(),
+  erpLotAllocationId:opts.erpLotAllocationId||randomUUID(),
+  erpLotId:opts.erpLotId||randomUUID(),
+  erpItemId:opts.erpItemId??f.item.mdmItemId,
+  erpWarehouseCode:opts.erpWarehouseCode||'P57-WH-'+suffix,
+  erpLotReservedQty:opts.erpLotReservedQty??allocatedQty,
   shipmentId:opts.shipmentId||f.shipment.id,
   itemId:opts.itemId||f.item.id,
   lotNo:opts.lotNo||f.lotNo,
   uom:opts.uom||f.item.unit,
-  allocatedQty:opts.allocatedQty||'10',
+  allocatedQty,
  }})
 }
 function reserveInput(a, f, opts={}) {
@@ -71,8 +78,11 @@ test('one ERP line may map to distinct validated LOT allocations; mismatched ite
  const f=await fixture('MAP')
  const second=await prisma.shipment.create({data:{shipmentId:'P57-SHP2-'+suffix,shipDate:new Date(),customer:'Synthetic customer',itemId:f.item.id,lotId:'P57-LOT-SECOND-'+suffix,plannedQty:10,shippedQty:0,status:'PLANNED'}})
  const erpLine=randomUUID()
- const a1=await allocation(f,{erpShipmentLineId:erpLine,allocatedQty:'4'})
- const a2=await allocation(f,{erpShipmentLineId:erpLine,shipmentId:second.id,lotNo:second.lotId,allocatedQty:'6'})
+ const erpReservationId=randomUUID()
+ const a1=await allocation(f,{erpShipmentLineId:erpLine,erpReservationId,allocatedQty:'4'})
+ const a2=await allocation(f,{erpShipmentLineId:erpLine,erpReservationId,shipmentId:second.id,lotNo:second.lotId,allocatedQty:'6'})
+ assert.equal(a1.erpReservationId,a2.erpReservationId)
+ assert.notEqual(a1.erpLotAllocationId,a2.erpLotAllocationId)
  const r1=await reservations.reserve(reserveInput(a1,f,{quantity:'4'}),serviceActor)
  const r2=await reservations.reserve(reserveInput(a2,f,{quantity:'6'}),serviceActor)
  assert.equal(r1.status,'RESERVED');assert.equal(r2.status,'RESERVED')
@@ -81,6 +91,27 @@ test('one ERP line may map to distinct validated LOT allocations; mismatched ite
  await expectConflict(reservations.reserve({...reserveInput(a1,f),erpShipmentLineId:randomUUID()},serviceActor))
 })
 
+test('ERP evidence must match canonical MDM ID and exact LOT quantity; missing or changed evidence fails closed',async()=>{
+ const f=await fixture('EVIDENCE')
+ const a=await allocation(f,{allocatedQty:'5'})
+ const input=reserveInput(a,f,{quantity:'2'})
+ await prisma.shipmentLineAllocation.update({where:{id:a.id},data:{erpItemId:randomUUID()}})
+ await expectConflict(reservations.reserve(input,serviceActor))
+ await prisma.shipmentLineAllocation.update({where:{id:a.id},data:{erpItemId:f.item.mdmItemId,erpLotReservedQty:'4'}})
+ await expectConflict(reservations.reserve(input,serviceActor))
+ await prisma.shipmentLineAllocation.update({where:{id:a.id},data:{erpLotReservedQty:'5'}})
+ const reserved=await reservations.reserve(input,serviceActor)
+ assert.equal(reserved.status,'RESERVED')
+})
+
+test('legacy allocation without imported ERP evidence is preserved but cannot be reserved',async()=>{
+ const f=await fixture('LEGACY-EVIDENCE')
+ const a=await prisma.shipmentLineAllocation.create({data:{
+  erpShipmentLineId:randomUUID(),shipmentId:f.shipment.id,itemId:f.item.id,
+  lotNo:f.lotNo,uom:f.item.unit,allocatedQty:'10',
+ }})
+ await expectConflict(reservations.reserve(reserveInput(a,f),serviceActor))
+})
 test('same request ID and payload is idempotent under concurrency; changed payload conflicts',async()=>{
  const f=await fixture('IDEMP')
  const a=await allocation(f,{allocatedQty:'5'})
@@ -88,6 +119,8 @@ test('same request ID and payload is idempotent under concurrency; changed paylo
  const [one,two]=await Promise.all([reservations.reserve(input,serviceActor),reservations.reserve(input,serviceActor)])
  assert.equal(one.id,two.id);assert.equal(one.reservationToken,two.reservationToken)
  await expectConflict(reservations.reserve({...input,quantity:'3'},serviceActor))
+ await prisma.shipmentLineAllocation.update({where:{id:a.id},data:{erpLotAllocationId:randomUUID()}})
+ await expectConflict(reservations.reserve(input,serviceActor))
  const count=await prisma.shipmentIssueReservation.count({where:{requestId:input.requestId}})
  assert.equal(count,1)
 })
