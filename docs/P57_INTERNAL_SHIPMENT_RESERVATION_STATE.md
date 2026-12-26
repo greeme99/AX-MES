@@ -62,3 +62,14 @@ P57 branch에 additive Prisma 모델/migration, reservation service, P54 HOLD cr
 - MES reserve checks the stored ERP item UUID against the locked Item's current `mdmItemId`, exact MDM/local UOM and child quantity against the allocation amount. It includes the immutable ERP evidence in the idempotency hash. Missing or inconsistent evidence is rejected; same-key evidence changes conflict.
 - No HTTP/import endpoint accepts these values. Allocation evidence remains internal and must come from a future authenticated service handoff. Synthetic tests seed an isolated row; they do not prove that an external caller authenticated or that a real ERP response was received.
 - P60 still does not establish mTLS, compare the ERP warehouse against an MES warehouse master (none exists on Shipment), or bridge ERP HOLD state to physical WMS dispatch. Those require an authenticated caller and integration protocol before production use.
+
+
+## P61 synthetic mutual-TLS transport boundary
+
+- Added an opt-in Node HTTPS server factory that requires a supplied server key/certificate and trusted CA, requests and validates client certificates, enforces TLS 1.2 or newer, and authorizes only the exact ERP reservation-evidence SPIFFE URI from the TLS peer certificate SAN.
+- Identity is read from the TLS socket, never from forwarded headers. Missing credentials fail configuration; missing/untrusted/expired client certificates fail the TLS handshake; a different identity from the trusted CA is denied before the handler is called.
+- The factory is not registered in Nest `AppModule` or the main HTTP listener and does not persist P60 evidence. It is a synthetic transport primitive only. No production mTLS identity, route, certificate path, WMS call, or ERP/Shipment mapping is configured.
+- CI generates short-lived synthetic CA/server/client keys under the OS temporary directory and removes them after the test. No key or certificate is stored in source, logs, or artifacts.
+- P61 proves transport authentication behavior only. It does not prove a real ERP→MES exchange, ERP HOLD attestation, MES warehouse mapping, WMS pre-dispatch, or physical shipment safety.
+
+Before enabling a production listener, the ERP and MES owners still need to decide who issues and rotates the service certificates, how the ERP shipment line and per-LOT allocation bind to a MES Shipment/allocation, what MES warehouse key is authoritative, which listener/network path is used, and how WMS confirms pre-dispatch. Until those contracts exist, the production evidence import and dispatch path remain unavailable and fail closed.
