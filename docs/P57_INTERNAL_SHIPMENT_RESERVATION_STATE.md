@@ -73,3 +73,29 @@ P57 branch에 additive Prisma 모델/migration, reservation service, P54 HOLD cr
 - P61 proves transport authentication behavior only. It does not prove a real ERP→MES exchange, ERP HOLD attestation, MES warehouse mapping, WMS pre-dispatch, or physical shipment safety.
 
 Before enabling a production listener, the ERP and MES owners still need to decide who issues and rotates the service certificates, how the ERP shipment line and per-LOT allocation bind to a MES Shipment/allocation, what MES warehouse key is authoritative, which listener/network path is used, and how WMS confirms pre-dispatch. Until those contracts exist, the production evidence import and dispatch path remain unavailable and fail closed.
+
+
+## P62 approved warehouse and shipment binding decisions
+
+The user approved both P62 recommendations. These decisions define the next connection contract; they do not enable production access or a guessed MES shipment link.
+
+### Warehouse identity
+
+- AX-Platform MDM has company, plant and item masters, but no warehouse master model. The accessible standalone repository list did not contain an AX-MDM repository; the MDM source is in AX-Platform `platform/apps/mdm`.
+- AX-WMS is the warehouse source of truth. Its `Warehouse.id` is a UUID and the database uniquely scopes business codes by `(companyCode, warehouseCode)`.
+- The existing central ERP ShipmentInstruction v1 carries `companyCode` and `warehouseCode`. WMS's existing `warehouse.synced.v1` event carries `id`, `companyCode`, `warehouseCode`, name and status; AX-ERP has a read-only warehouse projection keyed by UUID and unique company/code.
+- Approved direction: preserve the WMS UUID as canonical identity and validate the company/code pair alongside it. MES must receive the mapping through an authenticated WMS-owned projection/sync; it cannot infer UUID identity from code alone. No MES Warehouse projection or external mapping importer is implemented yet.
+
+### ERP line and LOT allocation binding
+
+- The ERP line UUID is `shipment_instruction_lines.id`; the central ERP ShipmentInstruction event carries it as `lines[].lineId`.
+- ERP draft reservation work (#10/#11) produces a reservation-header UUID and distinct per-LOT allocation UUIDs. WMS preserves ERP `lineId` as `sourceLineId`; its goods-issue binding returns that exact key as `refId`.
+- MES Shipment has no ERP shipment-instruction ID, company code or warehouse key. P60's internal allocation row can store the line/header/child allocation evidence but there is no trusted event consumer or existing path that tells ERP which MES Shipment corresponds to the ERP line/LOT child allocation.
+- Approved direction: ERP should transactionally publish a versioned reservation-evidence outbox event containing the instruction ID, line UUID, reservation UUID, per-LOT allocation UUID, MDM item UUID, WMS warehouse UUID plus company/code, ERP LOT UUID/number, exact base UOM and allocated quantity. MES should persist the event idempotently only against an explicit, previously established MES Shipment correlation and verify every field against its warehouse projection and shipment allocation. Missing, ambiguous or conflicting shipment mapping rejects the evidence.
+- The exact correlation-creation handshake remains an implementation prerequisite: there is no current ERP→MES event/API that creates or returns the MES Shipment key. Item/LOT/quantity similarity is not sufficient to select a shipment. No arbitrary auto-match or manual mapping authority is enabled by this approval.
+
+### Remaining deployment and dispatch gates
+
+- ERP reservation outbox production, MES authenticated ingestion and WMS UUID projection are not wired across repositories. P61's synthetic mTLS helper is not registered as an application listener.
+- Certificate issuer/identity and rotation, listener ownership/network placement, WMS pre-dispatch acknowledgment, and unknown-outcome/reconciliation policy require the service/platform owners.
+- ERP #11's JWT-only `begin-dispatch` remains fail-closed. No WMS physical operation, ERP inventory/ledger, operational certificate, DB, deployment or main branch was changed.
