@@ -118,6 +118,11 @@ test('same instruction version with changed payload conflicts; newer versions ap
   const base = makeEvent()
   const first = await request(base, global.erpIdentity)
   assert.equal(first.status, 200)
+  const sameVersionReplay = { ...base, id: randomUUID(), time: new Date(Date.now() + 1000).toISOString() }
+  const replayResult = await request(sameVersionReplay, global.erpIdentity)
+  assert.equal(replayResult.status, 200)
+  assert.equal(replayResult.body.outcome, 'duplicate')
+  assert.equal(replayResult.body.correlationId, first.body.correlationId)
   const changed = { ...base, id: randomUUID(), data: { ...base.data, lines: [{ ...base.data.lines[0], quantity: '13.000' }] } }
   const conflict = await request(changed, global.erpIdentity)
   assert.equal(conflict.status, 409)
