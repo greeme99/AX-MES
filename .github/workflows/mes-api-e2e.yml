@@ -87,6 +87,9 @@ jobs:
       - name: P57 additive reservation schema preserves P54 HOLD evidence
         if: matrix.suite == 'p57-shipment-reservation' && github.base_ref == 'feat/p56-shipment-reservation-protocol'
         run: bash test/p57-shipment-reservation-migration.sh
+      - name: P60 additive ERP evidence migration preserves P57 reservation and HOLD rows
+        if: matrix.suite == 'p57-shipment-reservation' && github.base_ref == 'feat/p57-internal-shipment-reservation-state'
+        run: bash test/p60-erp-allocation-evidence-migration.sh
       - name: P36 additive equipment reference migration preserves existing data
         if: matrix.suite == 'p36-equipment-items' && github.base_ref == 'feat/p35-quality-issue-views'
         run: bash test/p36-equipment-item-reference-migration.sh
