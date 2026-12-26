@@ -1,25 +1,67 @@
 # AX-MES
 
-AX-MES는 전자부품·소형전자제품 제조현장의 생산실적, 설비, 품질(SPC/불량), 추적성 및 KPI 관제를 통합 관리하는 MES(Manufacturing Execution System) 포털이다.
+전자부품·소형전자제품 제조현장의 생산, 품질, 설비, LOT 추적, 물류 및 운영 지표를 다루는 MES 포털입니다.
 
-## 구성 및 스택
+## 저장소 구성
 
-| 항목 | 구성 |
-|---|---|
-| Backend API | `api/` (NestJS 10 · TypeScript · Prisma 5 · Socket.io `/kpi`, `:4000`) |
-| Frontend Web | `mes-portal/` (Next.js 14 App Router · Tailwind CSS · shadcn/ui, `:3000`) |
-| Database | PostgreSQL (`:15432`, `mes_db`) |
-| Master Sync | MDM 품목(`mdmItemId` 이중 키)·EBOM 수신, HRP 작업자(`Operator`) 수신, QMS G10 불량코드·검사특성 마스터 수신 |
-| Cross-Domain | PLM 리비전 릴리즈 수신, FPnMRP 공정자원(`ProductionLine`·`Facility`) 연계 |
+| 경로 | 역할 | 주요 기술 |
+| --- | --- | --- |
+| api/ | MES REST API, 인증, 생산·품질·물류 처리, KPI WebSocket | NestJS 10, Prisma 5, PostgreSQL 16, Socket.IO |
+| mes-portal/ | 현장 및 관리자 웹 화면 | Next.js 16, React 19, Tailwind CSS |
+| api-ai/ | 별도 AI 품질 API 시제품 | FastAPI |
+| docs/ | 현장 시나리오, 연계 계약, E2E 근거 | Markdown |
 
-## 실행 및 검증
+기본 로컬 포트는 포털 3000, API 4000, PostgreSQL 5432입니다. API 문서는 http://localhost:4000/api/docs, 공개 생존 확인은 http://localhost:4000/api/health/ping에서 볼 수 있습니다.
 
-```bash
-# 1. 백엔드 API (:4000)
-cd api && npm install && npm run start:dev
+## 구현 범위와 상태
 
-# 2. 프론트엔드 포털 (:3000)
-cd mes-portal && npm install && npm run dev
-```
+작업지시·공정실적·자재투입, 검사·NCR·LOT 추적, 설비·유지보수, 재고·이동·출하 조회, 제조 기준정보, KPI·알람 등의 화면과 API가 있습니다. 메뉴에는 실제 업무 화면과 별칭, 아직 계약이 필요한 안내 화면이 함께 있으므로 메뉴가 열린다는 사실만으로 해당 업무의 구현 또는 운영 연동 완료를 뜻하지 않습니다.
 
-상세 구현 인덱스 및 API 매핑은 `CLAUDE.md`와 `docs/`를 참고한다.
+ERP 생산완료 전달·대사 및 출하지시·LOT 예약 증거 연계는 멱등성, 권한, mTLS 수신, 순서 역전과 실패 차단을 격리된 합성 데이터로 검증했습니다. 출하 HOLD와 내부 예약 상태도 실물 출고·재고·회계 전표와 분리되어 있습니다. 실제 ERP/WMS 운영 연결, MES Shipment ID의 ERP 예약 전달, 창고 기준정보 투영, WMS 출고 전 확인, 운영 인증서·환경 설정 및 실데이터 E2E는 별도의 연결 작업이 필요합니다. 고객 기준정보의 원천은 ERP/MDM 계약에 따라 확정해야 합니다. 현재 코드나 합성 테스트를 운영 물리 출하 승인으로 해석하지 마세요.
+
+## 로컬 실행
+
+Node.js 20 이상, npm, Docker 및 Docker Compose가 필요합니다. 아래 Compose의 DB 계정과 비밀번호는 로컬 개발 예시이므로 운영에 사용하지 마세요.
+
+~~~bash
+# 저장소 루트에서 로컬 PostgreSQL만 실행
+docker compose up -d postgres
+
+# 터미널 1: API. api/.env의 JWT_SECRET 등은 로컬 전용 값으로 설정
+cp api/.env.example api/.env
+cd api
+npm ci
+npx prisma generate
+npx prisma migrate deploy
+npm run start:dev
+~~~
+
+포털은 두 모드 중 하나로 실행합니다.
+
+~~~bash
+# 터미널 2: API에 접속하지 않는 읽기 전용 데모
+cd mes-portal
+npm ci
+NEXT_PUBLIC_DEMO_MODE=true npm run dev
+
+# 실제 로컬 API 연결은 .env.local.example을 .env.local로 복사해
+# NEXT_PUBLIC_API_URL, NEXTAUTH_SECRET 및 인증 설정을 확인한 뒤
+# NEXT_PUBLIC_DEMO_MODE=false로 실행
+~~~
+
+데모 데이터는 실제 운영 DB나 ERP/WMS 상태를 보여주지 않습니다. 실모드에서는 API 주소와 유효한 인증 구성이 필요하며, 연결 실패를 데모 성공으로 바꾸지 않습니다. 운영 DB에는 로컬 예시 계정, 샘플 시드, 스키마 강제 동기화를 적용하지 마세요.
+
+## 검증
+
+~~~bash
+cd api && npm run build && npm run test:e2e
+cd mes-portal && npm run build && npm run test:contract
+~~~
+
+위 명령은 기본 빌드·계약 테스트의 시작점입니다. 브라우저와 격리 PostgreSQL이 필요한 전체 현장 E2E, ERP↔MES 합성 HTTP/mTLS 시험은 .github/workflows/ 및 docs/의 시나리오별 절차를 참고하세요. 테스트 통과는 운영 Keycloak, ERP/WMS, 실제 재고·전표 또는 물리 출하 검증을 대신하지 않습니다.
+
+- 현장 흐름: [E2E 시나리오북](docs/E2E_시나리오북.md), [현장 플레이북](docs/P34_현장플레이북_E2E.md)
+- 출하 안전 경계: [HOLD 결정](docs/P54_SHIPMENT_HOLD_DECISION_AND_SCOPE.md), [예약 상태](docs/P57_INTERNAL_SHIPMENT_RESERVATION_STATE.md), [ERP 출하지시 상관 투영](docs/P63_ERP_출하지시_MES_상관투영.md)
+- 인증 및 운영 선행 조건: [OIDC 합성 E2E](docs/P53_OIDC_합성인증_E2E.md), [시스템 운영 진단](docs/P48_시스템_운영_진단_E2E.md)
+
+상세 API와 화면 매핑은 [구현 인덱스](docs/IMPLEMENTATION_INDEX.md) 및 [CLAUDE.md](CLAUDE.md)를 참고하세요.
