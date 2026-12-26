@@ -357,18 +357,36 @@ export class MachineService {
     })
     return events
   }
-  async listEquipmentItemReferences(query?: { machineId?: string; kind?: EquipmentItemReferenceKind; activeOnly?: boolean }) {
+  async listEquipmentItemReferences(query?: { machineId?: string; kind?: EquipmentItemReferenceKind; activeOnly?: boolean; search?: string; page?: number; limit?: number }) {
     if (query?.kind && !Object.values(EquipmentItemReferenceKind).includes(query.kind)) throw new BadRequestException('지원하지 않는 기준 연결 유형입니다.')
-    return this.prisma.equipmentItemReference.findMany({
-      where: { machineId: query?.machineId || undefined, kind: query?.kind, ...(query?.activeOnly ? { isActive: true } : {}) },
-      include: {
-        machine: { select: { id: true, machineCode: true, name: true, isActive: true, workCenter: { select: { id: true, code: true, name: true, isActive: true } } } },
-        item: { select: { id: true, itemCode: true, name: true, itemType: true, unit: true, isActive: true } },
-        maintenanceRequest: { select: { id: true, pmNumber: true, title: true, status: true, machineId: true } },
-      },
-      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-      take: 500,
-    })
+    const paginated = query?.page !== undefined || query?.limit !== undefined
+    if (paginated && (query?.page === undefined || query?.limit === undefined || !Number.isSafeInteger(query.page) || query.page < 1 || query.page > 1000000 || !Number.isInteger(query.limit) || query.limit < 1 || query.limit > 100)) {
+      throw new BadRequestException('page와 limit을 함께 지정해야 하며 page는 양의 정수, limit은 1~100이어야 합니다.')
+    }
+    const search = query?.search?.trim()
+    const where: Prisma.EquipmentItemReferenceWhereInput = {
+      machineId: query?.machineId || undefined,
+      kind: query?.kind,
+      ...(query?.activeOnly ? { isActive: true } : {}),
+      ...(search ? { item: { OR: [{ itemCode: { contains: search, mode: 'insensitive' } }, { name: { contains: search, mode: 'insensitive' } }] } } : {}),
+    }
+    const include = {
+      machine: { select: { id: true, machineCode: true, name: true, isActive: true, workCenter: { select: { id: true, code: true, name: true, isActive: true } } } },
+      item: { select: { id: true, itemCode: true, name: true, itemType: true, unit: true, isActive: true } },
+      maintenanceRequest: { select: { id: true, pmNumber: true, title: true, status: true, machineId: true } },
+    } as const
+    const orderBy = [{ updatedAt: 'desc' as const }, { id: 'asc' as const }]
+    if (paginated) {
+      const page = query!.page!, limit = query!.limit!
+      const [data, total] = await this.prisma.$transaction([
+        this.prisma.equipmentItemReference.findMany({ where, include, orderBy, skip: (page - 1) * limit, take: limit }),
+        this.prisma.equipmentItemReference.count({ where }),
+      ])
+      return new PagedResult(data, total, page, limit)
+    }
+    // Keep the original array response for existing P36 callers. New callers
+    // opt into an exact count and bounded page by supplying page + limit.
+    return this.prisma.equipmentItemReference.findMany({ where, include, orderBy, take: 500 })
   }
 
   async getEquipmentItemReferenceHistory(id: string) {

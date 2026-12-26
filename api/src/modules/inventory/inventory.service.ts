@@ -2,6 +2,7 @@
 import { Injectable, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common'
 import { createHash } from 'node:crypto'
 import { Prisma } from '@prisma/client'
+import { PagedResult } from '../../common/response/paged-result'
 import { PrismaService } from '../../prisma/prisma.service'
 import { serializable } from '../../common/db/serializable'
 import { AlarmService } from '../alarm/alarm.service'
@@ -29,17 +30,29 @@ export class InventoryService {
   ) {}
 
   // ── 재고 목록 ─────────────────────────────────────────────
-  async findStocks(opts?: { q?: string; locationCode?: string; shortageOnly?: boolean }) {
-    const stocks = await this.prisma.inventoryStock.findMany({
-      where: {
-        locationCode: opts?.locationCode || undefined,
-        item: opts?.q
-          ? { OR: [{ itemCode: { contains: opts.q, mode: 'insensitive' } }, { name: { contains: opts.q, mode: 'insensitive' } }] }
-          : undefined,
-      },
-      select: STOCK_SELECT,
-      orderBy: [{ item: { itemCode: 'asc' } }, { locationCode: 'asc' }],
-    })
+  async findStocks(opts?: { q?: string; itemId?: string; locationCode?: string; shortageOnly?: boolean; page?: number; limit?: number }) {
+    const paginated = opts?.page !== undefined || opts?.limit !== undefined
+    if (paginated && (opts?.page === undefined || opts?.limit === undefined || !Number.isSafeInteger(opts.page) || opts.page < 1 || opts.page > 1000000 || !Number.isInteger(opts.limit) || opts.limit < 1 || opts.limit > 100)) {
+      throw new BadRequestException('page와 limit을 함께 지정해야 하며 page는 양의 정수, limit은 1~100이어야 합니다.')
+    }
+    if (paginated && opts?.shortageOnly) throw new BadRequestException('shortageOnly와 page 조회는 함께 사용할 수 없습니다.')
+    const where: Prisma.InventoryStockWhereInput = {
+      itemId: opts?.itemId || undefined,
+      locationCode: opts?.locationCode || undefined,
+      item: opts?.q
+        ? { OR: [{ itemCode: { contains: opts.q.trim(), mode: 'insensitive' } }, { name: { contains: opts.q.trim(), mode: 'insensitive' } }] }
+        : undefined,
+    }
+    const orderBy = [{ item: { itemCode: 'asc' as const } }, { locationCode: 'asc' as const }, { lotNo: 'asc' as const }, { id: 'asc' as const }]
+    if (paginated) {
+      const page = opts!.page!, limit = opts!.limit!
+      const [stocks, total] = await this.prisma.$transaction([
+        this.prisma.inventoryStock.findMany({ where, select: STOCK_SELECT, orderBy, skip: (page - 1) * limit, take: limit }),
+        this.prisma.inventoryStock.count({ where }),
+      ])
+      return new PagedResult(stocks.map((s) => this._formatStock(s)), total, page, limit)
+    }
+    const stocks = await this.prisma.inventoryStock.findMany({ where, select: STOCK_SELECT, orderBy })
     const rows = stocks.map((s) => this._formatStock(s))
     return opts?.shortageOnly ? rows.filter((r) => r.isShortage) : rows
   }
