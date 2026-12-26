@@ -36,15 +36,15 @@ CREATE TABLE "ErpShipmentInstructionCorrelationLine" (
 
 CREATE UNIQUE INDEX "ErpShipmentInstructionCorrelation_eventId_key"
   ON "ErpShipmentInstructionCorrelation"("eventId");
-CREATE UNIQUE INDEX "ErpShipmentInstructionCorrelation_instruction_version_key"
+CREATE UNIQUE INDEX "ErpShipmentInstructionCorrelation_erpShipmentInstructionId_version_key"
   ON "ErpShipmentInstructionCorrelation"("erpShipmentInstructionId", "version");
-CREATE INDEX "ErpShipmentInstructionCorrelation_company_warehouse_idx"
+CREATE INDEX "ErpShipmentInstructionCorrelation_companyCode_warehouseCode_idx"
   ON "ErpShipmentInstructionCorrelation"("companyCode", "warehouseCode");
 CREATE INDEX "ErpShipmentInstructionCorrelation_salesOrderId_idx"
   ON "ErpShipmentInstructionCorrelation"("salesOrderId");
 CREATE INDEX "ErpShipmentInstructionCorrelation_receivedAt_idx"
   ON "ErpShipmentInstructionCorrelation"("receivedAt");
-CREATE UNIQUE INDEX "ErpShipmentInstructionCorrelationLine_correlation_line_key"
+CREATE UNIQUE INDEX "ErpShipmentInstructionCorrelationLine_correlationId_erpLineId_key"
   ON "ErpShipmentInstructionCorrelationLine"("correlationId", "erpLineId");
 CREATE INDEX "ErpShipmentInstructionCorrelationLine_erpLineId_idx"
   ON "ErpShipmentInstructionCorrelationLine"("erpLineId");
