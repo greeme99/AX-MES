@@ -115,7 +115,7 @@ test('trusted ERP instruction creates an immutable source correlation only; dupl
 })
 
 test('same instruction version with changed payload conflicts; newer versions append and older versions are stale', async () => {
-  const base = makeEvent()
+  const base = makeEvent({ instruction: randomUUID() })
   const first = await request(base, global.erpIdentity)
   assert.equal(first.status, 200)
   const sameVersionReplay = { ...base, id: randomUUID(), time: new Date(Date.now() + 1000).toISOString() }
