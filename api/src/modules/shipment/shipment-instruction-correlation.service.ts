@@ -86,7 +86,7 @@ export class ShipmentInstructionCorrelationService {
       specversion: '1.0', id: eventId, source, type: EVENT_TYPE, time: input.time, datacontenttype: 'application/json',
       data: { shipmentInstructionId: instructionId, shipmentInstructionNo: number, version: raw.version, companyCode, warehouseCode, salesOrderId, requestedShipAt: raw.requestedShipAt, lines },
     }
-    const hash = createHash('sha256').update(stable(event)).digest('hex')
+    const hash = createHash('sha256').update(stable({ type: event.type, source: event.source, data: event.data })).digest('hex')
     return { event, hash }
   }
 
