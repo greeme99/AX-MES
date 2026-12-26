@@ -94,8 +94,8 @@ export class ShipmentInstructionCorrelationService {
     const { event, hash } = this.normalize(input)
     const data = event.data
     return this.prisma.$transaction(async tx => {
-      await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', 'erp-instruction:' + data.shipmentInstructionId)
-      await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', 'erp-instruction-event:' + event.id)
+      await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text AS locked', 'erp-instruction:' + data.shipmentInstructionId)
+      await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text AS locked', 'erp-instruction-event:' + event.id)
       const byEvent = await tx.erpShipmentInstructionCorrelation.findUnique({ where: { eventId: event.id } })
       if (byEvent) {
         if (byEvent.payloadHash !== hash) throw new ConflictException('동일 ERP event ID에 다른 출하지시 payload가 도착했습니다.')
