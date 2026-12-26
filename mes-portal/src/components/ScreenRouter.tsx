@@ -53,6 +53,7 @@ const LineAuditObservationScreen = lazy(() => import('@/components/screens/LineA
 const PlanningMasterScreen = lazy(() => import('@/components/screens/PlanningMasterScreen'))
 const PlanExceptionScreen = lazy(() => import('@/components/screens/PlanExceptionScreen'))
 const ResourceOperationsScreen = lazy(() => import('@/components/screens/ResourceOperationsScreen'))
+const SystemStatusScreen = lazy(() => import('@/components/screens/SystemStatusScreen'))
 
 // screenId → 컴포넌트 매핑 테이블
 // menu-data.ts의 item.id 와 1:1 매핑 — 새 화면 추가 시 여기에만 등록
@@ -92,6 +93,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'prod-003': () => <PlanExceptionScreen mode="control" />,
   'prod-004': () => <PlanExceptionScreen mode="problems" />,
   'mrm-042': ResourceOperationsScreen, // 자원/달력/WO가 연결된 조정 초안의 읽기 전용 근거 조회
+  'mrm-040': SystemStatusScreen, // 모드/세션/API ping 진단만; 설정 변경 없음
 
   // ── Step 2: 품질검사 ──────────────────────────────
   'mfgq-001':  QualityInspectionScreen,  // 공정검사
