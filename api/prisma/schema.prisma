@@ -1466,20 +1466,27 @@ model DemandForecastDraftHistory {
 
 /// Internal line/LOT allocation snapshot. No WMS or ERP endpoint writes this model yet.
 model ShipmentLineAllocation {
-  id                 String   @id @default(cuid())
-  erpShipmentLineId  String   @db.Uuid
-  shipment           Shipment @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
-  shipmentId         String
-  itemId             String
-  lotNo              String
-  uom                String
-  allocatedQty       Decimal  @db.Decimal(15, 3)
-  createdAt          DateTime @default(now())
-  reservations       ShipmentIssueReservation[]
+  id                   String   @id @default(cuid())
+  erpShipmentLineId    String   @db.Uuid
+  erpReservationId     String?  @db.Uuid
+  erpLotAllocationId   String?  @unique @db.Uuid
+  erpLotId             String?  @db.Uuid
+  erpItemId            String?  @db.Uuid
+  erpWarehouseCode     String?
+  erpLotReservedQty    Decimal? @db.Decimal(15, 3)
+  shipment             Shipment @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  shipmentId           String
+  itemId               String
+  lotNo                String
+  uom                  String
+  allocatedQty         Decimal  @db.Decimal(15, 3)
+  createdAt            DateTime @default(now())
+  reservations         ShipmentIssueReservation[]
 
   @@unique([erpShipmentLineId, shipmentId])
   @@index([shipmentId, lotNo])
   @@index([erpShipmentLineId])
+  @@index([erpReservationId])
 }
 
 /// Internal reservation ledger. It is not connected to the real ERP/WMS issue path.

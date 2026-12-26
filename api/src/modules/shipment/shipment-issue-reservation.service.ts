@@ -76,38 +76,67 @@ export class ShipmentIssueReservationService {
     if (!UUID.test(requestId) || !UUID.test(normalizedInput.erpShipmentLineId)) throw new BadRequestException('요청 및 ERP 출하 라인 ID는 UUID여야 합니다.')
     const quantity = this.quantity(input.quantity)
     if (!normalizedInput.itemId || !normalizedInput.lotNo || !normalizedInput.uom) throw new BadRequestException('품목, LOT, UOM이 필요합니다.')
-    const canonical = JSON.stringify({
-      allocationId: normalizedInput.allocationId,
-      erpShipmentLineId: normalizedInput.erpShipmentLineId,
-      itemId: normalizedInput.itemId,
-      lotNo: normalizedInput.lotNo,
-      quantity: quantity.toFixed(3),
-      uom: normalizedInput.uom,
-    })
-    const requestPayloadHash = createHash('sha256').update(canonical).digest('hex')
     let expiredLeaseRecorded = false
     const result = await this.prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${requestId}, 0))::text AS locked`
-      const replay = await tx.shipmentIssueReservation.findUnique({ where: { requestId } })
-      if (replay) {
-        if (replay.requestPayloadHash !== requestPayloadHash) throw new ConflictException('동일 요청 ID에 다른 출고 예약 payload가 사용되었습니다.')
-        return replay
-      }
       const locked = await this.lockAllocation(tx, normalizedInput.allocationId)
       if (!locked) throw new NotFoundException('ERP 출하 라인 LOT 배정을 찾을 수 없습니다.')
       const allocation = await tx.shipmentLineAllocation.findUnique({ where: { id: normalizedInput.allocationId } })
       const shipment = await tx.shipment.findUnique({ where: { id: locked.shipmentId } })
       if (!allocation || !shipment) throw new NotFoundException('출하 배정을 찾을 수 없습니다.')
+      const itemRows = await tx.$queryRaw<Array<{ id: string; mdmItemId: string | null; unit: string; isActive: boolean }>>`
+        SELECT "id", "mdmItemId", "unit", "isActive"
+        FROM "Item" WHERE "id" = ${allocation.itemId} FOR SHARE
+      `
+      const item = itemRows[0]
+      if (
+        !item ||
+        !item.isActive ||
+        !item.mdmItemId ||
+        !allocation.erpItemId ||
+        item.mdmItemId.toLowerCase() !== allocation.erpItemId.toLowerCase() ||
+        !UUID.test(allocation.erpItemId) ||
+        !allocation.erpReservationId ||
+        !allocation.erpLotAllocationId ||
+        !allocation.erpLotId ||
+        !allocation.erpWarehouseCode?.trim() ||
+        !allocation.erpLotReservedQty ||
+        !allocation.erpLotReservedQty.equals(allocation.allocatedQty)
+      ) throw new ConflictException('인증된 ERP 예약/LOT 배정 증거가 누락되었거나 MES MDM 품목·수량과 다릅니다.')
+      if (item.unit.trim().toUpperCase() !== allocation.uom.trim().toUpperCase()) {
+        throw new ConflictException('ERP MDM 기본 UOM과 MES 품목 UOM이 일치하지 않습니다.')
+      }
+      const canonical = JSON.stringify({
+        allocationId: normalizedInput.allocationId,
+        erpShipmentLineId: normalizedInput.erpShipmentLineId,
+        erpReservationId: allocation.erpReservationId.toLowerCase(),
+        erpLotAllocationId: allocation.erpLotAllocationId.toLowerCase(),
+        erpLotId: allocation.erpLotId.toLowerCase(),
+        erpItemId: allocation.erpItemId.toLowerCase(),
+        erpWarehouseCode: allocation.erpWarehouseCode.trim(),
+        erpLotReservedQty: allocation.erpLotReservedQty.toFixed(3),
+        itemId: normalizedInput.itemId,
+        lotNo: normalizedInput.lotNo,
+        quantity: quantity.toFixed(3),
+        uom: normalizedInput.uom,
+      })
+      const requestPayloadHash = createHash('sha256').update(canonical).digest('hex')
+      const replay = await tx.shipmentIssueReservation.findUnique({ where: { requestId } })
+      if (replay) {
+        if (replay.requestPayloadHash !== requestPayloadHash) throw new ConflictException('동일 요청 ID에 다른 ERP 예약 증거 또는 출고 payload가 사용되었습니다.')
+        return replay
+      }
       if (
         allocation.erpShipmentLineId.toLowerCase() !== normalizedInput.erpShipmentLineId ||
         allocation.itemId !== normalizedInput.itemId ||
         allocation.lotNo !== normalizedInput.lotNo ||
-        allocation.uom !== normalizedInput.uom ||
+        allocation.uom.trim().toUpperCase() !== normalizedInput.uom.toUpperCase() ||
+        item.id !== normalizedInput.itemId ||
         shipment.itemId !== normalizedInput.itemId ||
         shipment.lotId !== normalizedInput.lotNo
-      ) throw new ConflictException('ERP 라인, 품목, UOM, LOT 배정이 정확히 일치하지 않습니다.')
+      ) throw new ConflictException('ERP 라인, canonical MDM 품목, UOM, LOT 배정이 정확히 일치하지 않습니다.')
       if (shipment.status === 'COMPLETED' || shipment.status === 'CANCELLED') throw new ConflictException('완료 또는 취소 출하는 예약할 수 없습니다.')
-      if (quantity.gt(allocation.allocatedQty)) throw new ConflictException('예약 수량이 LOT 배정 수량을 초과합니다.')
+      if (quantity.gt(allocation.allocatedQty)) throw new ConflictException('예약 수량이 ERP LOT 배정 수량을 초과합니다.')
       const hold = await tx.shipmentHold.findFirst({
         where: { shipmentId: shipment.id, lotNo: allocation.lotNo, status: 'ACTIVE' },
       })
@@ -132,7 +161,7 @@ export class ShipmentIssueReservationService {
         _sum: { quantity: true },
       })
       const committed = aggregate._sum.quantity || new Prisma.Decimal(0)
-      if (committed.plus(quantity).gt(allocation.allocatedQty)) throw new ConflictException('확정 출고 누계가 LOT 배정 수량을 초과합니다.')
+      if (committed.plus(quantity).gt(allocation.allocatedQty)) throw new ConflictException('확정 출고 누계가 ERP LOT 배정 수량을 초과합니다.')
       const reservation = await tx.shipmentIssueReservation.create({
         data: {
           allocationId: allocation.id,

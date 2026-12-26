@@ -54,3 +54,11 @@ MES의 allocation row와 parent Shipment row를 같은 순서로 잠가 HOLD 및
 ## 구현 및 검증 상태
 
 P57 branch에 additive Prisma 모델/migration, reservation service, P54 HOLD create와 공유하는 parent Shipment row lock, append-only transition history, synthetic PostgreSQL targeted E2E를 추가했다. 새 HTTP route와 실제 ERP/WMS/재고/전표 경로 연결은 없다. 본문에 적은 runtime 시나리오는 PR CI 검증 중이며 성공 확인 전까지 통과로 보고하지 않는다. 운영 DB·WMS·ERP·재고·전표·배포·main은 변경하지 않았다.
+
+## P60 verified ERP evidence snapshot
+
+- The existing MDM consumer stores event `data.id` in MES `Item.mdmItemId`; ERP's MDM consumer stores the same canonical UUID in `erp.item_references.item_id`. MES `Item.id` is a separate local CUID and must not be used as ERP `item_id`.
+- P60 adds nullable, all-or-none evidence columns to `ShipmentLineAllocation`: ERP reservation header UUID, per-LOT allocation UUID, ERP LOT UUID, ERP item UUID, warehouse code and child allocation quantity. Existing rows remain unchanged and remain visibly unverified.
+- MES reserve checks the stored ERP item UUID against the locked Item's current `mdmItemId`, exact MDM/local UOM and child quantity against the allocation amount. It includes the immutable ERP evidence in the idempotency hash. Missing or inconsistent evidence is rejected; same-key evidence changes conflict.
+- No HTTP/import endpoint accepts these values. Allocation evidence remains internal and must come from a future authenticated service handoff. Synthetic tests seed an isolated row; they do not prove that an external caller authenticated or that a real ERP response was received.
+- P60 still does not establish mTLS, compare the ERP warehouse against an MES warehouse master (none exists on Shipment), or bridge ERP HOLD state to physical WMS dispatch. Those require an authenticated caller and integration protocol before production use.
