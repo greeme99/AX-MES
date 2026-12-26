@@ -58,9 +58,9 @@ export class ShipmentIssueReservationService {
       ...input,
       requestId,
       erpShipmentLineId: input.erpShipmentLineId.toLowerCase(),
-      itemId: input.itemId?.trim(),
-      lotNo: input.lotNo?.trim(),
-      uom: input.uom?.trim(),
+      itemId: typeof input.itemId === 'string' ? input.itemId.trim() : '',
+      lotNo: typeof input.lotNo === 'string' ? input.lotNo.trim() : '',
+      uom: typeof input.uom === 'string' ? input.uom.trim() : '',
     }
     if (!UUID.test(requestId) || !UUID.test(normalizedInput.erpShipmentLineId)) throw new BadRequestException('요청 및 ERP 출하 라인 ID는 UUID여야 합니다.')
     const quantity = this.quantity(input.quantity)
