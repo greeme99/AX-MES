@@ -983,6 +983,15 @@ enum ShipmentHoldStatus {
   RELEASED
 }
 
+enum ShipmentIssueReservationStatus {
+  RESERVED
+  DISPATCH_STARTED
+  COMMITTED
+  CANCELLED
+  EXPIRED
+  RECONCILIATION_REQUIRED
+}
+
 model Shipment {
   id           String         @id @default(cuid())
   shipmentId   String         @unique       // SHP-000001
@@ -1000,6 +1009,7 @@ model Shipment {
   status       ShipmentStatus @default(PLANNED)
   delayReason  String?
   holds        ShipmentHold[]
+  issueAllocations ShipmentLineAllocation[]
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
@@ -1451,4 +1461,64 @@ model DemandForecastDraftHistory {
   afterJson Json
   createdAt DateTime @default(now())
   @@index([targetType, targetId, createdAt])
+}
+
+
+/// Internal line/LOT allocation snapshot. No WMS or ERP endpoint writes this model yet.
+model ShipmentLineAllocation {
+  id                 String   @id @default(cuid())
+  erpShipmentLineId  String   @db.Uuid
+  shipment           Shipment @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  shipmentId         String
+  itemId             String
+  lotNo              String
+  uom                String
+  allocatedQty       Decimal  @db.Decimal(15, 3)
+  createdAt          DateTime @default(now())
+  reservations       ShipmentIssueReservation[]
+
+  @@unique([erpShipmentLineId, shipmentId])
+  @@index([shipmentId, lotNo])
+  @@index([erpShipmentLineId])
+}
+
+/// Internal reservation ledger. It is not connected to the real ERP/WMS issue path.
+model ShipmentIssueReservation {
+  id                       String                           @id @default(cuid())
+  allocation               ShipmentLineAllocation           @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+  allocationId             String
+  requestId                String                           @unique @db.Uuid
+  requestPayloadHash       String                           @db.Char(64)
+  reservationToken         String                           @unique @db.Uuid
+  quantity                 Decimal                          @db.Decimal(15, 3)
+  uom                      String
+  status                   ShipmentIssueReservationStatus   @default(RESERVED)
+  leaseExpiresAt           DateTime
+  dispatchStartedAt        DateTime?
+  committedAt              DateTime?
+  issueReference           String?                          @unique
+  cancelledAt              DateTime?
+  cancellationReason       String?
+  cancelledBySub           String?
+  resolutionEvidenceRef    String?
+  createdAt                DateTime                         @default(now())
+  updatedAt                DateTime                         @updatedAt
+  history                  ShipmentIssueReservationHistory[]
+
+  @@index([allocationId, status])
+  @@index([status, leaseExpiresAt])
+}
+
+/// Append-only record of internal reservation transitions.
+model ShipmentIssueReservationHistory {
+  id             String                    @id @default(cuid())
+  reservation    ShipmentIssueReservation  @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  reservationId  String
+  action         String
+  actorType      String
+  actorId        String?
+  details        Json?
+  createdAt      DateTime                  @default(now())
+
+  @@index([reservationId, createdAt])
 }

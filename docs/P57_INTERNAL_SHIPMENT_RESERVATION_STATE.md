@@ -30,15 +30,15 @@ MES의 allocation row와 parent Shipment row를 같은 순서로 잠가 HOLD 및
 - multi-LOT lock은 allocation ID 정렬 순서로 취득해 교착을 줄인다.
 - 예약·취소·확정·거절은 actor/request/allocation/result/time을 기록한다. secret이나 외부로 보낼 품질 사유 원문은 기록하지 않는다.
 
-## HOLD와 WMS handoff 경합: 정책 결정 필요
+## 승인안 A와 WMS handoff 한계
 
-WMS가 실물 이동 전에 dispatch-start handshake를 보내야 MES가 RESERVED와 실물 착수 경계를 구분할 수 있다. 현재 그런 WMS caller/API는 확인되지 않았으므로 구현하거나 물리 차단을 주장하지 않는다. DISPATCH_STARTED 전후의 신규 품질 HOLD 우선순위는 아직 현업 결정 전이다.
+사용자가 승인한 우선순위는 A다. WMS가 실물 이동 전에 dispatch-start handshake를 보내야 MES가 RESERVED와 실물 착수 경계를 구분할 수 있지만, 현재 WMS caller/API는 확인되지 않았다.
 
-**권고안 A (기본 제안)**: RESERVED 상태이고 dispatch-start가 아직 없을 때 새 HOLD 요청이 오면, 같은 transaction에서 reservation을 취소하고 HOLD 사유를 보존해 등록한다. 이후 dispatch-start는 거부된다. 이미 DISPATCH_STARTED인 요청에는 HOLD 요청을 별도 보류 상태로 기록하고 즉시 신규/추가 출고를 막으며, 진행 중 물량은 ERP/WMS 대사 대상으로 남긴다. 물리 이동이 이미 시작된 건을 취소했다고 표시하지 않는다.
+- RESERVED 상태에서 새 HOLD 요청이 오면 같은 transaction에서 예약을 취소하고 HOLD 사유를 기록한다. 이후 beginDispatch는 거부된다.
+- DISPATCH_STARTED 이후 새 HOLD 요청은 active HOLD 원장에 기록하고 reservation을 RECONCILIATION_REQUIRED로 바꾼다. 재시도/후속 출고는 차단하며, 이미 시작된 물리 이동을 취소했다고 표시하지 않는다.
+- 결과 불명은 대사 전까지 차단한다. ERP issue reference가 확인되면 confirm, WMS 미이동과 ERP 미반영이 모두 확인되면 양의 증거 참조를 갖고 cancel/expire한다.
 
-**옵션 B**: 진행 중 reservation이 있는 allocation에 대한 새 HOLD는 즉시 HOLD ledger에 추가하지 않고, 별도 pending-request로 보존해 dispatch-start/취소 결과를 확인한 뒤 활성 HOLD로 승격한다. 처리 지연은 늘지만 동시에 active HOLD와 이미 시작된 출고가 공존하는 의미를 줄인다.
-
-A/B 중 실제 운영 우선순위를 확정하지 않은 상태에서는 이 경합을 기능으로 구현하지 않는다. 기존 P54 hold를 숨기거나 reservation token만 믿고 dispatch를 승인하지 않는다.
+이 상태 전이는 WMS의 물리 호출과 원자적이지 않다. 따라서 실제 물리 차단을 주장하려면 pre-dispatch WMS caller와 handoff 확인이 필요하다. 기존 P54 hold를 숨기거나 예약 token만으로 출고를 승인하지 않는다.
 
 ## 합성 PostgreSQL targeted E2E 계획
 
@@ -51,6 +51,6 @@ A/B 중 실제 운영 우선순위를 확정하지 않은 상태에서는 이 �
 7. positive no-issue evidence를 가진 cancel은 idempotent; confirm은 ERP issue reference에 대해 idempotent.
 8. demo/read-only에는 실제 서비스 호출 없음; 본 PR에는 HTTP route 및 실제 WMS integration 없음.
 
-## 현재 결과
+## 구현 및 검증 상태
 
-이 PR은 정책 선택 전의 설계 문서만 포함한다. PostgreSQL schema, TypeScript service, migrations, runtime tests는 아직 변경하지 않았고 targeted E2E를 실행하지 않았다. 승인된 안전 구현을 위해서는 HOLD-vs-dispatch-start A/B 결정을 먼저 확정해야 한다. 운영 DB·WMS·ERP·재고·전표·배포·main은 변경하지 않았다.
+P57 branch에 additive Prisma 모델/migration, reservation service, P54 HOLD create와 공유하는 parent Shipment row lock, append-only transition history, synthetic PostgreSQL targeted E2E를 추가했다. 새 HTTP route와 실제 ERP/WMS/재고/전표 경로 연결은 없다. 본문에 적은 runtime 시나리오는 PR CI 검증 중이며 성공 확인 전까지 통과로 보고하지 않는다. 운영 DB·WMS·ERP·재고·전표·배포·main은 변경하지 않았다.
