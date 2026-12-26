@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflow, auth, oidc, p54-shipment-hold, p57-shipment-reservation, p61-erp-evidence-mtls, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p33-release-candidate, p36-equipment-items, p37-master-selectors, p47-spare-stock, p48-system-status, p49-kpi-thresholds, p50-kpi-integrity]
+        suite: [workflow, p63-erp-instruction-correlation, auth, oidc, p54-shipment-hold, p57-shipment-reservation, p61-erp-evidence-mtls, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p33-release-candidate, p36-equipment-items, p37-master-selectors, p47-spare-stock, p48-system-status, p49-kpi-thresholds, p50-kpi-integrity]
     services:
       postgres:
         image: postgres:16
@@ -97,7 +97,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          if [[ "${{ matrix.suite }}" == p33-release-candidate ]]; then
+          if [[ "${{ matrix.suite }}" == p63-erp-instruction-correlation ]]; then
+            node --test test/mes-p63-erp-instruction-correlation.test.cjs | tee /tmp/mes-api-e2e.txt
+          elif [[ "${{ matrix.suite }}" == p33-release-candidate ]]; then
             node --test test/mes-integration.test.cjs | tee /tmp/mes-api-e2e.txt
           elif [[ "${{ matrix.suite }}" == p37-master-selectors ]]; then
             node --test test/mes-p36-equipment-items.test.cjs | tee /tmp/mes-api-e2e.txt
