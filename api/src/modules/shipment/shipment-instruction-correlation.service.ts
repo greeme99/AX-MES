@@ -51,7 +51,7 @@ export class ShipmentInstructionCorrelationService {
     }
     const eventId = requiredText(input.id, 'eventId', 200)
     const source = requiredText(input.source, 'source', 200)
-    if (!/^\\/domains\\/erp(?:\\/|$)/.test(source)) throw new BadRequestException('ERP 출하지시 source가 아닙니다.')
+    if (!(source === '/domains/erp' || source.startsWith('/domains/erp/'))) throw new BadRequestException('ERP 출하지시 source가 아닙니다.')
     if (typeof input.time !== 'string' || !Number.isFinite(Date.parse(input.time))) throw new BadRequestException('CloudEvent time이 올바르지 않습니다.')
     const raw = input.data
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new BadRequestException('출하지시 data가 필요합니다.')
