@@ -71,7 +71,7 @@ The targeted synthetic PostgreSQL/HTTP suite should cover:
 - active HOLD blocks reserve; authorized non-self release permits a later reservation while retaining history
 - unauthenticated/service-auth failure, demo no-network path, and unchanged ERP inventory before a synthetic committed issue
 
-Because auth, lease duration, and unknown-outcome ownership remain unselected, P56 does not add schema/API code or claim a runtime E2E pass. No local tests, migrations, ERP writes, physical issue, production data, merge, or deployment were performed.
+The user selected all three recommendations above: mTLS; a 2-minute lease for synthetic tests only; and blocking reconciliation for unknown issue outcomes. Production lease duration still requires measured WMS timing and explicit rollout configuration. This PR remains a document-only protocol; no schema/API code or runtime E2E pass is claimed. No local tests, migrations, ERP writes, physical issue, production data, merge, or deployment were performed.
 
 ## 세 결정을 위한 권고와 옵션
 
@@ -84,3 +84,8 @@ Because auth, lease duration, and unknown-outcome ownership remain unselected, P
 3. **Unknown issue outcome**
    - 권고: keep RECONCILIATION_REQUIRED and block the allocation until ERP/WMS evidence or authorized manual reconciliation proves no issue/records the issue.
    - 대안: after lease, auto-cancel only when ERP/WMS positively confirms no physical movement and no ERP post. A timeout alone never qualifies.
+
+
+## Decision record
+
+The user approved the recommended options for service authentication, synthetic lease, and unknown outcomes on 2026-12-26: use mTLS; use a 2-minute synthetic-only lease; keep an unknown physical/ERP outcome blocked for authorized reconciliation. This approval does not authorize production endpoint configuration, physical dispatch, database migration, or deployment. The 2-minute value must not be copied into production without observed WMS p95/retry data.
