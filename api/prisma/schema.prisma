@@ -1529,3 +1529,44 @@ model ShipmentIssueReservationHistory {
 
   @@index([reservationId, createdAt])
 }
+
+/// Immutable source projection of an ERP shipment instruction version.
+/// This is not a MES Shipment, WMS order, reservation, or physical dispatch.
+model ErpShipmentInstructionCorrelation {
+  id                       String                              @id @default(cuid())
+  erpShipmentInstructionId String                              @db.Uuid
+  shipmentInstructionNo    String
+  eventId                  String                              @unique
+  version                  Int
+  companyCode              String
+  warehouseCode            String
+  salesOrderId             String                              @db.Uuid
+  requestedShipAt          DateTime
+  payloadHash              String                              @db.Char(64)
+  receivedAt               DateTime                            @default(now())
+  lines                    ErpShipmentInstructionCorrelationLine[]
+
+  @@unique([erpShipmentInstructionId, version])
+  @@index([companyCode, warehouseCode])
+  @@index([salesOrderId])
+  @@index([receivedAt])
+}
+
+/// Exact ERP line identifiers and values captured from the trusted instruction event.
+/// No local MES Shipment or LOT allocation is inferred from these rows.
+model ErpShipmentInstructionCorrelationLine {
+  id                       String                              @id @default(cuid())
+  correlation              ErpShipmentInstructionCorrelation   @relation(fields: [correlationId], references: [id], onDelete: Cascade)
+  correlationId            String
+  erpLineId                String                              @db.Uuid
+  erpSalesOrderLineId      String                              @db.Uuid
+  erpItemId                String                              @db.Uuid
+  quantity                 Decimal                             @db.Decimal(15, 3)
+  uom                      String
+  lotPolicy                String?
+  createdAt                DateTime                            @default(now())
+
+  @@unique([correlationId, erpLineId])
+  @@index([erpLineId])
+  @@index([erpItemId])
+}
