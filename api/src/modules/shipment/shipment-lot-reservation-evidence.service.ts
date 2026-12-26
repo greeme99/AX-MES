@@ -51,7 +51,7 @@ type Evidence = {
     warehouseCode: string; uom: string; requestedQty: string; allocations: Allocation[]
   }
 }
-type Normalized = { event: Evidence; hash: string; quantityMismatch: boolean }
+type Normalized = { event: Evidence; rawEnvelope: Prisma.InputJsonValue; hash: string; quantityMismatch: boolean }
 
 /** A durable source-evidence inbox only; never writes Shipment, stock, local reservation or dispatch state. */
 @Injectable()
@@ -117,7 +117,8 @@ export class ShipmentLotReservationEvidenceService {
     }
     return {
       event,
-      hash: createHash('sha256').update(stable(event)).digest('hex'),
+      rawEnvelope: raw as Prisma.InputJsonValue,
+      hash: createHash('sha256').update(stable(raw)).digest('hex'),
       quantityMismatch: !sum.eq(requestedQty),
     }
   }
@@ -195,7 +196,7 @@ export class ShipmentLotReservationEvidenceService {
           uom: data.uom,
           requestedQty: new Prisma.Decimal(data.requestedQty),
           payloadHash: value.hash,
-          envelope: value.event as unknown as Prisma.InputJsonValue,
+          envelope: value.rawEnvelope,
           status: assessment.status,
           pendingReason: assessment.pendingReason,
         },
