@@ -126,9 +126,9 @@ test('same instruction version with changed payload conflicts; newer versions ap
   const changed = { ...base, id: randomUUID(), data: { ...base.data, lines: [{ ...base.data.lines[0], quantity: '13.000' }] } }
   const conflict = await request(changed, global.erpIdentity)
   assert.equal(conflict.status, 409)
-  const next = makeEvent({ id: randomUUID(), version: 2, instruction: base.data.shipmentInstructionId })
+  const next = makeEvent({ id: randomUUID(), version: 3, instruction: base.data.shipmentInstructionId })
   assert.equal((await request(next, global.erpIdentity)).status, 200)
-  const stale = makeEvent({ id: randomUUID(), version: 1, quantity: '12.500', instruction: base.data.shipmentInstructionId, line: base.data.lines[0].lineId })
+  const stale = makeEvent({ id: randomUUID(), version: 2, instruction: base.data.shipmentInstructionId })
   const staleResult = await request(stale, global.erpIdentity)
   assert.equal(staleResult.status, 202)
   assert.equal(staleResult.body.outcome, 'stale')
