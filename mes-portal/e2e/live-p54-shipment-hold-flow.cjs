@@ -41,6 +41,8 @@ async function login(page,username){await page.goto(web.origin+'/login?callbackU
  const managerPage=await browser.newPage()
  await managerPage.goto(web.origin+'/login?callbackUrl='+encodeURIComponent(route));await managerPage.getByPlaceholder('email@example.com').fill(manager);await managerPage.locator('form input[type=password]').fill(password);await managerPage.locator('form').getByRole('button',{name:'로그인',exact:true}).click();await managerPage.waitForURL(u=>u.pathname.startsWith('/menu/'),{timeout:20000});await managerPage.goto(web.origin+route)
  const managerRoot=managerPage.locator('[data-screen-id="mfgq-014"]')
+ await managerRoot.getByLabel('출하 계획').selectOption(shipment.id)
+ await managerRoot.getByText(/활성 · LOT/).waitFor()
  await managerRoot.getByLabel('해제 사유').fill('Independent manager review complete')
  await managerRoot.getByRole('button',{name:'대사 승인·HOLD 해제'}).click()
  await managerRoot.getByText(/해제 · LOT/).waitFor()
