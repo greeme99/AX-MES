@@ -1,0 +1,56 @@
+# P57 내부 출고예약 상태 전이 기반 — 설계 검토
+
+## P57에서 고정된 안전 경계
+
+- 기존 ERP 출고, 재고, 청구, 전표 경로에는 연결하지 않는다.
+- 미인증 HTTP endpoint나 WMS/ERP 실제 연계는 추가하지 않는다.
+- 신규 상태 전이는 격리 합성 PostgreSQL에서만 검증한다.
+- 인증 기본은 ERP↔MES mTLS, 합성 예약 lease는 2분, 결과 불명은 대사 완료까지 차단으로 승인됐다.
+- 2분은 운영값이 아니다. 운영 lease는 측정된 WMS 처리시간과 재시도 여유로 다시 정해야 한다.
+- 확인 소스: MES P54/P56 branch, P56 exact head d3f7b88465fe26dbb9600d17aa04c3c15aa5eed4; ERP main 328840b4b5d2ded4a764e2375ad3daef775c750d.
+
+현재 P54 ShipmentHold.create는 shipment/WO/inspection 조회 뒤 insert한다. 공통 allocation 잠금 및 reservation 검사는 아직 없다. 두 연산을 독립 transaction으로 둔 채 테스트만 추가하면 경합을 검증한 것이 아니다.
+
+## 제안 모델
+
+- ShipmentLineAllocation: ERP 출하 지시 라인 UUID, MES Shipment FK, itemId, lotNo, uom, allocatedQty. 한 ERP 라인에서 LOT별 복수 MES Shipment allocation을 허용한다. 라인 키와 품목/UOM은 ERP 지시와 검증되어야 하며 LOT는 해당 MES Shipment/WO와 일치해야 한다.
+- ShipmentIssueReservation: requestId unique, allocation FK, canonical payload hash, quantity/UOM, opaque token, 상태, createdAt/leaseExpiresAt, ERP issue reference, cancel/reconciliation evidence.
+- requestId가 같고 payload가 같으면 기존 결과를 돌려준다. payload가 다르면 충돌. ERP는 자신의 DB transaction에서 instructedQty 누계를 별도로 제한한다.
+- 두 모델 모두 내부 DB 모델뿐이다. 생산에서는 검증된 ERP 할당 입력 경로가 구성되기 전까지 allocation row를 임의 생성하지 않는다.
+
+## 로컬 원자성 및 상태
+
+MES의 allocation row와 parent Shipment row를 같은 순서로 잠가 HOLD 및 예약 연산을 직렬화한다.
+
+- reserve: allocation, item, UOM, LOT 및 양수 수량 확인 → active HOLD/경합 예약 검사 → RESERVED 기록; lease 2분(합성만)
+- same requestId/payload: 기존 state/token 반환; changed payload: conflict
+- confirm: 같은 request/token + ERP goods issue reference면 RESERVED 또는 RECONCILIATION_REQUIRED를 COMMITTED로 바꿈; 동일 참조 재시도는 idempotent
+- cancel: WMS 미이동 및 ERP 미반영을 가리키는 양의 증거 참조를 요구
+- lease 만료 또는 응답 불명: 자동 해제·재사용 금지; RECONCILIATION_REQUIRED로 잠그고, 권한 있는 대사만 COMMITTED 또는 취소/EXPIRED로 결정
+- multi-LOT lock은 allocation ID 정렬 순서로 취득해 교착을 줄인다.
+- 예약·취소·확정·거절은 actor/request/allocation/result/time을 기록한다. secret이나 외부로 보낼 품질 사유 원문은 기록하지 않는다.
+
+## 승인안 A와 WMS handoff 한계
+
+사용자가 승인한 우선순위는 A다. WMS가 실물 이동 전에 dispatch-start handshake를 보내야 MES가 RESERVED와 실물 착수 경계를 구분할 수 있지만, 현재 WMS caller/API는 확인되지 않았다.
+
+- RESERVED 상태에서 새 HOLD 요청이 오면 같은 transaction에서 예약을 취소하고 HOLD 사유를 기록한다. 이후 beginDispatch는 거부된다.
+- DISPATCH_STARTED 이후 새 HOLD 요청은 active HOLD 원장에 기록하고 reservation을 RECONCILIATION_REQUIRED로 바꾼다. 재시도/후속 출고는 차단하며, 이미 시작된 물리 이동을 취소했다고 표시하지 않는다.
+- 결과 불명은 대사 전까지 차단한다. ERP issue reference가 확인되면 confirm, WMS 미이동과 ERP 미반영이 모두 확인되면 양의 증거 참조를 갖고 cancel/expire한다.
+
+이 상태 전이는 WMS의 물리 호출과 원자적이지 않다. 따라서 실제 물리 차단을 주장하려면 pre-dispatch WMS caller와 handoff 확인이 필요하다. 기존 P54 hold를 숨기거나 예약 token만으로 출고를 승인하지 않는다.
+
+## 합성 PostgreSQL targeted E2E 계획
+
+1. ERP line UUID 하나가 서로 다른 LOT의 두 MES Shipment allocation으로 연결; 정확한 item/UOM/LOT만 통과, mismatch/unknown mapping 거부.
+2. 같은 requestId와 payload 2개 동시 reserve → 단일 reservation/token; 같은 requestId의 수량/UOM 변경 → conflict.
+3. 서로 다른 requestId가 동일 allocation을 동시에 reserve → 승인된 active reservation 하나만, 나머지 conflict.
+4. active HOLD가 있으면 reserve 차단; active reservation과 HOLD 요청 경합에서 최종 선택을 위 정책 A 또는 B로 검증.
+5. reserved quantity와 committed quantity가 allocatedQty를 넘지 않으며, ERP line instructedQty는 ERP synthetic transaction 쪽에서 별도로 검사.
+6. 예약 lease를 DB에서 과거 시각으로 이동한 뒤 재요청 → RECONCILIATION_REQUIRED 및 차단 유지; timeout alone으로 취소하지 않음.
+7. positive no-issue evidence를 가진 cancel은 idempotent; confirm은 ERP issue reference에 대해 idempotent.
+8. demo/read-only에는 실제 서비스 호출 없음; 본 PR에는 HTTP route 및 실제 WMS integration 없음.
+
+## 구현 및 검증 상태
+
+P57 branch에 additive Prisma 모델/migration, reservation service, P54 HOLD create와 공유하는 parent Shipment row lock, append-only transition history, synthetic PostgreSQL targeted E2E를 추가했다. 새 HTTP route와 실제 ERP/WMS/재고/전표 경로 연결은 없다. 본문에 적은 runtime 시나리오는 PR CI 검증 중이며 성공 확인 전까지 통과로 보고하지 않는다. 운영 DB·WMS·ERP·재고·전표·배포·main은 변경하지 않았다.
