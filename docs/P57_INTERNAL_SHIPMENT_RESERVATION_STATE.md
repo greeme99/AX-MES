@@ -83,7 +83,7 @@ The user approved both P62 recommendations. These decisions define the next conn
 
 - AX-Platform MDM has company, plant and item masters, but no warehouse master model. The accessible standalone repository list did not contain an AX-MDM repository; the MDM source is in AX-Platform `platform/apps/mdm`.
 - AX-WMS is the warehouse source of truth. Its `Warehouse.id` is a UUID and the database uniquely scopes business codes by `(companyCode, warehouseCode)`.
-- The existing central ERP ShipmentInstruction v1 carries `companyCode` and `warehouseCode`. WMS's existing `warehouse.synced.v1` event carries `id`, `companyCode`, `warehouseCode`, name and status; AX-ERP has a read-only warehouse projection keyed by UUID and unique company/code.
+- The existing central ERP ShipmentInstruction v1 carries `companyCode` and `warehouseCode`. The central WMS event schema defines a `warehouse.synced.v1` payload with `id`, `companyCode`, `warehouseCode`, name and status, and AX-ERP has a read-only warehouse projection keyed by UUID and unique company/code. Read-only source review found no WMS warehouse-sync event producer in the accessible AX-WMS or AX-Platform WMS code, so this is a contract/consumer path, not a verified current delivery path.
 - Approved direction: preserve the WMS UUID as canonical identity and validate the company/code pair alongside it. MES must receive the mapping through an authenticated WMS-owned projection/sync; it cannot infer UUID identity from code alone. No MES Warehouse projection or external mapping importer is implemented yet.
 
 ### ERP line and LOT allocation binding
