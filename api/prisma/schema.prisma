@@ -391,8 +391,7 @@ model Inspection {
   inspectorId     String?
   note            String?
 
-  @@index([operationId])
-  shipmentHolds ShipmentHold[]
+  shipmentHolds   ShipmentHold[]
 
   @@index([operationId])
   @@index([inspectionType])

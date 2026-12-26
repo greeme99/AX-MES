@@ -94,6 +94,7 @@ test('release is role-gated, non-self, atomic, and preserves history for a later
  const f=await fixture('RELEASE')
  const created=expectStatus(await createHold(f),201)
  assert.equal((await request('PATCH','/shipments/'+f.shipment.id+'/holds/'+created.id+'/release',qualityToken,{reason:'quality review complete'})).status,403)
+ assert.equal((await request('PATCH','/shipments/unknown/holds/'+created.id+'/release',managerToken,{reason:'out of scope attempt'})).status,404)
  const own=await fixture('SELF')
  const ownHold=expectStatus(await createHold(own,adminToken,'admin initiated synthetic hold reason'),201)
  assert.equal((await request('PATCH','/shipments/'+own.shipment.id+'/holds/'+ownHold.id+'/release',adminToken,{reason:'cannot self release'})).status,403)

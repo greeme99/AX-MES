@@ -46,6 +46,7 @@ jobs:
           node e2e/p45-demo-inventory-readonly.cjs
           node e2e/p48-demo-system-status.cjs
           node e2e/p50-demo-kpi-readonly.cjs
+          node e2e/p54-demo-shipment-hold.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
