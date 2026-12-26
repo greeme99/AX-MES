@@ -21,6 +21,7 @@ type ReservationWithAllocation = {
   status: ShipmentIssueReservationStatus
   leaseExpiresAt: Date
   issueReference: string | null
+  resolutionEvidenceRef: string | null
   allocation: { id: string; shipmentId: string; lotNo: string }
 }
 const LEASE_MS = 120_000
@@ -207,7 +208,7 @@ export class ShipmentIssueReservationService {
         if (reservation.issueReference !== issueReference) throw new ConflictException('확정된 요청 ID에 다른 ERP 출고 참조가 전달되었습니다.')
         return reservation
       }
-      if (![ShipmentIssueReservationStatus.DISPATCH_STARTED, ShipmentIssueReservationStatus.RECONCILIATION_REQUIRED].includes(reservation.status)) {
+      if (reservation.status !== ShipmentIssueReservationStatus.DISPATCH_STARTED && reservation.status !== ShipmentIssueReservationStatus.RECONCILIATION_REQUIRED) {
         throw new ConflictException('출고 시작 또는 대사 상태만 확정할 수 있습니다.')
       }
       const updated = await tx.shipmentIssueReservation.update({
@@ -223,7 +224,7 @@ export class ShipmentIssueReservationService {
     if (!actor?.id?.trim()) throw new BadRequestException('예약 취소 actor 식별자가 필요합니다.')
     if (!noIssueEvidenceRef?.trim()) throw new BadRequestException('실물 미이동 및 ERP 미반영 증거 참조가 필요합니다.')
     return this.transitionWithAllocationLock(requestId, reservationToken, async (tx, reservation) => {
-      if ([ShipmentIssueReservationStatus.CANCELLED, ShipmentIssueReservationStatus.EXPIRED].includes(reservation.status)) {
+      if (reservation.status === ShipmentIssueReservationStatus.CANCELLED || reservation.status === ShipmentIssueReservationStatus.EXPIRED) {
         if (reservation.resolutionEvidenceRef !== noIssueEvidenceRef) throw new ConflictException('취소 재시도 증거가 기존 결과와 다릅니다.')
         return reservation
       }
