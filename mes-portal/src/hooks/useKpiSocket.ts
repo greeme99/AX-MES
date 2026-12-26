@@ -26,6 +26,8 @@ export interface DashboardKpi {
     todayCompletedWo:    number
     inProgressOpCount:   number
     runningMachineCount: number
+    machineStatusConflictCount: number
+    machineStatusMissingCount: number
   }
   timestamp: string
 }

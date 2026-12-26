@@ -6,11 +6,25 @@ import { CreateNcrDto, NcrDispositionDto } from './dto/create-ncr.dto'
 import { CloseNcrDto }          from './dto/close-ncr.dto'
 import { NcrStatus, NcrDisposition, WorkOrderStatus } from '@prisma/client'
 
-// NCR 번호 자동 생성
-function generateNcrNumber(seq: number): string {
-  const today = new Date()
-  const ymd = today.toISOString().slice(0, 10).replace(/-/g, '')
-  return `NCR-${ymd}-${String(seq).padStart(4, '0')}`
+// NCR 번호는 한국 사업장 업무일 기준이다. Asia/Seoul은 UTC+09:00이며 DST가 없다.
+const NCR_BUSINESS_TIME_ZONE = 'Asia/Seoul'
+const NCR_BUSINESS_UTC_OFFSET_MS = 9 * 60 * 60 * 1000
+
+export function getNcrBusinessWindow(now: Date): { dateKey: string; startAt: Date; endAt: Date } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: NCR_BUSINESS_TIME_ZONE,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now)
+  const part = (type: string) => parts.find(value => value.type === type)?.value ?? ''
+  const year = Number(part('year')), month = Number(part('month')), day = Number(part('day'))
+  const dateKey = `${part('year')}${part('month')}${part('day')}`
+  const startAt = new Date(Date.UTC(year, month - 1, day) - NCR_BUSINESS_UTC_OFFSET_MS)
+  const endAt = new Date(startAt.getTime() + 24 * 60 * 60 * 1000)
+  return { dateKey, startAt, endAt }
+}
+
+function generateNcrNumber(seq: number, businessDateKey: string): string {
+  return `NCR-${businessDateKey}-${String(seq).padStart(4, '0')}`
 }
 
 @Injectable()
@@ -100,12 +114,22 @@ export class NcrService {
       if (op.workOrderId !== dto.workOrderId) throw new BadRequestException('선택한 공정이 해당 작업지시에 속하지 않습니다.')
     }
 
+    const businessDay = getNcrBusinessWindow(new Date())
     return this.prisma.$transaction(async (tx) => {
-      const today = new Date(); today.setHours(0, 0, 0, 0)
-      const todayCount = await tx.nonConformanceReport.count({
-        where: { createdAt: { gte: today } },
+      // Serialize number allocation for this business date. Count-based allocation
+      // races under concurrent requests and can reuse an existing number after
+      // the Korea business date changes while the UTC calendar date has not.
+      await tx.$queryRaw`WITH lock_acquired AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtext('mes:ncr-number'), hashtext(${businessDay.dateKey}))) SELECT 1::int AS locked FROM lock_acquired`
+      const prefix = `NCR-${businessDay.dateKey}-`
+      const existingNumbers = await tx.nonConformanceReport.findMany({
+        where: { ncrNumber: { startsWith: prefix } },
+        select: { ncrNumber: true },
       })
-      const ncrNumber = generateNcrNumber(todayCount + 1)
+      const sequence = existingNumbers.reduce((maximum, row) => {
+        const match = row.ncrNumber.match(/^NCR-(\d{8})-(\d+)$/)
+        return match && match[1] === businessDay.dateKey ? Math.max(maximum, Number(match[2])) : maximum
+      }, 0) + 1
+      const ncrNumber = generateNcrNumber(sequence, businessDay.dateKey)
 
       const ncr = await tx.nonConformanceReport.create({
         data: {

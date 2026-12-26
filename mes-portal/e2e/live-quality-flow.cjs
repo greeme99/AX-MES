@@ -55,6 +55,20 @@ async function fresh(){if(page)await page.context().close();page=await browser.n
  await good('PATCH','/work-orders/'+held.wo.id+'/status',{status:'ON_HOLD',reason:'Synthetic quality hold'});
  const unrelated=await good('POST','/ncr',{workOrderId:held.wo.id,operationId:held.op.id,defectType:'PROCESS',defectQty:2,description:'Unrelated synthetic hold NCR'},quality);
  await good('POST','/inspections',{operationId:done.op.id,inspectionType:'FINAL',inspectedQty:80,passQty:72,failQty:8,result:'FAIL',note:'Historical inspection'},quality);
+ await check('QC-00 concurrent NCR creation uses unique numbers for the current business date',async()=>{
+  const created=await Promise.all([
+   good('POST','/ncr',{workOrderId:held.wo.id,operationId:held.op.id,defectType:'PROCESS',defectQty:1,description:'Synthetic concurrent NCR A',disposition:'REWORK'},quality),
+   good('POST','/ncr',{workOrderId:held.wo.id,operationId:held.op.id,defectType:'PROCESS',defectQty:1,description:'Synthetic concurrent NCR B',disposition:'REWORK'},quality),
+  ]);
+  assert.notEqual(created[0].id,created[1].id);
+  assert.notEqual(created[0].ncrNumber,created[1].ncrNumber);
+  assert.ok(created.every(item=>/^NCR-\d{8}-\d{4,}$/.test(item.ncrNumber)));
+  const persisted=await prisma.nonConformanceReport.findMany({where:{id:{in:created.map(item=>item.id)}},select:{ncrNumber:true,reportedBy:true}});
+  assert.equal(persisted.length,2);
+  assert.equal(new Set(persisted.map(item=>item.ncrNumber)).size,2);
+  assert.ok(persisted.every(item=>item.reportedBy==='quality'));
+ });
+
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  await fresh();await login('quality',qc);
  await check('QC-01 require explicit WO and include completed WO history',async()=>{
