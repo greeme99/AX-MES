@@ -11,6 +11,7 @@ import { canTransition, isTerminal } from './constants/wo-state-machine'
 import { WorkOrderStatus, OperationStatus, type Prisma } from '@prisma/client'
 import { KpiGateway } from '../kpi/kpi.gateway'
 import { AlarmService } from '../alarm/alarm.service'
+import { randomUUID } from 'node:crypto'
 
 // ── WO 번호 자동 생성 ──────────────────────────
 // 결함 이력. 접두사는 UTC 날짜(toISOString)를, 시퀀스는 로컬 자정 기준 건수를 썼다.
@@ -261,8 +262,37 @@ export class WorkOrderService {
       })
       void this.kpiGateway.emitKpiUpdate(`WO ${wo.woNumber} → ${dto.status}`)
 
+      if (dto.status === WorkOrderStatus.COMPLETED) {
+        void this.emitErpCompletion(updated.woNumber, Number(updated.completedQty ?? updated.plannedQty), Number(updated.defectQty ?? 0))
+      }
+
       return updated
     })
+  }
+
+  private async emitErpCompletion(orderNo: string, goodQty: number, scrapQty: number) {
+    const url = process.env.ERP_MES_COMPLETION_URL?.trim()
+    if (!url) return
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    const secret = process.env.INTERNAL_EVENT_SECRET?.trim()
+    if (secret) headers['x-internal-event-secret'] = secret
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          id: randomUUID(),
+          type: 'mes.completion',
+          source: 'urn:ax:mes',
+          time: new Date().toISOString(),
+          data: { orderNo, goodQty: String(goodQty), scrapQty: String(scrapQty) },
+        }),
+        signal: AbortSignal.timeout(5000),
+      })
+      if (!res.ok) this.logger.warn(`ERP 완료실적 전달 비정상 응답 (${url}): HTTP ${res.status}`)
+    } catch (err) {
+      this.logger.warn(`ERP 완료실적 전달 실패 (${url}): ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   // ── RELEASE: Operation 자동 생성 ──────────────
