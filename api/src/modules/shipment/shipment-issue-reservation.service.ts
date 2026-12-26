@@ -13,6 +13,16 @@ type ReserveInput = {
   uom: string
 }
 type InternalActor = { type: 'SERVICE' | 'SYSTEM'; id: string }
+type ReservationWithAllocation = {
+  id: string
+  requestId: string
+  reservationToken: string
+  allocationId: string
+  status: ShipmentIssueReservationStatus
+  leaseExpiresAt: Date
+  issueReference: string | null
+  allocation: { id: string; shipmentId: string; lotNo: string }
+}
 const LEASE_MS = 120_000
 const BLOCKING = [
   ShipmentIssueReservationStatus.RESERVED,
@@ -237,7 +247,7 @@ export class ShipmentIssueReservationService {
   private async transitionWithAllocationLock<T>(
     requestId: string,
     reservationToken: string,
-    transition: (tx: Prisma.TransactionClient, reservation: Prisma.ShipmentIssueReservation & { allocation: { id: string; shipmentId: string; lotNo: string } }) => Promise<T>,
+    transition: (tx: Prisma.TransactionClient, reservation: ReservationWithAllocation) => Promise<T>,
   ): Promise<T> {
     return this.prisma.$transaction(async tx => {
       const reservation = await tx.shipmentIssueReservation.findUnique({
