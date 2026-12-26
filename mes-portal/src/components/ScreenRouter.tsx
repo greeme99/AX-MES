@@ -27,6 +27,7 @@ const InspectionMonitoringScreen = lazy(() => import('@/components/screens/Inspe
 const TraceabilityScreen        = lazy(() => import('@/components/screens/TraceabilityScreen'))
 const AlarmScreen               = lazy(() => import('@/components/screens/AlarmScreen'))
 const NcrScreen                 = lazy(() => import('@/components/screens/NcrScreen'))
+const ShipmentHoldScreen = lazy(() => import('@/components/screens/ShipmentHoldScreen'))
 const MaterialInputScreen       = lazy(() => import('@/components/screens/MaterialInputScreen'))
 const MaintenanceScreen         = lazy(() => import('@/components/screens/MaintenanceScreen'))
 const UserManagementScreen      = lazy(() => import('@/components/screens/UserManagementScreen'))
@@ -86,6 +87,7 @@ const SCREEN_MAP: Record<string, React.ComponentType> = {
   'mfgq-021': () => <QualityImprovementScreen mode="cases" />,
   'mfgq-020': LineAuditObservationScreen,
   'mfgq-024': () => <QualityImprovementScreen mode="activities" />,
+  'mfgq-014': ShipmentHoldScreen, // explicit internal HOLD register; not a dispatch gate,
   'qa-060': () => <QualityImprovementScreen mode="mine" />,
   'qa-061': () => <QualityImprovementScreen mode="summary" />,
   'mrm-030': () => <PlanningMasterScreen mode="calendar" />,

@@ -299,6 +299,7 @@ model WorkOrder {
   wips              Wip[]
   planExceptions    PlanException[]
   planControlDrafts PlanControlDraft[]
+  shipmentHolds ShipmentHold[]
 
   @@index([status])
   @@index([plannedStart])
@@ -389,6 +390,9 @@ model Inspection {
   result          QualityResult
   inspectorId     String?
   note            String?
+
+  @@index([operationId])
+  shipmentHolds ShipmentHold[]
 
   @@index([operationId])
   @@index([inspectionType])
@@ -975,6 +979,11 @@ enum ShipmentStatus {
   CANCELLED
 }
 
+enum ShipmentHoldStatus {
+  ACTIVE
+  RELEASED
+}
+
 model Shipment {
   id           String         @id @default(cuid())
   shipmentId   String         @unique       // SHP-000001
@@ -991,12 +1000,41 @@ model Shipment {
   palletId     String?
   status       ShipmentStatus @default(PLANNED)
   delayReason  String?
+  holds        ShipmentHold[]
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
   @@index([shipDate])
   @@index([itemId])
   @@index([status])
+}
+
+
+model ShipmentHold {
+  id             String             @id @default(cuid())
+  shipment       Shipment           @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  shipmentId     String
+  workOrder      WorkOrder          @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  workOrderId    String
+  inspection     Inspection         @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  inspectionId   String
+  lotNo          String
+  status         ShipmentHoldStatus @default(ACTIVE)
+  activeKey      String?            @unique
+  reason         String
+  createdBySub   String
+  createdByName  String
+  createdByRole  String
+  createdAt      DateTime           @default(now())
+  releasedBySub  String?
+  releasedByName String?
+  releasedByRole String?
+  releaseReason  String?
+  releasedAt     DateTime?
+
+  @@index([shipmentId, createdAt])
+  @@index([workOrderId])
+  @@index([inspectionId])
 }
 
 // ─────────────────────────────────────────────

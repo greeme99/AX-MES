@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [workflow, auth, oidc, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p33-release-candidate, p36-equipment-items, p37-master-selectors, p47-spare-stock, p48-system-status, p49-kpi-thresholds, p50-kpi-integrity]
+        suite: [workflow, auth, oidc, p54-shipment-hold, inventory, material, logistics, orders, planning, integration, p14-operations, p26-code-master, p27-inspection-mapping, p28-quality-improvement, p29-planning-baselines, p30-plan-exception-control, p31-demand-forecast, p32-alarm-durability, p33-release-candidate, p36-equipment-items, p37-master-selectors, p47-spare-stock, p48-system-status, p49-kpi-thresholds, p50-kpi-integrity]
     services:
       postgres:
         image: postgres:16
@@ -81,6 +81,9 @@ jobs:
       - name: Main baseline to P32 cumulative additive migrations preserve seeded data
         if: matrix.suite == 'p33-release-candidate' && github.base_ref != 'main' && github.base_ref != 'feat/p38-maintenance-candidate-pagination' && github.base_ref != 'feat/p39-line-observation-draft' && github.base_ref != 'feat/p40-resource-operations-view' && github.base_ref != 'feat/p41-production-result-integrity' && github.base_ref != 'feat/p42-production-result-idempotency' && github.base_ref != 'feat/p43-cumulative-release-e2e' && github.base_ref != 'feat/p44-inventory-idempotency' && github.base_ref != 'feat/p45-inventory-item-search' && github.base_ref != 'feat/p47-spare-stock-view' && github.base_ref != 'feat/p48-system-status-diagnostics' && github.base_ref != 'feat/p49-kpi-threshold-contracts' && github.base_ref != 'feat/p50-kpi-source-integrity' && github.base_ref != 'feat/p51-kpi-socket-auth'
         run: bash test/p33-cumulative-migration-preservation.sh
+      - name: P54 additive shipment HOLD migration preserves existing rows
+        if: matrix.suite == 'p54-shipment-hold' && github.base_ref == 'feat/p53-oidc-auth-e2e'
+        run: bash test/p54-shipment-hold-migration.sh
       - name: P36 additive equipment reference migration preserves existing data
         if: matrix.suite == 'p36-equipment-items' && github.base_ref == 'feat/p35-quality-issue-views'
         run: bash test/p36-equipment-item-reference-migration.sh
