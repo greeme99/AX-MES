@@ -1320,6 +1320,23 @@ export interface MoveSummary {
   autoRate:       number
 }
 
+
+export interface ShipmentHold {
+  id:string; shipmentId:string; workOrderId:string; inspectionId:string; lotNo:string; status:'ACTIVE'|'RELEASED'
+  reason:string; createdBySub:string; createdByName:string; createdByRole:string; createdAt:string
+  releasedBySub?:string|null; releasedByName?:string|null; releasedByRole?:string|null
+  releaseReason?:string|null; releasedAt?:string|null
+}
+export const shipmentHoldApi = {
+  list(shipmentId:string) { return api.get<ShipmentHold[]>(`/shipments/${encodeURIComponent(shipmentId)}/holds`) },
+  create(shipmentId:string,input:{workOrderId:string;inspectionId:string;reason:string}) {
+    return api.post<ShipmentHold>(`/shipments/${encodeURIComponent(shipmentId)}/holds`,input)
+  },
+  release(shipmentId:string,holdId:string,reason:string) {
+    return api.patch<ShipmentHold>(`/shipments/${encodeURIComponent(shipmentId)}/holds/${encodeURIComponent(holdId)}/release`,{reason})
+  },
+}
+
 export const shipmentApi = {
   list(params?: {
     status?: ShipmentStatus; customer?: string
