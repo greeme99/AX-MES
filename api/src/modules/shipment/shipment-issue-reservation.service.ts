@@ -87,7 +87,7 @@ export class ShipmentIssueReservationService {
     const requestPayloadHash = createHash('sha256').update(canonical).digest('hex')
     let expiredLeaseRecorded = false
     const result = await this.prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${requestId}, 0))`
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${requestId}, 0))::text AS locked`
       const replay = await tx.shipmentIssueReservation.findUnique({ where: { requestId } })
       if (replay) {
         if (replay.requestPayloadHash !== requestPayloadHash) throw new ConflictException('동일 요청 ID에 다른 출고 예약 payload가 사용되었습니다.')
