@@ -60,7 +60,7 @@ after(async()=>{if(app)await app.close()})
 
 test('HOLD requires auth, quality write permission, and a valid reason',async()=>{
  const f=await fixture('AUTH')
- assert.equal((await createHold(f,undefined)).status,401)
+ assert.equal((await createHold(f,null)).status,401)
  assert.equal((await createHold(f,viewerToken)).status,403)
  assert.equal((await createHold(f,qualityToken,'bad')).status,400)
 })
