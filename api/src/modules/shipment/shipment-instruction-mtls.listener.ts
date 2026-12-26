@@ -3,9 +3,11 @@ import type { Server } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { HttpException } from '@nestjs/common'
 import { ShipmentInstructionCorrelationService } from './shipment-instruction-correlation.service'
+import { ShipmentLotReservationEvidenceService } from './shipment-lot-reservation-evidence.service'
 import { createErpEvidenceMtlsServer } from '../integration/erp-evidence-mtls.server'
 
-const PATH = '/internal/erp/shipment-instruction-issued'
+const INSTRUCTION_PATH = '/internal/erp/shipment-instruction-issued'
+const RESERVATION_PATH = '/internal/erp/shipment-lot-reservation-created'
 const MAX_BODY_BYTES = 512 * 1024
 const CONFIG_KEYS = [
   'ERP_SHIPMENT_INSTRUCTION_MTLS_KEY_FILE',
@@ -26,9 +28,12 @@ function statusFor(error: unknown) {
 }
 
 /** Dedicated HTTPS listener. It is absent unless all explicit mTLS settings are supplied. */
-export function createShipmentInstructionEventHandler(service: ShipmentInstructionCorrelationService) {
+export function createShipmentInstructionEventHandler(
+  service: ShipmentInstructionCorrelationService,
+  reservationEvidenceService: ShipmentLotReservationEvidenceService,
+) {
   return (request: IncomingMessage, response: ServerResponse) => {
-    if (request.method !== 'POST' || request.url !== PATH) {
+    if (request.method !== 'POST' || ![INSTRUCTION_PATH, RESERVATION_PATH].includes(request.url ?? '')) {
       reply(response, 404, { error: 'not_found' })
       return
     }
@@ -59,9 +64,20 @@ export function createShipmentInstructionEventHandler(service: ShipmentInstructi
         reply(response, 400, { error: 'invalid_json' })
         return
       }
-      void service.ingest(body).then(
-        result => reply(response, result.outcome === 'stale' ? 202 : 200, result),
-        error => reply(response, statusFor(error), { error: statusFor(error) === 500 ? 'internal_error' : 'invalid_or_conflicting_instruction' }),
+      const ingest = request.url === RESERVATION_PATH
+        ? reservationEvidenceService.ingest(body)
+        : service.ingest(body).then(async result => {
+            const data = (body as { data?: { shipmentInstructionId?: unknown } })?.data
+            if (typeof data?.shipmentInstructionId === 'string') {
+              await reservationEvidenceService.reconcilePendingForInstruction(data.shipmentInstructionId)
+            }
+            return result
+          })
+      void ingest.then(
+        result => reply(response, request.url === RESERVATION_PATH
+          ? (result.outcome === 'recorded' ? 202 : 200)
+          : (result.outcome === 'stale' ? 202 : 200), result),
+        error => reply(response, statusFor(error), { error: statusFor(error) === 500 ? 'internal_error' : 'invalid_or_conflicting_erp_evidence' }),
       )
     })
     request.on('error', () => {
@@ -72,6 +88,7 @@ export function createShipmentInstructionEventHandler(service: ShipmentInstructi
 
 export async function startConfiguredShipmentInstructionListener(
   service: ShipmentInstructionCorrelationService,
+  reservationEvidenceService: ShipmentLotReservationEvidenceService,
 ): Promise<Server | null> {
   const values = CONFIG_KEYS.map(key => process.env[key])
   if (values.every(value => !value)) return null
@@ -81,7 +98,7 @@ export async function startConfiguredShipmentInstructionListener(
   if (!Number.isSafeInteger(port) || port < 1 || port > 65535) throw new Error('ERP shipment-instruction mTLS port is invalid.')
   const server = createErpEvidenceMtlsServer({
     key: readFileSync(keyFile), cert: readFileSync(certFile), ca: readFileSync(caFile), expectedServiceUri,
-  }, createShipmentInstructionEventHandler(service))
+  }, createShipmentInstructionEventHandler(service, reservationEvidenceService))
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, host, () => {

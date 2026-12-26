@@ -1570,3 +1570,28 @@ model ErpShipmentInstructionCorrelationLine {
   @@index([erpLineId])
   @@index([erpItemId])
 }
+
+/// Immutable ERP reservation evidence inbox. Never creates a local Shipment, stock allocation or dispatch state.
+model ErpShipmentLotReservationEvidence {
+  id                       String   @id @default(cuid())
+  eventId                  String   @unique
+  erpReservationId         String   @unique @db.Uuid
+  erpShipmentInstructionId String   @db.Uuid
+  shipmentInstructionVersion Int
+  erpShipmentInstructionLineId String @db.Uuid
+  erpItemId                String   @db.Uuid
+  companyCode              String
+  erpWarehouseId           String   @db.Uuid
+  warehouseCode            String
+  uom                      String
+  requestedQty             Decimal  @db.Decimal(15, 3)
+  payloadHash              String   @db.Char(64)
+  envelope                 Json
+  status                   String   @default("PENDING") // only PENDING or RECONCILIATION_REQUIRED; no READY state
+  pendingReason            String
+  receivedAt               DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  @@index([erpShipmentInstructionId, shipmentInstructionVersion, status])
+  @@index([erpShipmentInstructionLineId, status])
+}

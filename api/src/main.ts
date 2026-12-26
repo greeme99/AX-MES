@@ -3,6 +3,7 @@ import { ValidationPipe, Logger } from '@nestjs/common'
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger'
 import { AppModule } from './app.module'
 import { ShipmentInstructionCorrelationService } from './modules/shipment/shipment-instruction-correlation.service'
+import { ShipmentLotReservationEvidenceService } from './modules/shipment/shipment-lot-reservation-evidence.service'
 import { startConfiguredShipmentInstructionListener } from './modules/shipment/shipment-instruction-mtls.listener'
 
 async function bootstrap() {
@@ -43,7 +44,8 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 4000
   const instructionService = app.get(ShipmentInstructionCorrelationService)
-  const instructionListener = await startConfiguredShipmentInstructionListener(instructionService)
+  const reservationEvidenceService = app.get(ShipmentLotReservationEvidenceService)
+  const instructionListener = await startConfiguredShipmentInstructionListener(instructionService, reservationEvidenceService)
   try {
     await app.listen(port)
   } catch (error) {
