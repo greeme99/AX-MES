@@ -12,6 +12,7 @@ type IssuedEnvelope = {
     shipmentInstructionId: string; shipmentInstructionNo: string; version: number
     companyCode: string; warehouseCode: string; salesOrderId: string; requestedShipAt: string
     lines: Array<{ lineId: string; salesOrderLineId: string; itemId: string; quantity: string; uom: string; lotPolicy?: 'NONE'|'FIFO'|'FEFO' }>
+    customer?: { erpCustomerId: string; mdmPartnerId: string; customerCode: string; customerName: string }
   }
 }
 function stable(value: unknown): string {
@@ -36,8 +37,8 @@ function uuid(value: unknown, field: string): string {
 
 /**
  * Stores only the authenticated ERP source instruction and its exact version/line keys.
- * It deliberately does not create or select MES Shipment, LOT allocation, WMS warehouse UUID,
- * reservation, inventory movement, or a physical-dispatch state.
+ * A verified customer and MDM item allow MES to create one local Shipment per ERP line.
+ * LOT allocation, WMS warehouse UUID, inventory movement and dispatch remain separate.
  */
 @Injectable()
 export class ShipmentInstructionCorrelationService {
@@ -61,6 +62,15 @@ export class ShipmentInstructionCorrelationService {
     if (!Number.isSafeInteger(raw.version) || raw.version < 1) throw new BadRequestException('출하지시 version은 양의 정수여야 합니다.')
     const companyCode = requiredText(raw.companyCode, 'companyCode', 80)
     const warehouseCode = requiredText(raw.warehouseCode, 'warehouseCode', 80)
+    const customer = raw.customer === undefined ? undefined : (() => {
+      if (!raw.customer || typeof raw.customer !== 'object' || Array.isArray(raw.customer)) throw new BadRequestException('ERP 고객 증거 형식이 올바르지 않습니다.')
+      return {
+        erpCustomerId: uuid(raw.customer.erpCustomerId, 'erpCustomerId'),
+        mdmPartnerId: uuid(raw.customer.mdmPartnerId, 'mdmPartnerId'),
+        customerCode: requiredText(raw.customer.customerCode, 'customerCode', 80),
+        customerName: requiredText(raw.customer.customerName, 'customerName', 200),
+      }
+    })()
     if (typeof raw.requestedShipAt !== 'string' || !Number.isFinite(Date.parse(raw.requestedShipAt))) throw new BadRequestException('요청 출하일시가 올바르지 않습니다.')
     if (!Array.isArray(raw.lines) || raw.lines.length < 1 || raw.lines.length > 500) throw new BadRequestException('출하지시 라인은 1~500개여야 합니다.')
     const seen = new Set<string>()
@@ -84,10 +94,50 @@ export class ShipmentInstructionCorrelationService {
     })
     const event: IssuedEnvelope = {
       specversion: '1.0', id: eventId, source, type: EVENT_TYPE, time: input.time, datacontenttype: 'application/json',
-      data: { shipmentInstructionId: instructionId, shipmentInstructionNo: number, version: raw.version, companyCode, warehouseCode, salesOrderId, requestedShipAt: raw.requestedShipAt, lines },
+      data: { shipmentInstructionId: instructionId, shipmentInstructionNo: number, version: raw.version, companyCode, warehouseCode, salesOrderId, requestedShipAt: raw.requestedShipAt, lines, ...(customer ? { customer } : {}) },
     }
     const hash = createHash('sha256').update(stable({ type: event.type, source: event.source, data: event.data })).digest('hex')
     return { event, hash }
+  }
+
+  private async linkShipments(tx: Prisma.TransactionClient, event: IssuedEnvelope) {
+    const data = event.data
+    if (!data.customer) return { linkStatus: 'PENDING' as const, shipmentLinks: [] }
+    const itemIds = [...new Set(data.lines.map(line => line.itemId))]
+    const items = await tx.item.findMany({ where: { mdmItemId: { in: itemIds }, isActive: true }, select: { id: true, mdmItemId: true, unit: true } })
+    const byMdmId = new Map(items.map(item => [item.mdmItemId, item]))
+    if (data.lines.some(line => !byMdmId.has(line.itemId))) return { linkStatus: 'PENDING' as const, shipmentLinks: [] }
+    if (data.lines.some(line => byMdmId.get(line.itemId)!.unit.trim().toUpperCase() !== line.uom.trim().toUpperCase())) {
+      throw new ConflictException('MES MDM 품목 단위가 ERP 출하지시와 다릅니다.')
+    }
+    const shipmentLinks: Array<{ lineId: string; shipmentId: string }> = []
+    for (const line of data.lines) {
+      const existing = await tx.erpShipmentLineLink.findUnique({ where: { erpLineId: line.lineId } })
+      if (existing) {
+        if (existing.erpShipmentInstructionId !== data.shipmentInstructionId || existing.erpCustomerId !== data.customer.erpCustomerId ||
+            existing.mdmPartnerId !== data.customer.mdmPartnerId || existing.erpItemId !== line.itemId ||
+            existing.companyCode !== data.companyCode || existing.warehouseCode !== data.warehouseCode ||
+            existing.uom !== line.uom || !existing.quantity.eq(line.quantity)) {
+          throw new ConflictException('ERP 출하지시 라인이 이미 다른 MES Shipment에 연결되었습니다.')
+        }
+        shipmentLinks.push({ lineId: line.lineId, shipmentId: existing.shipmentId })
+        continue
+      }
+      const shipment = await tx.shipment.create({ data: {
+        shipmentId: 'SHP-ERP-' + line.lineId, shipDate: new Date(data.requestedShipAt),
+        customer: data.customer.customerName, orderId: data.salesOrderId,
+        itemId: byMdmId.get(line.itemId)!.id, plannedQty: line.quantity,
+      } })
+      await tx.erpShipmentLineLink.create({ data: {
+        erpLineId: line.lineId, erpShipmentInstructionId: data.shipmentInstructionId,
+        erpSalesOrderId: data.salesOrderId, erpCustomerId: data.customer.erpCustomerId,
+        mdmPartnerId: data.customer.mdmPartnerId, erpItemId: line.itemId,
+        companyCode: data.companyCode, warehouseCode: data.warehouseCode, uom: line.uom,
+        quantity: line.quantity, shipmentId: shipment.id,
+      } })
+      shipmentLinks.push({ lineId: line.lineId, shipmentId: shipment.id })
+    }
+    return { linkStatus: 'LINKED' as const, shipmentLinks }
   }
 
   async ingest(input: unknown) {
@@ -99,14 +149,14 @@ export class ShipmentInstructionCorrelationService {
       const byEvent = await tx.erpShipmentInstructionCorrelation.findUnique({ where: { eventId: event.id } })
       if (byEvent) {
         if (byEvent.payloadHash !== hash) throw new ConflictException('동일 ERP event ID에 다른 출하지시 payload가 도착했습니다.')
-        return { outcome: 'duplicate' as const, correlationId: byEvent.id, version: byEvent.version }
+        return { outcome: 'duplicate' as const, correlationId: byEvent.id, version: byEvent.version, ...await this.linkShipments(tx, event) }
       }
       const sameVersion = await tx.erpShipmentInstructionCorrelation.findUnique({
         where: { erpShipmentInstructionId_version: { erpShipmentInstructionId: data.shipmentInstructionId, version: data.version } },
       })
       if (sameVersion) {
         if (sameVersion.payloadHash !== hash) throw new ConflictException('동일 출하지시 version에 변경된 payload가 도착했습니다.')
-        return { outcome: 'duplicate' as const, correlationId: sameVersion.id, version: sameVersion.version }
+        return { outcome: 'duplicate' as const, correlationId: sameVersion.id, version: sameVersion.version, ...await this.linkShipments(tx, event) }
       }
       const latest = await tx.erpShipmentInstructionCorrelation.findFirst({
         where: { erpShipmentInstructionId: data.shipmentInstructionId }, orderBy: { version: 'desc' }, select: { version: true },
@@ -125,7 +175,7 @@ export class ShipmentInstructionCorrelationService {
         },
         include: { lines: true },
       })
-      return { outcome: 'created' as const, correlationId: created.id, version: created.version, lineCount: created.lines.length }
+      return { outcome: 'created' as const, correlationId: created.id, version: created.version, lineCount: created.lines.length, ...await this.linkShipments(tx, event) }
     })
   }
 }

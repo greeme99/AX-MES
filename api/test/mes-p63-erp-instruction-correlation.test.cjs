@@ -23,6 +23,8 @@ const p65InstructionLineId = randomUUID()
 const p65ItemId = randomUUID()
 let rootPath, server, prisma, service, reservationEvidenceService, port
 const instructionId = randomUUID()
+const linkedInstructionId = randomUUID()
+const linkedItemId = randomUUID()
 
 function openssl(args) { execFileSync('openssl', args, { stdio: 'pipe' }) }
 function issueSimple(name, san, eku) {
@@ -101,6 +103,12 @@ after(async () => {
     await prisma.erpShipmentInstructionCorrelation.deleteMany({ where: { erpShipmentInstructionId: p65InstructionId } })
     await prisma.item.deleteMany({ where: { mdmItemId: p65ItemId } })
     await prisma.erpShipmentInstructionCorrelation.deleteMany({ where: { erpShipmentInstructionId: instructionId } })
+    await prisma.erpShipmentLotReservationEvidence.deleteMany({ where: { erpShipmentInstructionId: linkedInstructionId } })
+    const links = await prisma.erpShipmentLineLink.findMany({ where: { erpShipmentInstructionId: linkedInstructionId } })
+    await prisma.erpShipmentLineLink.deleteMany({ where: { erpShipmentInstructionId: linkedInstructionId } })
+    await prisma.shipment.deleteMany({ where: { id: { in: links.map(link => link.shipmentId) } } })
+    await prisma.erpShipmentInstructionCorrelation.deleteMany({ where: { erpShipmentInstructionId: linkedInstructionId } })
+    await prisma.item.deleteMany({ where: { mdmItemId: linkedItemId } })
     await prisma.$disconnect()
   }
   if (rootPath) fs.rmSync(rootPath, { recursive: true, force: true })
@@ -124,6 +132,51 @@ test('trusted ERP instruction creates an immutable source correlation only; dupl
   assert.equal(saved.warehouseCode, 'P63-WH')
   assert.equal(await prisma.shipment.count(), 0)
   assert.equal(await prisma.shipmentLineAllocation.count(), 0)
+})
+
+test('verified ERP customer and MDM item create one MES-owned Shipment per line; evidence requires its exact ID', async () => {
+  const line = randomUUID()
+  const event = makeEvent({ instruction: linkedInstructionId, line, item: linkedItemId, quantity: '10' })
+  event.data.customer = { erpCustomerId: randomUUID(), mdmPartnerId: randomUUID(), customerCode: 'P68-C', customerName: 'P68 synthetic customer' }
+  const first = await request(event, global.erpIdentity)
+  assert.equal(first.status, 200)
+  assert.equal(first.body.linkStatus, 'PENDING')
+  assert.equal(await prisma.erpShipmentLineLink.count({ where: { erpLineId: line } }), 0)
+  await prisma.item.create({ data: { itemCode: 'P68-' + linkedItemId.slice(0, 8), mdmItemId: linkedItemId, name: 'P68 synthetic item', itemType: 'PRODUCT', unit: 'EA' } })
+  const linked = await request(event, global.erpIdentity)
+  assert.equal(linked.status, 200)
+  assert.equal(linked.body.linkStatus, 'LINKED')
+  assert.equal(linked.body.shipmentLinks.length, 1)
+  assert.equal(linked.body.shipmentLinks[0].lineId, line)
+  const shipmentId = linked.body.shipmentLinks[0].shipmentId
+  assert.equal((await request(event, global.erpIdentity)).body.shipmentLinks[0].shipmentId, shipmentId)
+  assert.equal(await prisma.erpShipmentLineLink.count({ where: { erpLineId: line } }), 1)
+  const shipment = await prisma.shipment.findUnique({ where: { id: shipmentId } })
+  assert.equal(shipment.plannedQty.toFixed(3), '10.000')
+  assert.equal(shipment.lotId, null)
+  assert.equal(shipment.shippedQty.toFixed(3), '0.000')
+
+  const evidence = {
+    specversion: '1.0', id: randomUUID(), source: '/domains/erp', type: 'com.ax.erp.shipment-lot-reservation.created.v1',
+    time: new Date().toISOString(), datacontenttype: 'application/json',
+    data: { shipmentInstructionId: linkedInstructionId, shipmentInstructionVersion: 1, shipmentInstructionLineId: line,
+      reservationId: randomUUID(), requestId: randomUUID(), mesShipmentId: shipmentId,
+      itemId: linkedItemId, companyCode: 'P63-COMPANY', warehouseId: randomUUID(), warehouseCode: 'P63-WH',
+      uom: 'EA', requestedQty: '10.000', allocations: [
+        { allocationId: randomUUID(), lotId: randomUUID(), lotNo: 'P68-LOT-1', allocationOrder: 1, reservedQty: '4.000' },
+        { allocationId: randomUUID(), lotId: randomUUID(), lotNo: 'P68-LOT-2', allocationOrder: 2, reservedQty: '6.000' },
+      ] },
+  }
+  const accepted = await request(evidence, global.erpIdentity, reservationPath)
+  assert.equal(accepted.status, 202)
+  assert.equal(accepted.body.reason, 'WMS_WAREHOUSE_UUID_PROJECTION_UNCONFIRMED')
+  assert.equal((await request(evidence, global.erpIdentity, reservationPath)).body.outcome, 'duplicate')
+  assert.equal((await request({ ...evidence, data: { ...evidence.data, requestedQty: '9.000' } }, global.erpIdentity, reservationPath)).status, 409)
+  const wrong = { ...evidence, id: randomUUID(), data: { ...evidence.data, reservationId: randomUUID(), mesShipmentId: 'wrong-shipment' } }
+  const rejected = await request(wrong, global.erpIdentity, reservationPath)
+  assert.equal(rejected.status, 202)
+  assert.equal(rejected.body.reason, 'MES_SHIPMENT_LINK_MISMATCH')
+  assert.equal(await prisma.shipmentIssueReservation.count(), 0)
 })
 
 test('same instruction version with changed payload conflicts; newer versions append and older versions are stale', async () => {
@@ -192,7 +245,7 @@ test('P65 reservation evidence is durably pending when its exact ERP instruction
   assert.equal((await request(instruction, global.erpIdentity)).status, 200)
   const reconciled = await prisma.erpShipmentLotReservationEvidence.findUnique({ where: { eventId: event.id } })
   assert.equal(reconciled.status, 'PENDING')
-  assert.equal(reconciled.pendingReason, 'WMS_WAREHOUSE_UUID_PROJECTION_AND_MES_SHIPMENT_LINK_UNCONFIRMED')
+  assert.equal(reconciled.pendingReason, 'MES_SHIPMENT_ID_NOT_RECEIVED')
   assert.equal(reconciled.shipmentInstructionVersion, 2)
   assert.equal(await prisma.shipmentLineAllocation.count({ where: { erpShipmentLineId: p65InstructionLineId } }), 0)
   assert.equal(await prisma.shipmentIssueReservation.count(), 0)

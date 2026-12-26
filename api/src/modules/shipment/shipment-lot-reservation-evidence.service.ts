@@ -48,6 +48,7 @@ type Evidence = {
   data: {
     shipmentInstructionId: string; shipmentInstructionVersion: number; shipmentInstructionLineId: string
     reservationId: string; requestId: string; itemId: string; companyCode: string; warehouseId: string
+    mesShipmentId?: string
     warehouseCode: string; uom: string; requestedQty: string; allocations: Allocation[]
   }
 }
@@ -75,6 +76,7 @@ export class ShipmentLotReservationEvidenceService {
     const shipmentInstructionLineId = uuid(data.shipmentInstructionLineId, 'shipmentInstructionLineId')
     const reservationId = uuid(data.reservationId, 'reservationId')
     const requestId = uuid(data.requestId, 'requestId')
+    const mesShipmentId = data.mesShipmentId === undefined ? undefined : text(data.mesShipmentId, 'mesShipmentId', 200)
     const itemId = uuid(data.itemId, 'itemId')
     const companyCode = text(data.companyCode, 'companyCode', 80)
     const warehouseId = uuid(data.warehouseId, 'warehouseId')
@@ -112,6 +114,7 @@ export class ShipmentLotReservationEvidenceService {
       data: {
         shipmentInstructionId, shipmentInstructionVersion: data.shipmentInstructionVersion, shipmentInstructionLineId,
         reservationId, requestId, itemId, companyCode, warehouseId, warehouseCode, uom,
+        ...(mesShipmentId ? { mesShipmentId } : {}),
         requestedQty: requestedQty.toFixed(3), allocations,
       },
     }
@@ -149,14 +152,22 @@ export class ShipmentLotReservationEvidenceService {
     if (new Prisma.Decimal(data.requestedQty).gt(line.quantity)) {
       return { status: 'RECONCILIATION_REQUIRED', pendingReason: 'RESERVATION_EXCEEDS_INSTRUCTION_LINE_QTY' }
     }
-    const item = await tx.item.findFirst({ where: { mdmItemId: data.itemId }, select: { id: true, unit: true } })
+    if (!data.mesShipmentId) return { status: 'PENDING', pendingReason: 'MES_SHIPMENT_ID_NOT_RECEIVED' }
+    const link = await tx.erpShipmentLineLink.findUnique({ where: { erpLineId: data.shipmentInstructionLineId } })
+    if (!link) return { status: 'PENDING', pendingReason: 'MES_SHIPMENT_LINK_NOT_CREATED' }
+    if (link.shipmentId !== data.mesShipmentId || link.erpShipmentInstructionId !== data.shipmentInstructionId ||
+        link.erpItemId !== data.itemId || link.companyCode !== data.companyCode ||
+        link.warehouseCode !== data.warehouseCode || link.uom.trim().toUpperCase() !== data.uom.trim().toUpperCase() ||
+        new Prisma.Decimal(data.requestedQty).gt(link.quantity)) {
+      return { status: 'RECONCILIATION_REQUIRED', pendingReason: 'MES_SHIPMENT_LINK_MISMATCH' }
+    }
+    const item = await tx.item.findFirst({ where: { mdmItemId: data.itemId, isActive: true }, select: { id: true, unit: true } })
     if (!item) return { status: 'PENDING', pendingReason: 'MES_MDM_ITEM_UUID_PROJECTION_NOT_FOUND' }
     if (item.unit.trim().toUpperCase() !== data.uom.trim().toUpperCase()) {
       return { status: 'RECONCILIATION_REQUIRED', pendingReason: 'MES_MDM_ITEM_UOM_MISMATCH' }
     }
-    // MES has no proven WMS UUID warehouse projection and Shipment has no exact ERP line
-    // foreign key. A matching display code/LOT never proves either relation.
-    return { status: 'PENDING', pendingReason: 'WMS_WAREHOUSE_UUID_PROJECTION_AND_MES_SHIPMENT_LINK_UNCONFIRMED' }
+    // The WMS canonical warehouse UUID projection and physical dispatch are still absent.
+    return { status: 'PENDING', pendingReason: 'WMS_WAREHOUSE_UUID_PROJECTION_UNCONFIRMED' }
   }
 
   async ingest(input: unknown) {
@@ -186,6 +197,7 @@ export class ShipmentLotReservationEvidenceService {
         data: {
           eventId: value.event.id,
           erpReservationId: data.reservationId,
+          mesShipmentId: data.mesShipmentId ?? null,
           erpShipmentInstructionId: data.shipmentInstructionId,
           shipmentInstructionVersion: data.shipmentInstructionVersion,
           erpShipmentInstructionLineId: data.shipmentInstructionLineId,
