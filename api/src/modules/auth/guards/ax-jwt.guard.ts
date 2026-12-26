@@ -49,7 +49,14 @@ export class AxJwtGuard implements CanActivate {
     if (!['legacy', 'dual', 'oidc'].includes(mode)) throw new Error('지원하지 않는 AUTH_MODE')
     this.mode = mode as AuthMode
     const issuer = process.env.OIDC_ISSUER ?? 'http://localhost:8081/realms/ax-enterprise'
-    this.verify = this.mode === 'legacy' ? null : createVerifier({ issuer })
+    const audience = process.env.OIDC_AUDIENCE?.trim()
+    // OIDC mode is strict: without an audience, jose would skip aud validation.
+    // Dual mode may omit it only outside production for legacy local development.
+    if (this.mode === 'oidc' && !audience) throw new Error('AUTH_MODE=oidc requires OIDC_AUDIENCE')
+    if (process.env.NODE_ENV === 'production' && this.mode !== 'legacy' && !audience) {
+      throw new Error('Production OIDC verification requires OIDC_AUDIENCE')
+    }
+    this.verify = this.mode === 'legacy' ? null : createVerifier({ issuer, ...(audience ? { audience } : {}) })
     this.logger.log(`AxJwtGuard 활성 — mode=${this.mode}`)
   }
 
