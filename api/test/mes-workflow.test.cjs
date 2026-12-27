@@ -211,6 +211,23 @@ test('P01 existing production result cannot be retroactively assigned a new LOT 
  bad(await req('POST','/work-orders/'+wo.id+'/production-lot',{lotNo:actualWo.lotNo}),[409]);
  assert.equal(await prisma.productionLot.count({where:{workOrderId:wo.id}}),0);
 });
+test('P01 first report and LOT registration race cannot leave an unlinked result under a registered LOT',async()=>{
+ const {wo,ops}=await release('p01-lot-race');
+ const actualWo=await prisma.workOrder.findUniqueOrThrow({where:{id:wo.id}});
+ await prisma.item.update({where:{id:actualWo.itemId},data:{mdmItemId:randomUUID()}});
+ good(await req('PATCH','/operations/'+ops[0].id+'/status',{status:'IN_PROGRESS'}));
+ const [registration,report]=await Promise.all([
+   req('POST','/work-orders/'+wo.id+'/production-lot',{lotNo:actualWo.lotNo}),
+   req('POST','/operations/'+ops[0].id+'/results',{goodQty:1,submissionKey:randomUUID()}),
+ ]);
+ assert.ok([201,409].includes(registration.status),JSON.stringify(registration));
+ assert.ok([201,400].includes(report.status),JSON.stringify(report));
+ assert.notEqual(registration.status,report.status,JSON.stringify([registration,report]));
+ const lot=await prisma.productionLot.findUnique({where:{workOrderId:wo.id}});
+ const results=await prisma.productionResult.findMany({where:{operationId:ops[0].id}});
+ if(lot){assert.equal(results.length,0);assert.equal(report.status,400)}
+ else{assert.equal(results.length,1);assert.equal(results[0].productionLotId,null);assert.equal(registration.status,409)}
+});
 test('P1-11 cancelled WO releases allocation for replacement',async()=>{
  const {po}=await fixture('replacement');
  const first=good(await req('POST','/production-orders/'+po.id+'/work-orders',{qty:100}),201).workOrders[0];

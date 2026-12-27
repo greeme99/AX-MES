@@ -178,6 +178,8 @@ export class WorkOrderService {
   async registerProductionLot(id: string, lotNo: string, actorSub: string) {
     if (!lotNo?.trim() || lotNo !== lotNo.trim() || !actorSub) throw new BadRequestException('정확한 LOT 번호와 인증 사용자가 필요합니다.')
     return serializable(this.prisma, async tx => {
+      // Coordinate with result submission without changing the existing operation/WO row lock order.
+      await tx.$queryRaw<{ locked: string }[]>(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${id}, 0))::text AS locked`)
       const locked = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM "WorkOrder" WHERE id = ${id} FOR UPDATE`)
       if (!locked.length) throw new MesNotFoundException('WorkOrder', id)
       const wo = await tx.workOrder.findUniqueOrThrow({ where: { id }, include: { item: true } })

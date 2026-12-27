@@ -136,9 +136,11 @@ export class OperationService {
           return previous
         }
       }
+      const operation = await tx.operation.findUnique({ where: { id }, select: { workOrderId: true } })
+      if (!operation) throw new MesNotFoundException('Operation', id)
+      // Coordinate first-report/LOT registration without a WO row lock that deadlocks completion.
+      await tx.$queryRaw<{ locked: string }[]>(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${operation.workOrderId}, 0))::text AS locked`)
       const op = await this.findOne(id, tx)
-      // Serialize opt-in LOT registration against the first production report.
-      await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM "WorkOrder" WHERE id = ${op.workOrderId} FOR SHARE`)
       const productionLot = await tx.productionLot.findUnique({ where: { workOrderId: op.workOrderId } })
       if (productionLot ? dto.productionLotId !== productionLot.id : Boolean(dto.productionLotId)) {
         throw new BadRequestException('파일럿 생산 LOT ID가 작업지시와 일치해야 합니다.')
