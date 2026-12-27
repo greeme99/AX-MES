@@ -23,6 +23,8 @@ P01 전자조립 파일럿에서는 신규 MES 소유 생산 LOT에 한해 작�
 
 P01 교차앱 CI는 명시적 **합성** MDM 품목↔PLM 제품↔승인 규격 관계를 테스트 안에만 주입해 실제 MES·QMS API, 분리된 PostgreSQL, 검증된 서비스 토큰으로 수신 계약을 확인합니다. 이 fixture는 운영 매핑이나 자동 송신 설정이 아닙니다.
 
+QMS 완료·긴급 규격 철회 CloudEvent는 인증된 내부 수신 경로에서 원본 해시와 이벤트 ID로 보존합니다. MES 실적·작업지시·불변 생산 LOT 참조가 모두 맞는 완료 증거도 `CORRELATED_PENDING_POLICY`로만 기록하며, 철회는 `WITHDRAWN_REVIEW_REQUIRED`로 보류합니다. QMS outbox→MES 전달은 현재 합성 테스트 브리지로 검증하며 운영 릴레이·서비스 신원 배포·포장/출하 수량 정책은 연결되지 않았습니다.
+
 ## 로컬 실행
 
 Node.js 20 이상, npm, Docker 및 Docker Compose가 필요합니다. 아래 Compose의 DB 계정과 비밀번호는 로컬 개발 예시이므로 운영에 사용하지 마세요.
