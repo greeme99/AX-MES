@@ -21,6 +21,8 @@ ERP 생산완료 전달·대사 및 출하지시·LOT 예약 증거 연계는 �
 
 P01 전자조립 파일럿에서는 신규 MES 소유 생산 LOT에 한해 작업지시별 불변 `ProductionLot.id`를 등록하고, 이후 부분 생산실적과 재전송을 이 ID에 귀속합니다. 기존 작업지시의 문자 LOT 번호, 창고 재고 LOT, 출하 LOT는 자동 변환하거나 같은 키로 간주하지 않습니다. [MES–QMS 파일럿 계약과 남은 연결 조건](docs/P01_MES_QMS_생산LOT_연결계약.md)을 참고하세요. QMS 승인 규격의 PLM 제품 UUID와 MES의 MDM 품목 UUID 사이에 검증된 매핑이 없어 MES→QMS 자동 송신과 검사 결과에 따른 포장·출하 해제는 아직 연결되지 않았습니다.
 
+P01 교차앱 CI는 명시적 **합성** MDM 품목↔PLM 제품↔승인 규격 관계를 테스트 안에만 주입해 실제 MES·QMS API, 분리된 PostgreSQL, 검증된 서비스 토큰으로 수신 계약을 확인합니다. 이 fixture는 운영 매핑이나 자동 송신 설정이 아닙니다.
+
 ## 로컬 실행
 
 Node.js 20 이상, npm, Docker 및 Docker Compose가 필요합니다. 아래 Compose의 DB 계정과 비밀번호는 로컬 개발 예시이므로 운영에 사용하지 마세요.
