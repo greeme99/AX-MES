@@ -35,6 +35,10 @@ export class WorkOrderController {
   @ApiOperation({ summary: '생산계획 전체 조건 기준 집계 (단위별 수량)' })
   planSummary(@Query() query: QueryWorkOrderDto) { return this.workOrderService.planSummary(query) }
 
+  @Get('by-number/:woNumber')
+  @ApiOperation({ summary: '스캐너 입력용 정확한 작업지시 번호 조회 (페이지 제한 없음)' })
+  findByNumber(@Param('woNumber') woNumber: string) { return this.workOrderService.findByNumber(woNumber) }
+
   // GET /api/work-orders/:id
   @Get(':id')
   @ApiOperation({ summary: '작업지시 단건 (Operation + 자재투입 포함)' })

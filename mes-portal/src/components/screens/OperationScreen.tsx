@@ -5,13 +5,13 @@
 
 import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect, type FormEvent } from 'react'
 import { useWorkOrders } from '@/hooks/useWorkOrders'
 import { useAuth } from '@/hooks/useAuth'
 import { useOperations } from '@/hooks/useOperations'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Modal, { Btn } from '@/components/ui/Modal'
-import { type WorkOrder, type Operation, type OpStatus } from '@/lib/api-client'
+import { workOrderApi, type WorkOrder, type Operation, type OpStatus } from '@/lib/api-client'
 import { type ReportResultDto } from '@/lib/api-client'
 import { Search, RefreshCw, ClipboardCheck, AlertCircle, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -261,15 +261,24 @@ function WoSelector({
   const loading = active.loading || released.loading
   const loadError = active.error || released.error
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      active.setFilter({ search: search.trim() })
+      released.setFilter({ search: search.trim() })
+    }, 200)
+    return () => window.clearTimeout(timer)
+  }, [search, active.setFilter, released.setFilter])
+
   function handleSearch(v: string) {
     setSearch(v)
-    // WO 번호 or 품목명 검색 — 현재 API 필터 없으므로 클라이언트 필터
   }
 
   const filtered = data.filter(wo =>
     !search ||
     wo.woNumber.toLowerCase().includes(search.toLowerCase()) ||
-    wo.item.name.toLowerCase().includes(search.toLowerCase())
+    wo.item.name.toLowerCase().includes(search.toLowerCase()) ||
+    wo.item.itemCode.toLowerCase().includes(search.toLowerCase()) ||
+    wo.lotNo?.toLowerCase().includes(search.toLowerCase())
   )
 
   return (
@@ -301,6 +310,11 @@ function WoSelector({
             </div>
           </div>
           <div className="max-h-60 overflow-y-auto py-1">
+            {!loading && !loadError && active.total + released.total > data.length && (
+              <p className="px-3 py-2 text-[11px] text-amber-800 bg-amber-50" role="status">
+                검색 결과 {active.total + released.total}건 중 {data.length}건 표시. 번호를 더 입력하면 서버에서 다시 찾습니다.
+              </p>
+            )}
             {loading ? (
               <div className="px-3 py-4 text-[12px] text-gray-400 text-center">불러오는 중…</div>
             ) : loadError ? (
@@ -333,6 +347,12 @@ export default function OperationScreen() {
   const canReport = !DESIGN_DEMO_MODE && can('op:result')
   const [selectedWo,    setSelectedWo]    = useState<WorkOrder | null>(null)
   const [reportTarget,  setReportTarget]  = useState<Operation | null>(null)
+  const [scanText, setScanText] = useState('')
+  const [scanBusy, setScanBusy] = useState(false)
+  const [scanMessage, setScanMessage] = useState('')
+  const [scanIsError, setScanIsError] = useState(false)
+  const scanRef = useRef<HTMLInputElement>(null)
+  const scanEpoch = useRef(0)
 
   const { data: ops, loading, error, refresh, changeStatus, reportResult } =
     useOperations(selectedWo?.id ?? null)
@@ -342,13 +362,51 @@ export default function OperationScreen() {
     await reportResult(reportTarget.id, dto)
   }
 
+  async function handleScan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const number = scanText.trim()
+    if (!number) { setScanIsError(true); setScanMessage('작업지시 번호를 스캔하거나 입력하세요.'); scanRef.current?.focus(); return }
+    const epoch = ++scanEpoch.current
+    setScanBusy(true); setScanIsError(false); setScanMessage('조회 중…')
+    try {
+      const wo = await workOrderApi.findByNumber(number)
+      if (epoch !== scanEpoch.current) return
+      if (wo.status !== 'RELEASED' && wo.status !== 'IN_PROGRESS') {
+        setScanIsError(true)
+        setScanMessage(`${wo.woNumber}: 실적 입력 대상 상태가 아닙니다 (${wo.status}).`)
+        return
+      }
+      setSelectedWo(wo)
+      setScanText('')
+      setScanMessage(`${wo.woNumber} 선택됨`)
+    } catch (error) {
+      if (epoch !== scanEpoch.current) return
+      setScanIsError(true)
+      setScanMessage(error instanceof Error ? error.message : '작업지시 조회에 실패했습니다.')
+    } finally {
+      if (epoch === scanEpoch.current) { setScanBusy(false); scanRef.current?.focus() }
+    }
+  }
+
   return (
     <div className="flex flex-col h-full min-h-0">
 
       {/* 툴바 */}
-      <div className="flex items-center gap-3 px-4 py-2.5 border-b border-gray-200 bg-white shrink-0">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 border-b border-gray-200 bg-white shrink-0">
         <h2 className="text-[13px] font-bold text-gray-800">공정실적 입력</h2>
-        <WoSelector selected={selectedWo} onSelect={setSelectedWo} />
+        <form onSubmit={handleScan} className="flex items-center gap-2" role="search" aria-label="작업지시 스캔">
+          <input
+            ref={scanRef}
+            aria-label="작업지시 바코드"
+            value={scanText}
+            onChange={event => { scanEpoch.current++; setScanBusy(false); setScanIsError(false); setScanText(event.target.value); setScanMessage('') }}
+            placeholder="WO 번호 스캔 후 Enter"
+            autoComplete="off"
+            className="min-h-14 w-56 rounded-lg border-2 border-blue-400 bg-white px-3 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600"
+          />
+          <button type="submit" className="min-h-14 rounded-lg bg-blue-700 px-5 text-base font-semibold text-white disabled:opacity-60" disabled={scanBusy}>조회</button>
+        </form>
+        <WoSelector selected={selectedWo} onSelect={wo => { scanEpoch.current++; setScanBusy(false); setScanIsError(false); setSelectedWo(wo); setScanMessage('') }} />
         {selectedWo && (
           <>
             <StatusBadge status={selectedWo.status} size="xs" dot />
@@ -362,6 +420,8 @@ export default function OperationScreen() {
           </button>
         )}
       </div>
+
+      {scanMessage && <p role="status" aria-live="polite" className={cn('border-b px-4 py-2 text-sm font-medium', scanIsError ? 'border-red-200 bg-red-50 text-red-900' : 'border-blue-200 bg-blue-50 text-blue-900')}>{scanMessage}</p>}
 
       {/* 콘텐츠 */}
       <div className="flex-1 overflow-y-auto p-4">

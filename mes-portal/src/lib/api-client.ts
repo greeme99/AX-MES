@@ -245,6 +245,10 @@ function demoPlanRows(params?: WorkOrderListParams) {
     demoDateMatches(wo.plannedStart, params?.plannedStartFrom, params?.plannedStartTo))
 }
 export const workOrderApi = {
+  findByNumber(woNumber: string) {
+    if (DESIGN_DEMO_MODE) return demoLookup(MOCK_WORK_ORDERS.find(wo => wo.woNumber === woNumber), '작업지시')
+    return api.get<WorkOrder>(`/work-orders/by-number/${encodeURIComponent(woNumber)}`)
+  },
   list(params?: WorkOrderListParams) {
     if (DESIGN_DEMO_MODE) return Promise.resolve(designPage(demoPlanRows(params), params?.page, params?.limit))
     return api.get<PaginatedResponse<WorkOrder>>('/work-orders', params ? {...params} : undefined)
