@@ -176,6 +176,41 @@ test('P42 exact keyed retry succeeds after operation and work order completion',
  assert.equal(await prisma.productionResult.count({where:{operationId:final.id}}),1);
  const events=await prisma.mesOutbox.findMany({where:{type:'com.ax.mes.production-result.recorded.v1'}});assert.equal(events.filter(x=>x.payload.operationId===final.id).length,1);
 });
+
+test('P01 newly registered MES LOT binds two partial results without guessing legacy LOT IDs',async()=>{
+ const {wo,ops}=await release('p01-lot');
+ const actualWo=await prisma.workOrder.findUniqueOrThrow({where:{id:wo.id}});
+ await prisma.item.update({where:{id:actualWo.itemId},data:{mdmItemId:randomUUID()}});
+ bad(await req('POST','/work-orders/'+wo.id+'/production-lot',{lotNo:'OTHER-LOT'}),[400]);
+ const lot=good(await req('POST','/work-orders/'+wo.id+'/production-lot',{lotNo:actualWo.lotNo}),201);
+ assert.equal(lot.workOrderId,wo.id);assert.equal(lot.lotNo,actualWo.lotNo);
+ assert.equal(good(await req('POST','/work-orders/'+wo.id+'/production-lot',{lotNo:actualWo.lotNo}),201).id,lot.id);
+ const duplicate=await Promise.all([req('POST','/work-orders/'+wo.id+'/production-lot',{lotNo:actualWo.lotNo}),req('POST','/work-orders/'+wo.id+'/production-lot',{lotNo:actualWo.lotNo})]);
+ assert.ok(duplicate.every(r=>r.status===201&&r.data.id===lot.id),JSON.stringify(duplicate));
+ good(await req('PATCH','/operations/'+ops[0].id+'/status',{status:'IN_PROGRESS'}));
+ bad(await req('POST','/operations/'+ops[0].id+'/results',{goodQty:6}),[400]);
+ bad(await req('POST','/operations/'+ops[0].id+'/results',{goodQty:6,productionLotId:'wrong-lot'}),[400]);
+ const firstBody={goodQty:6,defectQty:0,productionLotId:lot.id,submissionKey:randomUUID()};
+ const first=good(await req('POST','/operations/'+ops[0].id+'/results',firstBody),201);
+ const second=good(await req('POST','/operations/'+ops[0].id+'/results',{goodQty:4,defectQty:0,productionLotId:lot.id,submissionKey:randomUUID()}),201);
+ assert.notEqual(first.id,second.id);assert.equal(first.productionLotId,lot.id);assert.equal(second.productionLotId,lot.id);
+ assert.equal(good(await req('POST','/operations/'+ops[0].id+'/results',firstBody),201).id,first.id);
+ bad(await req('POST','/operations/'+ops[0].id+'/results',{...firstBody,productionLotId:'other'}),[409]);
+ const records=await prisma.productionResult.findMany({where:{operationId:ops[0].id}});
+ assert.equal(records.length,2);assert.ok(records.every(row=>row.productionLotId===lot.id));
+ const events=await prisma.mesOutbox.findMany({where:{type:'com.ax.mes.production-result.recorded.v1'}});
+ assert.equal(events.filter(event=>event.payload.operationId===ops[0].id&&event.payload.productionLotId===lot.id).length,2);
+});
+
+test('P01 existing production result cannot be retroactively assigned a new LOT identity',async()=>{
+ const {wo,ops}=await release('p01-legacy');
+ const actualWo=await prisma.workOrder.findUniqueOrThrow({where:{id:wo.id}});
+ await prisma.item.update({where:{id:actualWo.itemId},data:{mdmItemId:randomUUID()}});
+ good(await req('PATCH','/operations/'+ops[0].id+'/status',{status:'IN_PROGRESS'}));
+ good(await req('POST','/operations/'+ops[0].id+'/results',{goodQty:1}),201);
+ bad(await req('POST','/work-orders/'+wo.id+'/production-lot',{lotNo:actualWo.lotNo}),[409]);
+ assert.equal(await prisma.productionLot.count({where:{workOrderId:wo.id}}),0);
+});
 test('P1-11 cancelled WO releases allocation for replacement',async()=>{
  const {po}=await fixture('replacement');
  const first=good(await req('POST','/production-orders/'+po.id+'/work-orders',{qty:100}),201).workOrders[0];

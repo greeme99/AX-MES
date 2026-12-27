@@ -175,6 +175,26 @@ export class WorkOrderService {
     return serializable(this.prisma, tx => this.createInTransaction(tx, dto), true)
   }
 
+  async registerProductionLot(id: string, lotNo: string, actorSub: string) {
+    if (!lotNo?.trim() || lotNo !== lotNo.trim() || !actorSub) throw new BadRequestException('정확한 LOT 번호와 인증 사용자가 필요합니다.')
+    return serializable(this.prisma, async tx => {
+      const locked = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM "WorkOrder" WHERE id = ${id} FOR UPDATE`)
+      if (!locked.length) throw new MesNotFoundException('WorkOrder', id)
+      const wo = await tx.workOrder.findUniqueOrThrow({ where: { id }, include: { item: true } })
+      if (!['RELEASED', 'IN_PROGRESS'].includes(wo.status)) throw new BadRequestException('출고 전 생산 진행 작업지시에서만 파일럿 LOT을 등록할 수 있습니다.')
+      if (wo.lotNo !== lotNo || !wo.item.isActive || !wo.item.mdmItemId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(wo.item.mdmItemId)) {
+        throw new BadRequestException('작업지시 LOT 및 활성 MDM 품목 UUID가 검증되어야 합니다.')
+      }
+      const existing = await tx.productionLot.findUnique({ where: { workOrderId: id } })
+      if (existing) {
+        if (existing.lotNo !== lotNo || existing.itemId !== wo.itemId || existing.mdmItemId !== wo.item.mdmItemId) throw new ConflictException('파일럿 LOT 원천이 변경되었습니다.')
+        return existing
+      }
+      if (await tx.productionResult.count({ where: { operation: { workOrderId: id } } })) throw new ConflictException('기존 실적이 있는 작업지시는 LOT ID를 추정 등록할 수 없습니다.')
+      return tx.productionLot.create({ data: { workOrderId: id, itemId: wo.itemId, mdmItemId: wo.item.mdmItemId, lotNo, registeredBySub: actorSub } })
+    }, true)
+  }
+
   /** Reuse the same transaction when the work order is allocated from an ERP order. */
   async createInTransaction(tx: Prisma.TransactionClient, dto: CreateWorkOrderDto, productionOrderId?: string) {
     const item = await tx.item.findUnique({ where: { id: dto.itemId } })

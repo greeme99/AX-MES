@@ -48,6 +48,9 @@ jobs:
       - run: npm run build
       # Only on the fresh, isolated GitHub Actions service database.
       - run: npx prisma db push --skip-generate
+      - name: P01 additive production LOT migration preserves legacy results
+        if: matrix.suite == 'workflow'
+        run: bash test/p01-production-lot-migration.sh
       - name: P63 additive correlation migration preserves an existing Shipment row
         if: matrix.suite == 'p63-erp-instruction-correlation'
         run: bash test/p63-instruction-correlation-migration-preservation.sh

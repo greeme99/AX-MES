@@ -3,6 +3,11 @@ import { IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validator'
 import { Type } from 'class-transformer'
 
 export class ReportResultDto {
+  @ApiPropertyOptional({ description: '신규 파일럿 MES 생산 LOT의 불변 ID' })
+  @IsOptional()
+  @IsString()
+  productionLotId?: string
+
   @ApiPropertyOptional({ description: '같은 제출 의도의 네트워크 재시도에서 재사용하는 UUID' })
   @IsOptional()
   @IsUUID()

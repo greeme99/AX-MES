@@ -5,7 +5,7 @@ import { PrismaService } from '@/prisma/prisma.service'
 import { MesNotFoundException } from '@/common/exceptions/not-found.exception'
 import { ChangeOpStatusDto } from './dto/change-op-status.dto'
 import { ReportResultDto } from './dto/report-result.dto'
-import { OperationStatus, WorkOrderStatus, type Prisma } from '@prisma/client'
+import { OperationStatus, WorkOrderStatus, Prisma } from '@prisma/client'
 import { serializable } from '../../common/db/serializable'
 import { OutboxService } from '../../common/outbox/outbox.service'
 
@@ -130,12 +130,19 @@ export class OperationService {
             previous.defectQty.eq(dto.defectQty ?? 0) &&
             (previous.defectCode ?? null) === (dto.defectCode ?? null) &&
             (previous.operatorId ?? null) === (dto.operatorId ?? null) &&
-            (previous.note ?? null) === (dto.note ?? null)
+            (previous.note ?? null) === (dto.note ?? null) &&
+            (previous.productionLotId ?? null) === (dto.productionLotId ?? null)
           if (!samePayload) throw new ConflictException('제출 식별키가 다른 생산실적 내용에 이미 사용되었습니다.')
           return previous
         }
       }
       const op = await this.findOne(id, tx)
+      // Serialize opt-in LOT registration against the first production report.
+      await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM "WorkOrder" WHERE id = ${op.workOrderId} FOR SHARE`)
+      const productionLot = await tx.productionLot.findUnique({ where: { workOrderId: op.workOrderId } })
+      if (productionLot ? dto.productionLotId !== productionLot.id : Boolean(dto.productionLotId)) {
+        throw new BadRequestException('파일럿 생산 LOT ID가 작업지시와 일치해야 합니다.')
+      }
       if (op.status !== OperationStatus.IN_PROGRESS || op.workOrder.status !== WorkOrderStatus.IN_PROGRESS) {
         throw new BadRequestException('작업지시와 공정 모두 IN_PROGRESS 상태에서만 실적을 보고할 수 있습니다.')
       }
@@ -155,6 +162,7 @@ export class OperationService {
           operatorId:  dto.operatorId,
           note:        dto.note,
           submissionKey: dto.submissionKey,
+          productionLotId: productionLot?.id,
         },
       })
 
@@ -165,6 +173,7 @@ export class OperationService {
         workOrderId: op.workOrder.id,
         operationId: id,
         itemId:      op.workOrder.itemId,
+        ...(productionLot ? { productionLotId: productionLot.id } : {}),
         workCenterCode: op.workCenter.code,
         machineCode: op.machine?.machineCode ?? undefined,
         goodQty:     result.goodQty.toString(),

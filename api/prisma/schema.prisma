@@ -93,6 +93,7 @@ model Item {
   bomLines      BomLine[]            @relation("ComponentItem") // 이 품목이 사용되는 BOM 라인
   routings      Routing[]
   workOrders    WorkOrder[]
+  productionLots ProductionLot[]
   materialInputs MaterialInput[]
   shipments     Shipment[]
   logisticsMoves LogisticsMove[]
@@ -293,6 +294,7 @@ model WorkOrder {
   updatedAt       DateTime         @updatedAt
 
   operations        Operation[]
+  productionLot     ProductionLot?
   materialInputs    MaterialInput[]
   nonConformances   NonConformanceReport[]  @relation("NcrWorkOrder")
   reworkOf          NonConformanceReport[]  @relation("NcrReworkWo")
@@ -350,11 +352,31 @@ model ProductionResult {
   operatorId      String?
   note            String?
   submissionKey   String?     @db.VarChar(64) // client-generated stable key for ambiguous network retries; null preserves legacy submissions
+  productionLot   ProductionLot? @relation(fields: [productionLotId], references: [id], onDelete: Restrict)
+  productionLotId String?
 
   @@index([operationId])
   @@index([reportedAt])
   @@unique([operationId, submissionKey])
 }
+
+/// Opt-in canonical identity for newly registered MES-owned finished lots only.
+/// Legacy WorkOrder.lotNo and free-form logistics lotId are never backfilled by guess.
+model ProductionLot {
+  id String @id @default(cuid())
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  workOrderId String @unique
+  item Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemId String
+  mdmItemId String @db.Uuid
+  lotNo String
+  registeredBySub String
+  registeredAt DateTime @default(now())
+  productionResults ProductionResult[]
+
+  @@index([itemId, lotNo])
+}
+
 
 /// 자재 투입 (MaterialInput)
 model MaterialInput {
