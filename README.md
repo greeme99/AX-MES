@@ -60,6 +60,7 @@ cd mes-portal && npm run build && npm run test:contract
 
 위 명령은 기본 빌드·계약 테스트의 시작점입니다. 브라우저와 격리 PostgreSQL이 필요한 전체 현장 E2E, ERP↔MES 합성 HTTP/mTLS 시험은 .github/workflows/ 및 docs/의 시나리오별 절차를 참고하세요. 테스트 통과는 운영 Keycloak, ERP/WMS, 실제 재고·전표 또는 물리 출하 검증을 대신하지 않습니다.
 
+- P01 SMT 파일럿: [현장 인터뷰·업무 계약](docs/P01_SMT_벤치마킹_현장인터뷰_파일럿설계.md). QMS 수신 측의 MES 생산실적/WO/LOT 상관·승인 규격 스냅샷·긴급 철회 차단은 [AX-Platform Draft PR #14](https://github.com/greeme99/AX-Platform/pull/14)에서 합성 검증 중입니다. MES의 실제 서비스 송신·canonical LOT 확인·QMS 결과 재판정·포장/출하 게이트는 아직 미연결입니다.
 - 현장 흐름: [E2E 시나리오북](docs/E2E_시나리오북.md), [현장 플레이북](docs/P34_현장플레이북_E2E.md)
 - 출하 안전 경계: [HOLD 결정](docs/P54_SHIPMENT_HOLD_DECISION_AND_SCOPE.md), [예약 상태](docs/P57_INTERNAL_SHIPMENT_RESERVATION_STATE.md), [ERP 출하지시 상관 투영](docs/P63_ERP_출하지시_MES_상관투영.md)
 - 인증 및 운영 선행 조건: [OIDC 합성 E2E](docs/P53_OIDC_합성인증_E2E.md), [시스템 운영 진단](docs/P48_시스템_운영_진단_E2E.md)
