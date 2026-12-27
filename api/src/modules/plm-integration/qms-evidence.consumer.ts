@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 export const QMS_INSPECTION_COMPLETED = 'com.ax.qms.inspection.completed.v1'
 export const QMS_SPECIFICATION_WITHDRAWN = 'com.ax.qms.inspection-specification.withdrawn.v1'
 
-type Envelope = { specversion: string; id: string; source: string; type: string; data: Record<string, unknown> }
+type Envelope = { specversion: string; id: string; source: string; type: string; time: string; datacontenttype: string; data: Record<string, unknown> }
 const field = (data: Record<string, unknown>, key: string): string => {
   const value = data[key]
   if (typeof value !== 'string' || !value.trim()) throw new BadRequestException(`QMS ${key} 증거가 필요합니다`)
@@ -24,6 +24,7 @@ export class QmsEvidenceConsumer {
 
   async consume(event: Envelope) {
     if (event?.specversion !== '1.0' || !event.id || event.source !== '/domains/qms' ||
+        typeof event.time !== 'string' || !Number.isFinite(Date.parse(event.time)) || event.datacontenttype !== 'application/json' ||
         ![QMS_INSPECTION_COMPLETED, QMS_SPECIFICATION_WITHDRAWN].includes(event.type) ||
         !event.data || typeof event.data !== 'object') throw new BadRequestException('QMS CloudEvent 계약이 올바르지 않습니다')
     const d = event.data
@@ -33,7 +34,7 @@ export class QmsEvidenceConsumer {
       for (const key of ['inspectionLotId', 'mesProductionResultId', 'mesWorkOrderId', 'mesLotId', 'specificationRevision']) field(d, key)
       if (!['PASS', 'FAIL', 'CONDITIONAL_ACCEPT'].includes(field(d, 'decision'))) throw new BadRequestException('QMS 판정 코드가 올바르지 않습니다')
     }
-    const payloadHash = createHash('sha256').update(JSON.stringify(canonical({ source: event.source, type: event.type, data: d }))).digest('hex')
+    const payloadHash = createHash('sha256').update(JSON.stringify(canonical(event))).digest('hex')
     try {
       return await this.prisma.$transaction(async tx => {
         // Serialize completion and withdrawal for the same specification, including out-of-order delivery.

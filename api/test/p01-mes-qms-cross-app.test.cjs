@@ -162,6 +162,7 @@ test('P01 actual MES and QMS HTTP: explicit synthetic mapping, two partials, rep
   assert.equal(ok(await relayEvidence(completed)).status, 'CORRELATED_PENDING_POLICY')
   assert.equal(ok(await relayEvidence(completed)).replay, true)
   assert.equal((await relayEvidence({ ...completed, data: { ...completed.data, mesLotId: 'changed' } })).status, 409)
+  assert.equal((await relayEvidence({ ...completed, time: new Date(Date.now() + 1000).toISOString() })).status, 409)
   const unmatched = { ...completed, id: randomUUID(), data: { ...completed.data, inspectionLotId: randomUUID(), mesLotId: 'wrong-lot' } }
   assert.equal(ok(await relayEvidence(unmatched)).status, 'PENDING_RECONCILIATION')
   const legacy = { ...completed, id: randomUUID(), data: { inspectionLotId: randomUUID(), specificationId: specB.id, companyCode: 'AX', decision: 'PASS' } }
