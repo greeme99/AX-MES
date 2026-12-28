@@ -3,6 +3,7 @@ import { InternalEvent } from '../auth/guards/access-policy'
 import { Body, Controller, Headers, HttpCode, Post, UnauthorizedException } from '@nestjs/common'
 import { ApiOperation, ApiTags } from '@nestjs/swagger'
 import { PlmRevisionConsumer, PLM_REVISION_RELEASED, type PlmRevisionReleasedEvent } from './plm-revision.consumer'
+import { QmsEvidenceConsumer } from './qms-evidence.consumer'
 import { PpmrpMpsConsumer, PPMRP_MPS_UPDATED, type MpsUpdatedEvent } from './ppmrp-mps.consumer'
 import {
   MdmSyncConsumer,
@@ -24,7 +25,15 @@ export class PlmIntegrationController {
     private readonly consumer: PlmRevisionConsumer,
     private readonly mpsConsumer: PpmrpMpsConsumer,
     private readonly mdmSync: MdmSyncConsumer,
+    private readonly qmsEvidence: QmsEvidenceConsumer,
   ) {}
+
+  @Post('qms-evidence')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'QMS 검사·긴급 철회 불변 증거 수신 — 출하/재고 자동 해제 없음' })
+  qmsEvidenceReceived(@Body() event: Parameters<QmsEvidenceConsumer['consume']>[0]) {
+    return this.qmsEvidence.consume(event)
+  }
 
   @Post('plm-revision-released')
   @HttpCode(200)

@@ -4,10 +4,11 @@ import { PlmIntegrationController } from './plm-integration.controller'
 import { PlmRevisionConsumer } from './plm-revision.consumer'
 import { PpmrpMpsConsumer } from './ppmrp-mps.consumer'
 import { MdmSyncConsumer } from './mdm-sync.consumer'
+import { QmsEvidenceConsumer } from './qms-evidence.consumer'
 
 @Module({
   controllers: [PlmIntegrationController],
-  providers: [PlmRevisionConsumer, PpmrpMpsConsumer, MdmSyncConsumer],
+  providers: [PlmRevisionConsumer, PpmrpMpsConsumer, MdmSyncConsumer, QmsEvidenceConsumer],
   exports: [PlmRevisionConsumer, PpmrpMpsConsumer, MdmSyncConsumer],
 })
 export class PlmIntegrationModule {}

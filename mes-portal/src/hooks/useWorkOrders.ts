@@ -15,6 +15,7 @@ import {
 
 interface UseWorkOrdersOptions {
   status?:           WoStatus
+  search?:           string
   plannedStartFrom?: string
   plannedStartTo?:   string
   limit?:            number

@@ -16,3 +16,5 @@ QMS [수신 계약](https://github.com/greeme99/AX-Platform/pull/14)은 MES 결�
 ## 합성 검증 범위
 
 격리 PostgreSQL의 HTTP E2E에서 등록 중복, 잘못된 LOT, 동일 LOT의 두 부분실적, 다른 LOT ID와 재전송 충돌, 기존 실적의 소급 연결 거부, 결과/outbox 귀속을 확인한다. 마이그레이션 검증은 기존 결과를 보존하고 신규 nullable FK를 확인한다. QMS 수신 테스트와 MES 송신 테스트는 **독립 범위**이며 두 서비스의 실제 교차앱 완료 검증으로 합산하지 않는다.
+
+추가 교차앱 CI는 QMS #14의 정확한 코드와 MES 후보를 별도 합성 PostgreSQL에서 기동한다. 시험용 `mdmItemId`와 별개인 PLM `productId`를 명시적 fixture로 연결하고, 매핑 누락·변경·LOT 불일치 때 QMS 호출을 보류한다. 테스트 전용 송신기가 실제 MES 결과를 읽어 검증된 `ax-mes-api` 토큰으로 QMS에 전송한 뒤 QMS 영속 상관 ID, 응답 유실 후 동일 검사 ID, 규격 개정 스냅샷, 긴급 철회 차단을 확인한다. QMS 완료 이벤트에는 QMS가 실제 저장한 MES 실적·WO·LOT와 승인 규격 ID·개정 정보를 추가한다. 합성 브리지가 QMS 영속 outbox 원문을 인증된 MES 내부 수신기로 전달하여 동일 ID 재전송, 내용 충돌, 참조 불일치, 선행·후행 철회를 시험한다. MES 수신 inbox의 ACK는 **증거 영속화**만 뜻하며 `CORRELATED_PENDING_POLICY`도 포장·출하 승인이나 가용량이 아니다. 운영 MES 자동 송신기, QMS outbox 릴레이와 서비스 신원 배포, 운영 매핑의 발행자·버전·회사/사업장 범위, 판정별 수량 및 포장/출하 차단 계약은 아직 선행 조건이다.
