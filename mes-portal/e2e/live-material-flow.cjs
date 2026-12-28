@@ -101,5 +101,29 @@ const row=code=>page.getByRole('row').filter({hasText:code});
    assert.equal((await req('PATCH','/material-inputs/'+record.id,{actualQty:0},tok)).status,403);
   }
  });
+ await check('Batch2 scan and server search select WOs beyond first 100 without auto-select or writes',async()=>{
+  const early=Array.from({length:105},(_,i)=>({woNumber:`WO-MAT-B2-${String(i).padStart(3,'0')}-${randomUUID().slice(0,8)}`,
+   itemId:target.itemId,plannedQty:1,plannedStart:new Date(Date.now()-86400000),plannedEnd:new Date(Date.now()+86400000),priority:1,status:'RELEASED'}));
+  await prisma.workOrder.createMany({data:early});
+  const first=await good('GET','/work-orders?limit=100');
+  assert.ok(!first.data.some(wo=>wo.id===target.id),'target must be outside the first page');
+  await fresh();await login('operator');
+  await page.getByText('작업지시를 스캔하거나 명시적으로 선택하세요.').waitFor({timeout:8000});
+  assert.equal(await page.getByRole('button',{name:'자재 추가'}).isEnabled(),false);
+  const scan=page.getByRole('textbox',{name:'자재투입 작업지시 바코드'});
+  await scan.fill(target.woNumber);await scan.press('Enter');
+  await page.getByRole('status').getByText(`${target.woNumber} 선택됨`).waitFor({timeout:8000});
+  await row('MAT-PARTIAL').waitFor({timeout:8000});
+  await scan.fill('WO-B2-NOT-FOUND');await scan.press('Enter');
+  await page.locator('[role=status].text-red-900').waitFor({timeout:8000});
+  await row('MAT-PARTIAL').waitFor();
+  await page.getByRole('searchbox',{name:'작업지시 목록 검색'}).fill(other.woNumber);
+  const selector=page.getByRole('combobox',{name:'작업지시 선택'});
+  await selector.locator(`option[value="${other.id}"]`).waitFor({state:'attached',timeout:8000});
+  await selector.selectOption(other.id);await row('MAT-OTHER').waitFor({timeout:8000});
+  assert.equal(await row('MAT-PARTIAL').count(),0);
+  assert.equal(await prisma.materialInput.count({where:{workOrderId:target.id,materialId:a.id}}),1);
+  assert.equal(Number((await prisma.inventoryStock.findUnique({where:{id:receipt.id}})).qtyOnHand),100);
+ });
  console.log(JSON.stringify(results));if(results.some(x=>!x.pass))process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await prisma.$disconnect()});

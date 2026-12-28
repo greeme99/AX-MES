@@ -5,7 +5,7 @@ import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 // Step 2 마무리: 자재투입 관리 화면
 // WO 선택 → 자재 목록 + Full-kitting 달성률 + 실투입 등록/수정
 // ─────────────────────────────────────────────────────────────
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import {
   materialInputApi,
@@ -312,27 +312,39 @@ export default function MaterialInputScreen() {
   const requestId = useRef(0)
   const [error, setError] = useState('')
   const [workOrders, setWorkOrders]       = useState<WorkOrder[]>([])
-  const [selectedWoId, setSelectedWoId]   = useState<string>('')
+  const [workOrderTotal, setWorkOrderTotal] = useState(0)
+  const [workOrderSearch, setWorkOrderSearch] = useState('')
+  const [workOrdersLoading, setWorkOrdersLoading] = useState(false)
+  const [workOrderError, setWorkOrderError] = useState('')
+  const [selectedWo, setSelectedWo] = useState<WorkOrder | null>(null)
+  const selectedWoId = selectedWo?.id ?? ''
+  const [scanText, setScanText] = useState('')
+  const [scanMessage, setScanMessage] = useState('')
+  const [scanError, setScanError] = useState(false)
+  const [scanBusy, setScanBusy] = useState(false)
+  const scanEpoch = useRef(0)
+  const scanRef = useRef<HTMLInputElement>(null)
   const [inputs,       setInputs]         = useState<MaterialInput[]>([])
   const [kitting,      setKitting]        = useState<KittingStatus | null>(null)
   const [loading,      setLoading]        = useState(false)
   const [editingId,    setEditingId]      = useState<string | null>(null)
   const [showCreate,   setShowCreate]     = useState(false)
 
-  // WO 목록 초기 로드
+  // 서버 검색 결과만 표시한다. 목록 첫 행을 자동 선택하지 않는다.
   useEffect(() => {
     let cancelled = false
-    workOrderApi.list({ limit: 100 }).then(res => {
-      if (cancelled) return
-      const list = res.data ?? []
-      setWorkOrders(list)
-      if (list.length > 0) {
-        currentWo.current = list[0].id
-        setSelectedWoId(list[0].id)
-      }
-    }).catch(() => { if (!cancelled) setError('작업지시를 불러오지 못했습니다.') })
-    return () => { cancelled = true; currentWo.current = '' }
-  }, [])
+    const timer = window.setTimeout(() => {
+      setWorkOrdersLoading(true)
+      setWorkOrderError('')
+      workOrderApi.list({ limit: 100, search: workOrderSearch.trim() || undefined }).then(res => {
+        if (cancelled) return
+        setWorkOrders(res.data ?? [])
+        setWorkOrderTotal(res.total ?? 0)
+      }).catch(() => { if (!cancelled) { setWorkOrders([]); setWorkOrderTotal(0); setWorkOrderError('작업지시를 불러오지 못했습니다.') } })
+        .finally(() => { if (!cancelled) setWorkOrdersLoading(false) })
+    }, 200)
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [workOrderSearch])
 
   const loadInputs = useCallback(async (woId: string) => {
     if (!woId || currentWo.current !== woId) return
@@ -355,11 +367,33 @@ export default function MaterialInputScreen() {
     }
   }, [])
 
-  function selectWo(woId: string) {
+  function selectWo(wo: WorkOrder) {
+    const woId = wo.id
     if (woId === currentWo.current) return
     currentWo.current = woId; requestId.current++
-    setSelectedWoId(woId); setInputs([]); setKitting(null)
+    setSelectedWo(wo); setInputs([]); setKitting(null)
     setEditingId(null); setShowCreate(false); setError(''); setLoading(true)
+  }
+
+  async function handleScan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const number = scanText.trim()
+    if (!number) { setScanError(true); setScanMessage('작업지시 번호를 스캔하거나 입력하세요.'); scanRef.current?.focus(); return }
+    const epoch = ++scanEpoch.current
+    setScanBusy(true); setScanError(false); setScanMessage('조회 중…')
+    try {
+      const wo = await workOrderApi.findByNumber(number)
+      if (epoch !== scanEpoch.current) return
+      selectWo(wo)
+      setScanText('')
+      setScanMessage(`${wo.woNumber} 선택됨`)
+    } catch (e) {
+      if (epoch !== scanEpoch.current) return
+      setScanError(true)
+      setScanMessage(e instanceof Error ? e.message : '작업지시 조회에 실패했습니다.')
+    } finally {
+      if (epoch === scanEpoch.current) { setScanBusy(false); scanRef.current?.focus() }
+    }
   }
 
   useEffect(() => {
@@ -388,7 +422,8 @@ export default function MaterialInputScreen() {
     }
   }
 
-  const selectedWo = workOrders.find((w) => w.id === selectedWoId)
+  const workOrderOptions = selectedWo && !workOrders.some(wo => wo.id === selectedWo.id)
+    ? [selectedWo, ...workOrders] : workOrders
 
   // KPI 집계
   const totalInputs = inputs.length
@@ -399,25 +434,40 @@ export default function MaterialInputScreen() {
   return (
     <div className="h-full flex flex-col bg-gray-50 overflow-hidden">
       {/* ── 상단 툴바 ─────────────────────────────────────────── */}
-      <div className="flex items-center gap-3 px-4 py-3 bg-white border-b border-gray-100 shrink-0">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3 bg-white border-b border-gray-100 shrink-0">
         <Package size={16} className="text-blue-500 shrink-0" />
         <span className="text-[13px] font-semibold text-gray-700">자재투입 관리</span>
 
-        {/* WO 선택 */}
+        <form onSubmit={handleScan} role="search" aria-label="자재투입 작업지시 스캔" className="flex items-center gap-2">
+          <input ref={scanRef} aria-label="자재투입 작업지시 바코드" value={scanText}
+            onChange={e => { scanEpoch.current++; setScanBusy(false); setScanError(false); setScanMessage(''); setScanText(e.target.value) }}
+            placeholder="WO 번호 스캔 후 Enter" autoComplete="off"
+            className="min-h-14 w-56 rounded-lg border-2 border-blue-400 px-3 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          <button type="submit" disabled={scanBusy} className="min-h-14 rounded-lg bg-blue-700 px-5 text-base font-semibold text-white disabled:opacity-60">조회</button>
+        </form>
+        {/* 수동 서버 검색 및 선택 */}
         <div className="flex items-center gap-2 ml-4">
           <span className="text-[11px] text-gray-500">작업지시:</span>
+          <input type="search" aria-label="작업지시 목록 검색" value={workOrderSearch}
+            onChange={e => { setWorkOrdersLoading(true); setWorkOrderSearch(e.target.value) }} placeholder="WO번호 또는 품목 검색"
+            className="border border-gray-200 rounded-lg px-3 py-1.5 text-[12px] w-44" />
           <select
             value={selectedWoId}
-            onChange={(e) => selectWo(e.target.value)}
+            disabled={workOrdersLoading}
+            onChange={(e) => { const wo = workOrderOptions.find(row => row.id === e.target.value); if (wo) { scanEpoch.current++; setScanBusy(false); setScanMessage(''); selectWo(wo) } }}
+            aria-label="작업지시 선택"
             className="border border-gray-200 rounded-lg px-3 py-1.5 text-[12px] focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white min-w-[200px]"
           >
-            {workOrders.map((wo) => (
+            <option value="">{workOrdersLoading ? '조회 중…' : '— 작업지시 선택 —'}</option>
+            {workOrderOptions.map((wo) => (
               <option key={wo.id} value={wo.id}>
                 [{wo.woNumber}] {wo.item?.name ?? ''}
               </option>
             ))}
           </select>
         </div>
+
+        {!workOrdersLoading && workOrderTotal > workOrders.length && <span role="status" className="text-[11px] text-amber-800">검색 결과 {workOrderTotal}건 중 {workOrders.length}건 표시</span>}
 
         <div className="ml-auto flex items-center gap-2">
           <button
@@ -438,6 +488,8 @@ export default function MaterialInputScreen() {
         </div>
       </div>
 
+      {scanMessage && <p role="status" aria-live="polite" className={`border-b px-4 py-2 text-sm font-medium ${scanError ? 'border-red-200 bg-red-50 text-red-900' : 'border-blue-200 bg-blue-50 text-blue-900'}`}>{scanMessage}</p>}
+      {workOrderError && <p role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-900">{workOrderError}</p>}
       <div className="px-4 py-1 text-[10px] text-gray-500">자재투입 기록이며 재고 차감은 별도 입출고 처리입니다.</div>
       {error && <div role="alert" className="mx-4 my-1 text-[11px] text-red-600">{error}</div>}
 
@@ -519,8 +571,8 @@ export default function MaterialInputScreen() {
                 <tr>
                   <td colSpan={8} className="px-3 py-12 text-center text-[12px] text-gray-400">
                     <Package size={32} className="mx-auto mb-2 text-gray-300" />
-                    <p>등록된 자재투입이 없습니다.</p>
-                    <p className="text-[11px] mt-1">"자재 추가" 버튼으로 자재를 등록하세요.</p>
+                    <p>{selectedWoId ? '등록된 자재투입이 없습니다.' : '작업지시를 스캔하거나 명시적으로 선택하세요.'}</p>
+                    {selectedWoId && <p className="text-[11px] mt-1">"자재 추가" 버튼으로 자재를 등록하세요.</p>}
                   </td>
                 </tr>
               )}
