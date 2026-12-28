@@ -174,6 +174,13 @@ function OpCard({
   // List API exposes only the latest three result rows. Use DB cumulative quantities.
   const totalGood   = Number(op.actualQty)
   const totalDefect = Number(op.defectQty)
+  const machineEvidence = op.machine && (
+    !op.machine.isActive ? '비활성 설비' :
+    op.machine.statusHistory?.length > 1 ? '상태 기록 충돌 — 확인 필요' :
+    op.machine.statusHistory?.length === 1
+      ? ({ RUNNING: '가동 기록', IDLE: '대기 기록', DOWN: '고장 기록', PM: '보전 기록', SETUP: '셋업 기록' } as Record<string, string>)[op.machine.statusHistory[0].status] ?? '상태 확인 필요'
+      : '현재 상태 기록 없음 — 확인 필요'
+  )
 
   return (
     <div className={cn(
@@ -221,8 +228,9 @@ function OpCard({
       </div>
 
       {op.machine && (
-        <div className="text-[10px] text-gray-400 mb-2">
-          설비: {op.machine.name} ({op.machine.machineCode})
+        <div className="text-[10px] text-gray-600 mb-2" role="status">
+          설비: {op.machine.name} ({op.machine.machineCode}) · {machineEvidence}
+          <span className="block text-gray-400">MES 상태 기록 기준 · 실물 설비 인터락 아님</span>
         </div>
       )}
 
