@@ -20,6 +20,13 @@ test('ERP order -> WO -> routing and quality failure',async()=>{
  assert.equal(qc.data[0].failQty,8);
  assert.ok(ops.some(op=>op.id===qc.data[0].operationId));
 });
+test('Batch1 demo scanner resolves only exact local WO without contacting an API',async()=>{
+ const {data}=await a.workOrderApi.list({limit:1});
+ const found=await a.workOrderApi.findByNumber(data[0].woNumber);
+ assert.equal(found.id,data[0].id);
+ await assert.rejects(a.workOrderApi.findByNumber('WO-NOT-FOUND'));
+ assert.equal(network,0);
+});
 test('LOT trace follows same inspection',async()=>{
  const results=await a.lotApi.search('WO-2026-001');
  assert.equal(results.length,1);

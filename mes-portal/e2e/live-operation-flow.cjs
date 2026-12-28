@@ -78,5 +78,35 @@ async function login(){
   const card=page.getByRole('button',{name:'실적입력'}).first().locator('xpath=ancestor::div[contains(@class,"border rounded-lg")][1]');
   await card.getByText('45',{exact:true}).waitFor({timeout:7000});
  });
+ await check('Batch1 scan finds exact WO beyond first 30 and keeps previous selection on invalid input',async()=>{
+  const source=await prisma.workOrder.findUniqueOrThrow({where:{id:released.wo.id}});
+  const rows=Array.from({length:105},(_,i)=>({woNumber:`WO-B1-${String(i).padStart(3,'0')}-${randomUUID().slice(0,8)}`,itemId:source.itemId,
+    status:'RELEASED',plannedQty:1,plannedStart:new Date(Date.now()-86400000),plannedEnd:new Date(Date.now()+86400000),priority:1}));
+  await prisma.workOrder.createMany({data:rows});
+  const firstPage=await request('GET','/work-orders?status=RELEASED&limit=30');
+  assert.ok(!firstPage.data.some(wo=>wo.id===released.wo.id),'the target WO must be outside the first page');
+  await page.goto(web.origin+menu);
+  const scan=page.getByRole('textbox',{name:'작업지시 바코드'});
+  await scan.fill(released.wo.woNumber);await scan.press('Enter');
+  await page.getByRole('status').getByText(`${released.wo.woNumber} 선택됨`).waitFor({timeout:7000});
+  await page.getByText('조립 READY',{exact:true}).waitFor({timeout:7000});
+  await scan.fill('WO-NOT-FOUND');await scan.press('Enter');
+  await page.getByRole('status').getByText(/조회|찾을 수 없|없습니다/).waitFor({timeout:7000});
+  await page.getByText('조립 READY',{exact:true}).waitFor();
+  const emptyNumber=await fetch(api.origin+'/api/work-orders/by-number/%20',{headers:{Authorization:'Bearer '+token}});
+  assert.equal(emptyNumber.status,400);
+  const closedNumber=`WO-B1-CLOSED-${randomUUID().slice(0,8)}`;
+  await prisma.workOrder.create({data:{woNumber:closedNumber,itemId:source.itemId,status:'CANCELLED',plannedQty:1,
+    plannedStart:new Date(),plannedEnd:new Date(Date.now()+86400000)}});
+  await scan.fill(closedNumber);await scan.press('Enter');
+  await page.getByRole('status').getByText(/실적 입력 대상 상태가 아닙니다/).waitFor({timeout:7000});
+  await page.getByText('조립 READY',{exact:true}).waitFor();
+  await page.goto(web.origin+menu);
+  await openSelector();
+  await page.getByPlaceholder('WO번호 또는 품목명…').fill(released.wo.woNumber);
+  await page.getByRole('button',{name:new RegExp(released.wo.woNumber)}).click({timeout:7000});
+  await page.getByText('조립 READY',{exact:true}).waitFor({timeout:7000});
+  assert.equal((await prisma.workOrder.count({where:{id:released.wo.id}})),1);
+ });
  console.log(JSON.stringify(results));if(results.some(x=>!x.pass)||pageErrors.length)process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await prisma.$disconnect()});
