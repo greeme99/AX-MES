@@ -10,8 +10,8 @@
 | 4 | 현재 자재 LOT 역조회 | 완료 | [검증](BENCHMARK_BATCH4_MATERIAL_LOT_TRACE_E2E.md) | 미검증 |
 | 5 | 현재 유효 BOM 참고 대조 | 완료 | [검증](BENCHMARK_BATCH5_BOM_REFERENCE_E2E.md) | 미검증 |
 | 6 | POP 설비 상태 기록 증거 | 완료 | [검증](BENCHMARK_BATCH6_MACHINE_STATE_E2E.md) | 미검증 |
-| 7 | 검사 WO 정확 스캔 | 구현 | [신규 합성 E2E](BENCHMARK_BATCH7_QUALITY_WO_SCAN_E2E.md) | 미검증 |
+| 7 | 검사 WO 정확 스캔 | 완료 | [합성 E2E](BENCHMARK_BATCH7_QUALITY_WO_SCAN_E2E.md) · [Portal CI 30/30](https://github.com/greeme99/AX-MES/actions/runs/52271855164) | 미검증 |
 
-**계산 기준:** 구현률 = 코드·화면이 있는 항목 수 ÷ 7. 합성 E2E 통과율 = 해당 항목의 최신 PR CI가 성공한 수 ÷ 7. Batch 7 CI 결과 확정 전에는 구현 **7/7(100%)**, 합성 E2E **6/7(85.7%)**로 기록한다. CI가 성공하면 합성 E2E를 7/7(100%)로 갱신한다. Batch 7은 Draft PR의 변경이며 main 반영이나 운영 배포를 뜻하지 않는다.
+**계산 기준:** 구현률 = 코드·화면이 있는 항목 수 ÷ 7. 합성 E2E 통과율 = 해당 항목의 PR CI가 성공한 수 ÷ 7. Batch 7 CI 확인 기준 구현 **7/7(100%)**, 합성 E2E **7/7(100%)**다. Batch 7은 Draft PR의 변경이며 main 반영이나 운영 배포를 뜻하지 않는다.
 
 **전체 MES 개발계획 진척률: 산정 보류.** 기존 164개 메뉴는 경로·별칭·실제 기능·운영 연계가 서로 다른 지표이고, 이후 Batch의 확정 항목·수용 기준과 운영 데이터 접근 범위가 정해지지 않았다. 따라서 7/7을 제품 전체 완료율로 사용하지 않는다. 실제 스캐너, PLC 상태, BOM 버전 스냅샷, 불변 자재 LOT genealogy, QMS 판정 및 ERP/WMS 출하 연결은 각각 별도 계약과 현장 검증이 필요하다.
