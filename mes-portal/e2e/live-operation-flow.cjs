@@ -137,6 +137,7 @@ async function login(){
  });
  await check('Batch6 machine state evidence is advisory and does not invent a safe state',async()=>{
   const op=await prisma.operation.findUniqueOrThrow({where:{id:active.op.id}});
+  const resultCountBefore=await prisma.productionResult.count({where:{operationId:op.id}});
   const machine=await prisma.machine.create({data:{machineCode:'B6-'+randomUUID().slice(0,8),name:'Synthetic SMT machine',workCenterId:op.workCenterId}});
   await prisma.operation.update({where:{id:op.id},data:{machineId:machine.id}});
   const open=await prisma.machineStatusLog.create({data:{machineId:machine.id,status:'DOWN',startedAt:new Date(Date.now()-60000)}});
@@ -154,7 +155,7 @@ async function login(){
   await refresh();await page.getByRole('status').getByText(/현재 상태 기록 없음/).waitFor({timeout:7000});
   await prisma.machine.update({where:{id:machine.id},data:{isActive:false}});
   await refresh();await page.getByRole('status').getByText(/비활성 설비/).waitFor({timeout:7000});
-  assert.equal(await prisma.productionResult.count({where:{operationId:op.id}}),4);
+  assert.equal(await prisma.productionResult.count({where:{operationId:op.id}}),resultCountBefore);
   assert.equal(await prisma.machineStatusLog.count({where:{machineId:machine.id}}),3);
  });
  console.log(JSON.stringify(results));if(results.some(x=>!x.pass)||pageErrors.length)process.exitCode=1;
