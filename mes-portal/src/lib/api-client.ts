@@ -300,7 +300,7 @@ export interface Operation {
   workOrder?:   { woNumber: string; status: WoStatus }
   routingStep?: { operationCode: string; operationName: string } | null
   workCenter?:  { id?: string; code?: string; name: string }
-  machine?:     { id: string; machineCode: string; name: string } | null
+  machine?:     { id: string; machineCode: string; name: string; isActive: boolean; statusHistory: Array<{ status: MachineStatus; startedAt: string }> } | null
   operator?:    { id: string; name: string } | null
   productionResults?: ProductionResult[]
 }

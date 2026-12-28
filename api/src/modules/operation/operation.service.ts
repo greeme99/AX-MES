@@ -29,12 +29,20 @@ export class OperationService {
     const wo = await this.prisma.workOrder.findUnique({ where: { id: workOrderId } })
     if (!wo) throw new MesNotFoundException('WorkOrder', workOrderId)
 
+    const observedAt = new Date()
     return this.prisma.operation.findMany({
       where: { workOrderId },
       orderBy: { sequence: 'asc' },
       include: {
         workCenter: { select: { id: true, code: true, name: true } },
-        machine:    { select: { id: true, machineCode: true, name: true } },
+        machine:    { select: {
+          id: true, machineCode: true, name: true, isActive: true,
+          statusHistory: {
+            where: { endedAt: null, startedAt: { lte: observedAt } },
+            orderBy: { startedAt: 'desc' }, take: 2,
+            select: { status: true, startedAt: true },
+          },
+        } },
         routingStep: { select: { operationCode: true, operationName: true, standardTimeMin: true } },
         productionResults: { orderBy: { reportedAt: 'desc' }, take: 3 },
         laborLogs: {

@@ -10,6 +10,10 @@ Batch 4는 [현재 자재투입 기록의 품목·LOT 역조회](docs/BENCHMARK_
 
 Batch 5는 [현재 유효 BOM과 실투입 기록의 참고 대조](docs/BENCHMARK_BATCH5_BOM_REFERENCE_E2E.md)를 제공합니다. WO에 확정 BOM 버전이 저장되지 않아 원래 투입 기준이나 품질 판정으로 사용하지 않습니다. BOM이 없거나 유효기간이 겹치면 비교 불가로 표시합니다.
 
+Batch 6는 [POP 공정 카드의 설비 상태 기록 증거](docs/BENCHMARK_BATCH6_MACHINE_STATE_E2E.md)를 표시합니다. 설비별 현재 열린 상태 로그가 정확히 한 건일 때만 해당 기록을 보여주고, 누락·중복·비활성은 확인 필요로 표시합니다. 실제 PLC 상태나 생산 허용 인터락으로 사용하지 않습니다.
+
+Batch 7은 [검사 작업지시 번호 스캔·정확 조회](docs/BENCHMARK_BATCH7_QUALITY_WO_SCAN_E2E.md)로 첫 50건 밖의 검사 대상도 선택합니다. 스캔은 검사 대상 선택만 수행하며 판정이나 출하 허가를 자동 생성하지 않습니다. [Batch별 개발계획 대비 진척률](docs/BENCHMARK_PROGRESS.md)은 구현·합성 E2E와 운영 연동을 별도로 표시합니다.
+
 전자부품·소형전자제품 제조현장의 생산, 품질, 설비, LOT 추적, 물류 및 운영 지표를 다루는 MES 포털입니다.
 
 ## 저장소 구성
