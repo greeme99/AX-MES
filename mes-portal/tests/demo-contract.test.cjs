@@ -45,6 +45,17 @@ test('Batch4 demo traces exact material and LOT only from local current input re
  assert.equal((await a.materialInputApi.traceLot('wrong-item',row.lotNo)).total,0);
  assert.equal(network,0);
 });
+test('Batch5 demo compares a current BOM reference only and never contacts the backend',async()=>{
+ const ref=await a.materialInputApi.bomReference('wo-001');
+ assert.equal(ref.status,'COMPARABLE');
+ assert.equal(ref.basis,'CURRENT_EFFECTIVE_BOM_REFERENCE');
+ assert.ok(ref.reference?.version);
+ assert.ok(ref.notInReference.length>0);
+ assert.ok(ref.notRecorded.length>0);
+ const noRef=await a.materialInputApi.bomReference('wo-003');
+ assert.equal(noRef.status,'NO_REFERENCE');
+ assert.equal(network,0);
+});
 test('LOT trace follows same inspection',async()=>{
  const results=await a.lotApi.search('WO-2026-001');
  assert.equal(results.length,1);

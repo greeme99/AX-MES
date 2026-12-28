@@ -8,6 +8,8 @@ Batch 3은 [WO 내부 공정 코드 스캔·대조](docs/BENCHMARK_BATCH3_OPERAT
 
 Batch 4는 [현재 자재투입 기록의 품목·LOT 역조회](docs/BENCHMARK_BATCH4_MATERIAL_LOT_TRACE_E2E.md)를 추가합니다. 선택 WO에서 스캔한 LOT가 한 품목에만 대응할 때 관련 WO의 실투입 기록을 페이지 단위로 조회합니다. 이는 재고/실물 LOT 검증이나 변경 불가능한 생산 이력, 검사·출하 승인 증거가 아닙니다.
 
+Batch 5는 [현재 유효 BOM과 실투입 기록의 참고 대조](docs/BENCHMARK_BATCH5_BOM_REFERENCE_E2E.md)를 제공합니다. WO에 확정 BOM 버전이 저장되지 않아 원래 투입 기준이나 품질 판정으로 사용하지 않습니다. BOM이 없거나 유효기간이 겹치면 비교 불가로 표시합니다.
+
 전자부품·소형전자제품 제조현장의 생산, 품질, 설비, LOT 추적, 물류 및 운영 지표를 다루는 MES 포털입니다.
 
 ## 저장소 구성
