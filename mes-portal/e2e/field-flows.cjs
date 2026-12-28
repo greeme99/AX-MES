@@ -23,7 +23,11 @@ const path=(category,screen)=>'/menu/'+encodeURIComponent(category)+'?screen='+s
   await go(path('제조품질','mfgq-020'));await visible('라인 Audit 관찰 초안');await visible('데모 보기 전용');assert.equal(await page.getByRole('button',{name:'관찰 초안 등록'}).count(),0,'demo line observations have no write action');
  });
  await step('Legacy demo P03: material and stock distinction',async()=>{
-  await go(path('생산','mes-mat-001'));await visible('MT-2001');await visible('50%');await go(path('물류','log-060'));await page.getByText('부족만',{exact:true}).click();await visible('MT-2001');await visible('-5,000');await go(path('물류','log-010'));await visible('MV-003');
+  await go(path('생산','mes-mat-001'));await visible('작업지시를 스캔하거나 명시적으로 선택하세요.');
+  assert.equal(await page.getByRole('button',{name:'자재 추가'}).isEnabled(),false);
+  await page.getByRole('textbox',{name:'자재투입 작업지시 바코드'}).fill('WO-2026-001');
+  await page.getByRole('textbox',{name:'자재투입 작업지시 바코드'}).press('Enter');
+  await visible('MT-2001');await visible('50%');await go(path('물류','log-060'));await page.getByText('부족만',{exact:true}).click();await visible('MT-2001');await visible('-5,000');await go(path('물류','log-010'));await visible('MV-003');
  });
  await step('Legacy demo P04: equipment and PM',async()=>{
   await go(path('설비','mes-mc-001'));await visible('MCH-C01');await go(path('생산','mes-alarm-001'));await visible('MCH-C01 설비 다운');await go(path('설비','eqp-002'));await visible('PM-001');

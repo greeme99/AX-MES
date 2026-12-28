@@ -1,19 +1,28 @@
 import { WritePermission } from '../auth/guards/access-policy'
 import {
   Controller, Get, Post, Patch,
-  Param, Query, Body, HttpCode, HttpStatus,
+  Param, Query, Body, HttpCode, HttpStatus, Req, UnauthorizedException,
 } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiParam, ApiResponse } from '@nestjs/swagger'
 import { WorkOrderService } from './work-order.service'
 import { CreateWorkOrderDto } from './dto/create-work-order.dto'
 import { QueryWorkOrderDto } from './dto/query-work-order.dto'
 import { ChangeWoStatusDto } from './dto/change-wo-status.dto'
+import { RegisterProductionLotDto } from './dto/register-production-lot.dto'
 
 @ApiTags('WorkOrder – 작업지시')
 @WritePermission('wo:*')
 @Controller('work-orders')
 export class WorkOrderController {
   constructor(private readonly workOrderService: WorkOrderService) {}
+
+  @Post(':id/production-lot')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: '신규 MES 소유 파일럿 생산 LOT 등록 (기존 LOT 자동 추정 금지)' })
+  registerProductionLot(@Param('id') id: string, @Body() dto: RegisterProductionLotDto, @Req() req: { user?: { sub?: string } }) {
+    if (!req.user?.sub) throw new UnauthorizedException('인증 사용자 ID가 필요합니다.')
+    return this.workOrderService.registerProductionLot(id, dto.lotNo, req.user.sub)
+  }
 
   // GET /api/work-orders?status=RELEASED&plannedStartFrom=2025-06-01
   @Get()
@@ -25,6 +34,10 @@ export class WorkOrderController {
   @Get('plan-summary')
   @ApiOperation({ summary: '생산계획 전체 조건 기준 집계 (단위별 수량)' })
   planSummary(@Query() query: QueryWorkOrderDto) { return this.workOrderService.planSummary(query) }
+
+  @Get('by-number/:woNumber')
+  @ApiOperation({ summary: '스캐너 입력용 정확한 작업지시 번호 조회 (페이지 제한 없음)' })
+  findByNumber(@Param('woNumber') woNumber: string) { return this.workOrderService.findByNumber(woNumber) }
 
   // GET /api/work-orders/:id
   @Get(':id')

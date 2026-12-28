@@ -1,0 +1,102 @@
+name: P01 synthetic MES-QMS cross-app
+
+on:
+  pull_request:
+    paths:
+      - 'api/test/p01-mes-qms-cross-app.test.cjs'
+      - 'api/src/modules/plm-integration/qms-evidence.consumer.ts'
+      - 'api/src/modules/plm-integration/plm-integration.controller.ts'
+      - 'api/prisma/schema.prisma'
+      - 'api/prisma/migrations/20261228090000_p01_qms_evidence_inbox/migration.sql'
+      - '.github/workflows/p01-mes-qms-cross-app.yml'
+      - 'docs/P01_MES_QMS_생산LOT_연결계약.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  actual-http:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mes_test
+          POSTGRES_PASSWORD: synthetic_only
+          POSTGRES_DB: mes_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mes_test -d mes_e2e"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      MES_DB: postgresql://mes_test:synthetic_only@127.0.0.1:5432/mes_e2e
+      QMS_DB: postgresql://mes_test:synthetic_only@127.0.0.1:5432/qms_pilot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: greeme99/AX-Platform
+          # QMS evidence producer PR #15 exact head, stacked on receiver #14.
+          ref: 179ee414a93cdc79b9785568c9d135f488739d8b
+          path: _ax_platform
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '9.0.0'
+      - name: Prepare isolated QMS PostgreSQL and API
+        working-directory: _ax_platform/platform
+        env:
+          DATABASE_URL: ${{ env.QMS_DB }}
+        run: |
+          set -euo pipefail
+          psql "${MES_DB%/mes_e2e}/postgres" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE qms_pilot'
+          pnpm install --filter @ax/qms... --frozen-lockfile
+          pnpm --filter @ax/auth build
+          pnpm --filter @ax/qms prisma:generate
+          pnpm --filter @ax/qms build
+          cd apps/qms
+          ./node_modules/.bin/prisma db push --skip-generate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Prepare isolated MES PostgreSQL and API
+        working-directory: api
+        env:
+          DATABASE_URL: ${{ env.MES_DB }}
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run db:generate
+          npm run build
+          npx prisma db push --skip-generate
+      - name: Run actual QMS server, mock OIDC and MES Nest HTTP contract
+        env:
+          DATABASE_URL: ${{ env.MES_DB }}
+          QMS_DATABASE_URL: ${{ env.QMS_DB }}
+          MES_E2E: '1'
+          QMS_P01_URL: http://127.0.0.1:4070/api/v1
+          QMS_P01_OIDC_URL: http://127.0.0.1:8081
+          QMS_PLATFORM_DIR: ${{ github.workspace }}/_ax_platform/platform
+          OIDC_ISSUER: http://localhost:8081/realms/ax-enterprise
+          OIDC_ALLOWED_AZP: ax-qms-web,ax-qms-api,ax-mes-api
+          QMS_MES_CLIENT_AZP: ax-mes-api
+        run: |
+          set -euo pipefail
+          cd _ax_platform/platform/apps/qms
+          DATABASE_URL="$QMS_DATABASE_URL" AUTH_MODE=oidc node tests/e2e/mock-keycloak.mjs > /tmp/p01-oidc.log 2>&1 & oidc_pid=$!
+          DATABASE_URL="$QMS_DATABASE_URL" AUTH_MODE=oidc node dist/main.js > /tmp/p01-qms.log 2>&1 & qms_pid=$!
+          trap 'kill "$oidc_pid" "$qms_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:4070/api/v1/health >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" -eq 1
+          cd "$GITHUB_WORKSPACE/api"
+          node --test test/p01-mes-qms-cross-app.test.cjs
