@@ -12,6 +12,7 @@ import {
   workOrderApi, itemApi,
   type MaterialInput,
   type PaginatedResponse,
+  type MaterialBomReference,
   type KittingStatus,
   type WorkOrder,
   type Item,
@@ -336,6 +337,29 @@ export default function MaterialInputScreen() {
   const [trace, setTrace] = useState<{ itemId: string; lotNo: string; result: PaginatedResponse<MaterialInput> } | null>(null)
   const traceEpoch = useRef(0)
   const traceRef = useRef<HTMLInputElement>(null)
+  const [bomReference, setBomReference] = useState<MaterialBomReference | null>(null)
+  const [bomBusy, setBomBusy] = useState(false)
+  const [bomError, setBomError] = useState('')
+  const bomEpoch = useRef(0)
+
+  function clearBomReference() {
+    bomEpoch.current++
+    setBomReference(null); setBomBusy(false); setBomError('')
+  }
+
+  async function loadBomReference() {
+    if (!selectedWoId || loading) return
+    const epoch = ++bomEpoch.current
+    setBomBusy(true); setBomReference(null); setBomError('')
+    try {
+      const result = await materialInputApi.bomReference(selectedWoId)
+      if (epoch === bomEpoch.current && currentWo.current === selectedWoId) setBomReference(result)
+    } catch (e) {
+      if (epoch === bomEpoch.current) setBomError(e instanceof Error ? e.message : 'BOM 참고 대조에 실패했습니다.')
+    } finally {
+      if (epoch === bomEpoch.current) setBomBusy(false)
+    }
+  }
 
   function clearTrace() {
     traceEpoch.current++
@@ -414,7 +438,7 @@ export default function MaterialInputScreen() {
     const woId = wo.id
     if (woId === currentWo.current) return
     currentWo.current = woId; requestId.current++
-    clearTrace(); setTraceText('')
+    clearTrace(); clearBomReference(); setTraceText('')
     setSelectedWo(wo); setInputs([]); setKitting(null)
     setEditingId(null); setShowCreate(false); setError(''); setLoading(true)
   }
@@ -449,7 +473,7 @@ export default function MaterialInputScreen() {
       throw new Error('자재투입 변경 권한 또는 작업지시를 확인하세요.')
     }
     await materialInputApi.update(id, dto)
-    clearTrace()
+    clearTrace(); clearBomReference()
     if (currentWo.current === selectedWoId) {
       setEditingId(null)
       await loadInputs(selectedWoId)
@@ -461,7 +485,7 @@ export default function MaterialInputScreen() {
     if (!confirm('이 자재투입 항목을 삭제하시겠습니까?')) return
     try {
       await materialInputApi.remove(id)
-      clearTrace()
+      clearTrace(); clearBomReference()
       await loadInputs(selectedWoId)
     } catch (e) {
       if (currentWo.current === selectedWoId) setError(e instanceof Error ? e.message : '삭제 실패')
@@ -517,7 +541,7 @@ export default function MaterialInputScreen() {
 
         <div className="ml-auto flex items-center gap-2">
           <button
-            onClick={() => { clearTrace(); loadInputs(selectedWoId) }}
+            onClick={() => { clearTrace(); clearBomReference(); loadInputs(selectedWoId) }}
             disabled={loading}
             className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg"
           >
@@ -557,6 +581,27 @@ export default function MaterialInputScreen() {
             {trace.result.data.map(row => <tr key={row.id} className="border-t"><td>{row.workOrder.woNumber}</td><td>{row.material.itemCode}</td><td>{formatQty(row.actualQty)} {row.material.unit}</td><td>{row.inputAt ? new Date(row.inputAt).toLocaleString('ko-KR') : '시각 미기록'}</td></tr>)}
           </tbody></table></div>}
           {trace.result.total > trace.result.limit && <div className="mt-2 flex items-center gap-2"><button type="button" disabled={traceBusy || trace.result.page <= 1} onClick={() => void loadTrace(trace.itemId, trace.lotNo, trace.result.page - 1)}>이전</button><span>{trace.result.page} / {Math.ceil(trace.result.total / trace.result.limit)}</span><button type="button" disabled={traceBusy || trace.result.page * trace.result.limit >= trace.result.total} onClick={() => void loadTrace(trace.itemId, trace.lotNo, trace.result.page + 1)}>다음</button></div>}
+        </div>}
+      </section>}
+
+      {selectedWoId && <section className="mx-4 my-2 rounded-lg border border-amber-200 bg-white p-3 text-xs" aria-label="BOM 참고 대조">
+        <div className="flex flex-wrap items-center gap-2">
+          <strong className="text-sm">현재 BOM 참고 대조</strong>
+          <button type="button" onClick={() => void loadBomReference()} disabled={loading || bomBusy} className="min-h-12 rounded-lg bg-amber-700 px-4 font-semibold text-white disabled:opacity-60">BOM 참고 조회</button>
+          <span className="text-gray-600">WO 확정 BOM 스냅샷·투입 승인 판정 아님</span>
+        </div>
+        {bomBusy && <p role="status" className="mt-2">BOM 참고 자료 조회 중…</p>}
+        {bomError && <p role="alert" className="mt-2 text-red-700">{bomError}</p>}
+        {bomReference && <div className="mt-2" role="status">
+          {bomReference.status === 'NO_REFERENCE' && <p className="text-amber-800">조회 시점에 유효한 활성 BOM이 없습니다. 비교 불가.</p>}
+          {bomReference.status === 'AMBIGUOUS_REFERENCE' && <p className="text-amber-800">유효기간이 겹치는 활성 BOM이 있습니다. 비교 불가.</p>}
+          {bomReference.status === 'COMPARABLE' && <>
+            <p>조회 시각 {new Date(bomReference.asOf).toLocaleString('ko-KR')} · 현재 BOM 버전 {bomReference.reference?.version} · 실투입 품목 {bomReference.recorded.length}종</p>
+            <p className="mt-1 text-amber-800">참고 BOM에 없는 실투입 기록 {bomReference.notInReference.length}종 · 실투입 기록이 없는 참고 BOM 구성품 {bomReference.notRecorded.length}종</p>
+            {bomReference.notInReference.length > 0 && <p className="mt-1">참고 BOM에 없는 기록: {bomReference.notInReference.map(x => `${x.itemCode} (${x.recordCount}건)`).join(', ')}</p>}
+            {bomReference.notRecorded.length > 0 && <p className="mt-1">실투입 기록 없음: {bomReference.notRecorded.map(x => x.itemCode).join(', ')}</p>}
+          </>}
+          <p className="mt-1 text-gray-500">수량·단위·재고·LOT·품질 적합성은 대조하지 않습니다. BOM 변경 뒤에는 현재 기준으로 다시 조회됩니다.</p>
         </div>}
       </section>}
 
@@ -718,7 +763,7 @@ export default function MaterialInputScreen() {
         <CreateModal
           workOrderId={selectedWoId}
           onClose={() => setShowCreate(false)}
-          onCreated={() => { clearTrace(); loadInputs(selectedWoId) }}
+          onCreated={() => { clearTrace(); clearBomReference(); loadInputs(selectedWoId) }}
         />
       )}
     </div>

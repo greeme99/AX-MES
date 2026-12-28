@@ -37,6 +37,12 @@ export class MaterialInputController {
     return this.svc.traceLot(itemId, lotNo, page === undefined ? 1 : Number(page), limit === undefined ? 50 : Number(limit))
   }
 
+  @Get('bom-reference/:workOrderId')
+  @ApiOperation({ summary: '현재 유효 BOM과 WO 실투입 기록의 조회용 참고 대조 (WO BOM 스냅샷 아님)' })
+  bomReference(@Param('workOrderId') workOrderId: string) {
+    return this.svc.bomReference(workOrderId)
+  }
+
   @Get(':id')
   @ApiOperation({ summary: '자재투입 단건 조회' })
   findOne(@Param('id') id: string) {

@@ -91,3 +91,23 @@ test('MAT-07 exact item+LOT reverse trace is bounded, current-only and read-only
  assert.equal(good(await req('GET',query),200).total,51);
  assert.equal(await prisma.materialInput.count({where:{materialId:f.material.id,lotNo:lot}}),53);
 });
+test('MAT-08 current effective BOM is advisory; absent, overlap, revision and actual-input gaps remain explicit',async()=>{
+ const f=await fixture('bom-reference'),path=`/material-inputs/bom-reference/${f.wo.id}`;
+ const extra=await prisma.item.create({data:{itemCode:'M-EXTRA-'+randomUUID().slice(0,8),name:'Synthetic other',itemType:'RAW_MATERIAL',unit:'EA'}});
+ const missing=await prisma.item.create({data:{itemCode:'M-MISSING-'+randomUUID().slice(0,8),name:'Synthetic missing',itemType:'RAW_MATERIAL',unit:'M'}});
+ let result=good(await req('GET',path),200);assert.equal(result.status,'NO_REFERENCE');assert.equal(result.reference,null);
+ const b=await prisma.bom.create({data:{parentItemId:f.wo.itemId,version:'1',effectiveFrom:new Date(Date.now()-86400000),lines:{create:[{sequence:1,componentItemId:f.material.id,quantity:1},{sequence:2,componentItemId:missing.id,quantity:1}]}}});
+ await create({...f.body,actualQty:1,lotNo:'SYN-BOM'});
+ await create({...f.body,materialId:extra.id,actualQty:1,lotNo:'SYN-OTHER'});
+ await create({...f.body,materialId:missing.id,actualQty:0,lotNo:'SYN-ZERO'});
+ result=good(await req('GET',path),200);assert.equal(result.status,'COMPARABLE');assert.equal(result.basis,'CURRENT_EFFECTIVE_BOM_REFERENCE');assert.equal(result.reference.id,b.id);
+ assert.deepEqual(result.notInReference.map(x=>x.id),[extra.id]);assert.deepEqual(result.notRecorded.map(x=>x.id),[missing.id]);
+ assert.equal(result.recorded.length,2);assert.ok(result.recorded.every(x=>x.recordCount===1));
+ const overlap=await prisma.bom.create({data:{parentItemId:f.wo.itemId,version:'2',effectiveFrom:new Date(Date.now()-3600000),lines:{create:[{sequence:1,componentItemId:extra.id,quantity:1}]}}});
+ result=good(await req('GET',path),200);assert.equal(result.status,'AMBIGUOUS_REFERENCE');assert.equal(result.reference,null);assert.equal(result.recorded.length,0);
+ await prisma.bom.update({where:{id:b.id},data:{effectiveTo:new Date(Date.now()-1000)}});
+ result=good(await req('GET',path),200);assert.equal(result.status,'COMPARABLE');assert.equal(result.reference.id,overlap.id);
+ assert.deepEqual(result.notInReference.map(x=>x.id),[f.material.id]);
+ assert.equal(await prisma.materialInput.count({where:{workOrderId:f.wo.id}}),3);
+ bad(await req('GET','/material-inputs/bom-reference/%20'));
+});

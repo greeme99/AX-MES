@@ -40,6 +40,18 @@ export function demoRead(path: string): unknown {
   const q = new URLSearchParams(query)
   const segments = route.split('/').slice(1).map(decodeURIComponent)
   const [domain, sub, id] = segments
+  if (domain === 'material-inputs' && sub === 'bom-reference' && id) {
+    const wo = m.MOCK_WORK_ORDERS.find(x => x.id === id)
+    if (!wo) return undefined
+    const refs = m.MOCK_BOMS.filter(x => x.parentItemId === wo.item.id && x.isActive && x.effectiveFrom <= now && (!x.effectiveTo || x.effectiveTo > now))
+    const base = { workOrderId: id, woNumber: wo.woNumber, asOf: now, basis: 'CURRENT_EFFECTIVE_BOM_REFERENCE' }
+    if (refs.length !== 1) return { ...base, status: refs.length ? 'AMBIGUOUS_REFERENCE' : 'NO_REFERENCE', reference: null, recorded: [], notInReference: [], notRecorded: [] }
+    const bom = refs[0], expected = new Map((bom.lines ?? []).map(line => [line.componentItemId, { ...line.componentItem, id: line.componentItemId }]))
+    const actual = materials.filter(x => x.workOrderId === id && x.actualQty > 0)
+    const recorded = [...new Map(actual.map(row => [row.material.id, row.material])).values()].map(item => ({ ...item, recordCount: actual.filter(row => row.material.id === item.id).length })).sort((a,b) => a.itemCode.localeCompare(b.itemCode))
+    return { ...base, status: 'COMPARABLE', reference: { id: bom.id, version: bom.version, effectiveFrom: bom.effectiveFrom, effectiveTo: bom.effectiveTo ?? null }, recorded,
+      notInReference: recorded.filter(item => !expected.has(item.id)), notRecorded: [...expected.values()].filter(item => !recorded.some(row => row.id === item.id)) }
+  }
   switch (route) {
     case '/machines': return page(m.MOCK_MACHINES.filter(x=>matches(q,'workCenterId',x.workCenter.id)&&(q.get('activeOnly')!=='true'||x.isActive)&&contains(q.get('search'),x.machineCode,x.name)),q)
     case '/work-centers': return page(m.MOCK_WORK_CENTERS,q)

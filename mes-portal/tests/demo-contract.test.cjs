@@ -27,6 +27,13 @@ test('Batch1 demo scanner resolves only exact local WO without contacting an API
  await assert.rejects(a.workOrderApi.findByNumber('WO-NOT-FOUND'));
  assert.equal(network,0);
 });
+test('Batch7 quality WO scanner keeps demo lookup exact and inspection writes blocked',async()=>{
+ const {data}=await a.workOrderApi.list({limit:1});
+ assert.equal((await a.workOrderApi.findByNumber(data[0].woNumber)).id,data[0].id);
+ await assert.rejects(a.workOrderApi.findByNumber('QC-NO-SUCH-WO'));
+ await assert.rejects(a.inspectionApi.create({operationId:'demo-op'}),e=>e.status===403);
+ assert.equal(network,0);
+});
 test('Batch3 demo exposes actual routing codes without connecting or reporting',async()=>{
  const ops=await a.operationApi.listByWorkOrder('wo-001');
  assert.ok(ops.length>1);
@@ -43,6 +50,17 @@ test('Batch4 demo traces exact material and LOT only from local current input re
  assert.ok(trace.total>0);
  assert.ok(trace.data.every(x=>x.material.id===row.material.id&&x.lotNo===row.lotNo&&x.actualQty>0));
  assert.equal((await a.materialInputApi.traceLot('wrong-item',row.lotNo)).total,0);
+ assert.equal(network,0);
+});
+test('Batch5 demo compares a current BOM reference only and never contacts the backend',async()=>{
+ const ref=await a.materialInputApi.bomReference('wo-001');
+ assert.equal(ref.status,'COMPARABLE');
+ assert.equal(ref.basis,'CURRENT_EFFECTIVE_BOM_REFERENCE');
+ assert.ok(ref.reference?.version);
+ assert.ok(ref.notInReference.length>0);
+ assert.ok(ref.notRecorded.length>0);
+ const noRef=await a.materialInputApi.bomReference('wo-003');
+ assert.equal(noRef.status,'NO_REFERENCE');
  assert.equal(network,0);
 });
 test('LOT trace follows same inspection',async()=>{

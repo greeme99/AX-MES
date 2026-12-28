@@ -87,6 +87,38 @@ export class MaterialInputService {
     return new PagedResult(rows.map(row => this._format(row)), total, page, limit)
   }
 
+  // Advisory comparison only: WorkOrder has no frozen BOM/version reference.
+  // Never treat this as a release, kitting, quality or inventory gate.
+  async bomReference(workOrderId: string) {
+    if (!workOrderId?.trim() || workOrderId.length > 128) throw new BadRequestException('작업지시 ID가 필요합니다.')
+    const wo = await this.prisma.workOrder.findUnique({ where: { id: workOrderId }, select: { id: true, woNumber: true, itemId: true } })
+    if (!wo) throw new NotFoundException(`WorkOrder ${workOrderId} not found`)
+    const asOf = new Date()
+    const candidates = await this.prisma.bom.findMany({
+      where: { parentItemId: wo.itemId, isActive: true, effectiveFrom: { lte: asOf }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: asOf } }] },
+      select: { id: true, version: true, effectiveFrom: true, effectiveTo: true, lines: { select: { componentItemId: true, componentItem: { select: { id: true, itemCode: true, name: true, unit: true } } } } },
+      orderBy: [{ effectiveFrom: 'desc' }, { id: 'asc' }], take: 2,
+    })
+    const base = { workOrderId: wo.id, woNumber: wo.woNumber, asOf, basis: 'CURRENT_EFFECTIVE_BOM_REFERENCE' as const }
+    if (candidates.length !== 1) return { ...base, status: candidates.length ? 'AMBIGUOUS_REFERENCE' as const : 'NO_REFERENCE' as const, reference: null, recorded: [], notInReference: [], notRecorded: [] }
+
+    const bom = candidates[0]
+    const grouped = await this.prisma.materialInput.groupBy({ by: ['materialId'], where: { workOrderId, actualQty: { gt: 0 } }, _count: { _all: true } })
+    const recordedIds = grouped.map(row => row.materialId)
+    const recordedItems = await this.prisma.item.findMany({ where: { id: { in: recordedIds } }, select: { id: true, itemCode: true, name: true, unit: true } })
+    const names = new Map(recordedItems.map(item => [item.id, item]))
+    const expected = new Map(bom.lines.map(line => [line.componentItemId, line.componentItem]))
+    const recorded = grouped.map(row => ({ ...(names.get(row.materialId) ?? { id: row.materialId, itemCode: row.materialId, name: '', unit: '' }), recordCount: row._count._all }))
+      .sort((a, b) => a.itemCode.localeCompare(b.itemCode))
+    return {
+      ...base, status: 'COMPARABLE' as const,
+      reference: { id: bom.id, version: bom.version, effectiveFrom: bom.effectiveFrom, effectiveTo: bom.effectiveTo },
+      recorded,
+      notInReference: recorded.filter(row => !expected.has(row.id)),
+      notRecorded: [...expected.values()].filter(item => !recordedIds.includes(item.id)).sort((a, b) => a.itemCode.localeCompare(b.itemCode)),
+    }
+  }
+
   // ── WO별 Full-kitting 달성률 ──────────────────────────────────
   async getKittingStatus(workOrderId: string) {
     const inputs = await this.prisma.materialInput.findMany({
