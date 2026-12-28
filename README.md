@@ -6,6 +6,14 @@ Batch 2는 [자재투입 작업지시 스캔·서버 검색](docs/BENCHMARK_BATC
 
 Batch 3은 [WO 내부 공정 코드 스캔·대조](docs/BENCHMARK_BATCH3_OPERATION_CODE_E2E.md)를 추가합니다. 코드가 하나의 공정에만 정확히 대응할 때 그 공정을 보여주고, 중복·불일치 코드는 보류합니다. 공정 상태나 생산수량은 자동 변경하지 않습니다.
 
+Batch 4는 [현재 자재투입 기록의 품목·LOT 역조회](docs/BENCHMARK_BATCH4_MATERIAL_LOT_TRACE_E2E.md)를 추가합니다. 선택 WO에서 스캔한 LOT가 한 품목에만 대응할 때 관련 WO의 실투입 기록을 페이지 단위로 조회합니다. 이는 재고/실물 LOT 검증이나 변경 불가능한 생산 이력, 검사·출하 승인 증거가 아닙니다.
+
+Batch 5는 [현재 유효 BOM과 실투입 기록의 참고 대조](docs/BENCHMARK_BATCH5_BOM_REFERENCE_E2E.md)를 제공합니다. WO에 확정 BOM 버전이 저장되지 않아 원래 투입 기준이나 품질 판정으로 사용하지 않습니다. BOM이 없거나 유효기간이 겹치면 비교 불가로 표시합니다.
+
+Batch 6는 [POP 공정 카드의 설비 상태 기록 증거](docs/BENCHMARK_BATCH6_MACHINE_STATE_E2E.md)를 표시합니다. 설비별 현재 열린 상태 로그가 정확히 한 건일 때만 해당 기록을 보여주고, 누락·중복·비활성은 확인 필요로 표시합니다. 실제 PLC 상태나 생산 허용 인터락으로 사용하지 않습니다.
+
+Batch 7은 [검사 작업지시 번호 스캔·정확 조회](docs/BENCHMARK_BATCH7_QUALITY_WO_SCAN_E2E.md)로 첫 50건 밖의 검사 대상도 선택합니다. 스캔은 검사 대상 선택만 수행하며 판정이나 출하 허가를 자동 생성하지 않습니다. [Batch별 개발계획 대비 진척률](docs/BENCHMARK_PROGRESS.md)은 구현·합성 E2E와 운영 연동을 별도로 표시합니다.
+
 전자부품·소형전자제품 제조현장의 생산, 품질, 설비, LOT 추적, 물류 및 운영 지표를 다루는 MES 포털입니다.
 
 ## 저장소 구성

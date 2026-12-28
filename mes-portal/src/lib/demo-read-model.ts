@@ -40,6 +40,18 @@ export function demoRead(path: string): unknown {
   const q = new URLSearchParams(query)
   const segments = route.split('/').slice(1).map(decodeURIComponent)
   const [domain, sub, id] = segments
+  if (domain === 'material-inputs' && sub === 'bom-reference' && id) {
+    const wo = m.MOCK_WORK_ORDERS.find(x => x.id === id)
+    if (!wo) return undefined
+    const refs = m.MOCK_BOMS.filter(x => x.parentItemId === wo.item.id && x.isActive && x.effectiveFrom <= now && (!x.effectiveTo || x.effectiveTo > now))
+    const base = { workOrderId: id, woNumber: wo.woNumber, asOf: now, basis: 'CURRENT_EFFECTIVE_BOM_REFERENCE' }
+    if (refs.length !== 1) return { ...base, status: refs.length ? 'AMBIGUOUS_REFERENCE' : 'NO_REFERENCE', reference: null, recorded: [], notInReference: [], notRecorded: [] }
+    const bom = refs[0], expected = new Map((bom.lines ?? []).map(line => [line.componentItemId, { ...line.componentItem, id: line.componentItemId }]))
+    const actual = materials.filter(x => x.workOrderId === id && x.actualQty > 0)
+    const recorded = [...new Map(actual.map(row => [row.material.id, row.material])).values()].map(item => ({ ...item, recordCount: actual.filter(row => row.material.id === item.id).length })).sort((a,b) => a.itemCode.localeCompare(b.itemCode))
+    return { ...base, status: 'COMPARABLE', reference: { id: bom.id, version: bom.version, effectiveFrom: bom.effectiveFrom, effectiveTo: bom.effectiveTo ?? null }, recorded,
+      notInReference: recorded.filter(item => !expected.has(item.id)), notRecorded: [...expected.values()].filter(item => !recorded.some(row => row.id === item.id)) }
+  }
   switch (route) {
     case '/machines': return page(m.MOCK_MACHINES.filter(x=>matches(q,'workCenterId',x.workCenter.id)&&(q.get('activeOnly')!=='true'||x.isActive)&&contains(q.get('search'),x.machineCode,x.name)),q)
     case '/work-centers': return page(m.MOCK_WORK_CENTERS,q)
@@ -49,6 +61,7 @@ export function demoRead(path: string): unknown {
     case '/alarms': {const all=m.MOCK_ALARMS.filter(x=>matches(q,'severity',x.severity)&&matches(q,'category',x.category)&&(q.get('unackOnly')!=='true'||!x.acknowledgedAt));return {...page(all,q),unackCount:m.MOCK_ALARMS.filter(x=>!x.acknowledgedAt).length}}
     case '/alarms/count': return {unackCount:m.MOCK_ALARMS.filter(x=>!x.acknowledgedAt).length}
     case '/material-inputs': return materials.filter(x=>matches(q,'workOrderId',x.workOrderId))
+    case '/material-inputs/lot-trace': return page(materials.filter(x=>x.material.id===q.get('itemId')&&x.lotNo===q.get('lotNo')&&x.actualQty>0),q)
     case '/maintenance/paged': {const rows=m.MOCK_MAINTENANCE.filter(x=>matches(q,'machineId',x.machineId)&&matches(q,'status',x.status)&&matches(q,'type',x.maintenanceType)&&contains(q.get('search'),x.pmNumber,x.title));const p=Math.max(1,Number(q.get('page'))||1),limit=Math.max(1,Math.min(100,Number(q.get('limit'))||50));return {data:rows.slice((p-1)*limit,p*limit),total:rows.length,page:p,limit}}
     case '/maintenance': return m.MOCK_MAINTENANCE.filter(x=>matches(q,'machineId',x.machineId)&&matches(q,'status',x.status)&&matches(q,'type',x.maintenanceType)&&contains(q.get('search'),x.pmNumber,x.title)).slice(0,Number(q.get('limit'))||200)
     case '/maintenance/summary': {const r=m.MOCK_MAINTENANCE;return {total:r.length,open:r.filter(x=>x.status==='REQUESTED').length,inProgress:r.filter(x=>x.status==='IN_PROGRESS').length,completed:r.filter(x=>x.status==='COMPLETED').length,cancelled:r.filter(x=>x.status==='CANCELLED').length,avgDowntimeMin:0}}
