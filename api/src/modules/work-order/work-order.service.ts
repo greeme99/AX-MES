@@ -170,6 +170,14 @@ export class WorkOrderService {
     return wo
   }
 
+  async findByNumber(woNumber: string) {
+    const number = woNumber?.trim()
+    if (!number || number.length > 64) throw new BadRequestException('정확한 작업지시 번호가 필요합니다.')
+    const row = await this.prisma.workOrder.findUnique({ where: { woNumber: number }, select: { id: true } })
+    if (!row) throw new MesNotFoundException('WorkOrder', number)
+    return this.findOne(row.id)
+  }
+
   // ── 생성 ─────────────────────────────────────
   async create(dto: CreateWorkOrderDto) {
     return serializable(this.prisma, tx => this.createInTransaction(tx, dto), true)

@@ -1305,6 +1305,22 @@ model MesInboxEvent {
   @@index([type])
 }
 
+/// Immutable QMS source evidence. Receipt is not a stock, packing or shipment release.
+model QmsEvidenceInbox {
+  eventId String @id
+  eventType String
+  payloadHash String @db.VarChar(64)
+  payload Json
+  inspectionLotId String? @unique
+  productionResultId String?
+  specificationId String?
+  status String
+  receivedAt DateTime @default(now())
+
+  @@index([productionResultId])
+  @@index([specificationId])
+}
+
 /// Draft-managed code registry; deliberately independent from live business keys/enums.
 model CodeMasterEntry {
   id          String   @id @default(cuid())

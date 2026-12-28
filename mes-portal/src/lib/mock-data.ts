@@ -251,7 +251,7 @@ export const MOCK_WORK_ORDER_OPERATIONS: Operation[] = MOCK_WORK_ORDERS.flatMap(
     return {
       id: wo.id + '-step-' + step.sequence, workOrderId: wo.id, sequence: step.sequence,
       workOrder: { woNumber: wo.woNumber, status: wo.status },
-      routingStep: { operationName: step.operationName },
+      routingStep: { operationCode: step.operationCode, operationName: step.operationName },
       workCenter: { name: step.workCenter.name },
       status: finished ? 'COMPLETED' : running ? 'IN_PROGRESS' : 'WAITING',
       plannedQty: wo.plannedQty, actualQty: finished ? wo.completedQty : 0,

@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - 'api/test/p01-mes-qms-cross-app.test.cjs'
+      - 'api/src/modules/plm-integration/qms-evidence.consumer.ts'
+      - 'api/src/modules/plm-integration/plm-integration.controller.ts'
+      - 'api/prisma/schema.prisma'
+      - 'api/prisma/migrations/20261228090000_p01_qms_evidence_inbox/migration.sql'
       - '.github/workflows/p01-mes-qms-cross-app.yml'
       - 'docs/P01_MES_QMS_생산LOT_연결계약.md'
   workflow_dispatch:
@@ -34,8 +38,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: greeme99/AX-Platform
-          # QMS receiver PR #14 exact head. Do not silently substitute main.
-          ref: f1522d4a19cc80b3eac970a78348554f348b6de0
+          # QMS evidence producer PR #15 exact head, stacked on receiver #14.
+          ref: 179ee414a93cdc79b9785568c9d135f488739d8b
           path: _ax_platform
       - uses: actions/setup-node@v4
         with:
@@ -78,6 +82,7 @@ jobs:
           MES_E2E: '1'
           QMS_P01_URL: http://127.0.0.1:4070/api/v1
           QMS_P01_OIDC_URL: http://127.0.0.1:8081
+          QMS_PLATFORM_DIR: ${{ github.workspace }}/_ax_platform/platform
           OIDC_ISSUER: http://localhost:8081/realms/ax-enterprise
           OIDC_ALLOWED_AZP: ax-qms-web,ax-qms-api,ax-mes-api
           QMS_MES_CLIENT_AZP: ax-mes-api

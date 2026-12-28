@@ -5,13 +5,13 @@
 
 import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect, type FormEvent } from 'react'
 import { useWorkOrders } from '@/hooks/useWorkOrders'
 import { useAuth } from '@/hooks/useAuth'
 import { useOperations } from '@/hooks/useOperations'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Modal, { Btn } from '@/components/ui/Modal'
-import { type WorkOrder, type Operation, type OpStatus } from '@/lib/api-client'
+import { workOrderApi, type WorkOrder, type Operation, type OpStatus } from '@/lib/api-client'
 import { type ReportResultDto } from '@/lib/api-client'
 import { Search, RefreshCw, ClipboardCheck, AlertCircle, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -92,7 +92,7 @@ function ResultForm({
   return (
     <div className="space-y-3">
       <div className="bg-gray-50 rounded p-3 text-[12px] space-y-1">
-        <div><span className="text-gray-400">공정:</span> <span className="font-medium">{op.routingStep?.operationName ?? `공정 ${op.sequence}`}</span></div>
+        <div><span className="text-gray-400">공정:</span> <span className="font-medium">{op.routingStep?.operationName ?? `공정 ${op.sequence}`}</span> <span className="font-mono text-gray-500">{op.routingStep?.operationCode ?? '코드 없음'} / SEQ {op.sequence}</span></div>
         <div><span className="text-gray-400">계획수량:</span> {Number(op.plannedQty)} EA</div>
       </div>
 
@@ -174,6 +174,13 @@ function OpCard({
   // List API exposes only the latest three result rows. Use DB cumulative quantities.
   const totalGood   = Number(op.actualQty)
   const totalDefect = Number(op.defectQty)
+  const machineEvidence = op.machine && (
+    !op.machine.isActive ? '비활성 설비' :
+    op.machine.statusHistory?.length > 1 ? '상태 기록 충돌 — 확인 필요' :
+    op.machine.statusHistory?.length === 1
+      ? ({ RUNNING: '가동 기록', IDLE: '대기 기록', DOWN: '고장 기록', PM: '보전 기록', SETUP: '셋업 기록' } as Record<string, string>)[op.machine.statusHistory[0].status] ?? '상태 확인 필요'
+      : '현재 상태 기록 없음 — 확인 필요'
+  )
 
   return (
     <div className={cn(
@@ -197,6 +204,7 @@ function OpCard({
             <div className="text-[12px] font-semibold text-gray-800">
               {op.routingStep?.operationName ?? `공정 ${op.sequence}`}
             </div>
+            <div className="text-[10px] font-mono text-gray-500">{op.routingStep?.operationCode ?? '코드 없음'} / SEQ {op.sequence}</div>
             {op.workCenter && (
               <div className="text-[10px] text-gray-400">{op.workCenter.name}</div>
             )}
@@ -220,8 +228,9 @@ function OpCard({
       </div>
 
       {op.machine && (
-        <div className="text-[10px] text-gray-400 mb-2">
-          설비: {op.machine.name} ({op.machine.machineCode})
+        <div className="text-[10px] text-gray-600 mb-2" role="status">
+          설비: {op.machine.name} ({op.machine.machineCode}) · {machineEvidence}
+          <span className="block text-gray-400">MES 상태 기록 기준 · 실물 설비 인터락 아님</span>
         </div>
       )}
 
@@ -261,15 +270,24 @@ function WoSelector({
   const loading = active.loading || released.loading
   const loadError = active.error || released.error
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      active.setFilter({ search: search.trim() })
+      released.setFilter({ search: search.trim() })
+    }, 200)
+    return () => window.clearTimeout(timer)
+  }, [search, active.setFilter, released.setFilter])
+
   function handleSearch(v: string) {
     setSearch(v)
-    // WO 번호 or 품목명 검색 — 현재 API 필터 없으므로 클라이언트 필터
   }
 
   const filtered = data.filter(wo =>
     !search ||
     wo.woNumber.toLowerCase().includes(search.toLowerCase()) ||
-    wo.item.name.toLowerCase().includes(search.toLowerCase())
+    wo.item.name.toLowerCase().includes(search.toLowerCase()) ||
+    wo.item.itemCode.toLowerCase().includes(search.toLowerCase()) ||
+    wo.lotNo?.toLowerCase().includes(search.toLowerCase())
   )
 
   return (
@@ -301,6 +319,11 @@ function WoSelector({
             </div>
           </div>
           <div className="max-h-60 overflow-y-auto py-1">
+            {!loading && !loadError && active.total + released.total > data.length && (
+              <p className="px-3 py-2 text-[11px] text-amber-800 bg-amber-50" role="status">
+                검색 결과 {active.total + released.total}건 중 {data.length}건 표시. 번호를 더 입력하면 서버에서 다시 찾습니다.
+              </p>
+            )}
             {loading ? (
               <div className="px-3 py-4 text-[12px] text-gray-400 text-center">불러오는 중…</div>
             ) : loadError ? (
@@ -333,6 +356,17 @@ export default function OperationScreen() {
   const canReport = !DESIGN_DEMO_MODE && can('op:result')
   const [selectedWo,    setSelectedWo]    = useState<WorkOrder | null>(null)
   const [reportTarget,  setReportTarget]  = useState<Operation | null>(null)
+  const [scanText, setScanText] = useState('')
+  const [scanBusy, setScanBusy] = useState(false)
+  const [scanMessage, setScanMessage] = useState('')
+  const [scanIsError, setScanIsError] = useState(false)
+  const scanRef = useRef<HTMLInputElement>(null)
+  const scanEpoch = useRef(0)
+  const [stepScanText, setStepScanText] = useState('')
+  const [stepMessage, setStepMessage] = useState('')
+  const [stepError, setStepError] = useState(false)
+  const [selectedOperationId, setSelectedOperationId] = useState<string | null>(null)
+  const stepScanRef = useRef<HTMLInputElement>(null)
 
   const { data: ops, loading, error, refresh, changeStatus, reportResult } =
     useOperations(selectedWo?.id ?? null)
@@ -342,13 +376,73 @@ export default function OperationScreen() {
     await reportResult(reportTarget.id, dto)
   }
 
+  async function handleScan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const number = scanText.trim()
+    if (!number) { setScanIsError(true); setScanMessage('작업지시 번호를 스캔하거나 입력하세요.'); scanRef.current?.focus(); return }
+    const epoch = ++scanEpoch.current
+    setScanBusy(true); setScanIsError(false); setScanMessage('조회 중…')
+    try {
+      const wo = await workOrderApi.findByNumber(number)
+      if (epoch !== scanEpoch.current) return
+      if (wo.status !== 'RELEASED' && wo.status !== 'IN_PROGRESS') {
+        setScanIsError(true)
+        setScanMessage(`${wo.woNumber}: 실적 입력 대상 상태가 아닙니다 (${wo.status}).`)
+        return
+      }
+      setSelectedWo(wo)
+      setSelectedOperationId(null); setStepMessage(''); setStepScanText('')
+      setScanText('')
+      setScanMessage(`${wo.woNumber} 선택됨`)
+    } catch (error) {
+      if (epoch !== scanEpoch.current) return
+      setScanIsError(true)
+      setScanMessage(error instanceof Error ? error.message : '작업지시 조회에 실패했습니다.')
+    } finally {
+      if (epoch === scanEpoch.current) { setScanBusy(false); scanRef.current?.focus() }
+    }
+  }
+
+  function handleStepScan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const code = stepScanText.trim()
+    if (!selectedWo || loading || error || !code) {
+      setStepError(true); setStepMessage(!code ? '공정 코드를 스캔하거나 입력하세요.' : '작업지시의 공정 목록을 확인하세요.')
+      stepScanRef.current?.focus(); return
+    }
+    const matches = ops.filter(op => op.routingStep?.operationCode === code)
+    if (matches.length !== 1) {
+      setStepError(true)
+      setStepMessage(matches.length ? `${code}: 동일 코드 공정이 ${matches.length}건입니다. 순서를 확인하고 목록에서 직접 선택하세요.` : `${code}: 선택한 작업지시에 없는 공정 코드입니다.`)
+      stepScanRef.current?.focus(); return
+    }
+    const step = matches[0]
+    setSelectedOperationId(step.id); setStepError(false)
+    setStepMessage(`${code} / SEQ ${step.sequence} 공정 확인됨`)
+    setStepScanText(''); stepScanRef.current?.focus()
+  }
+
+  const visibleOps = selectedOperationId ? ops.filter(op => op.id === selectedOperationId) : ops
+
   return (
     <div className="flex flex-col h-full min-h-0">
 
       {/* 툴바 */}
-      <div className="flex items-center gap-3 px-4 py-2.5 border-b border-gray-200 bg-white shrink-0">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 border-b border-gray-200 bg-white shrink-0">
         <h2 className="text-[13px] font-bold text-gray-800">공정실적 입력</h2>
-        <WoSelector selected={selectedWo} onSelect={setSelectedWo} />
+        <form onSubmit={handleScan} className="flex items-center gap-2" role="search" aria-label="작업지시 스캔">
+          <input
+            ref={scanRef}
+            aria-label="작업지시 바코드"
+            value={scanText}
+            onChange={event => { scanEpoch.current++; setScanBusy(false); setScanIsError(false); setScanText(event.target.value); setScanMessage('') }}
+            placeholder="WO 번호 스캔 후 Enter"
+            autoComplete="off"
+            className="min-h-14 w-56 rounded-lg border-2 border-blue-400 bg-white px-3 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600"
+          />
+          <button type="submit" className="min-h-14 rounded-lg bg-blue-700 px-5 text-base font-semibold text-white disabled:opacity-60" disabled={scanBusy}>조회</button>
+        </form>
+        <WoSelector selected={selectedWo} onSelect={wo => { scanEpoch.current++; setScanBusy(false); setScanIsError(false); setSelectedWo(wo); setScanMessage(''); setSelectedOperationId(null); setStepMessage(''); setStepScanText('') }} />
         {selectedWo && (
           <>
             <StatusBadge status={selectedWo.status} size="xs" dot />
@@ -362,6 +456,20 @@ export default function OperationScreen() {
           </button>
         )}
       </div>
+
+      {scanMessage && <p role="status" aria-live="polite" className={cn('border-b px-4 py-2 text-sm font-medium', scanIsError ? 'border-red-200 bg-red-50 text-red-900' : 'border-blue-200 bg-blue-50 text-blue-900')}>{scanMessage}</p>}
+      {selectedWo && <div className="flex flex-wrap items-center gap-2 border-b bg-white px-4 py-2">
+        <form onSubmit={handleStepScan} role="search" aria-label="공정 코드 대조" className="flex items-center gap-2">
+          <input ref={stepScanRef} aria-label="공정 코드 바코드" value={stepScanText}
+            onChange={e => { setStepScanText(e.target.value); setStepError(false); setStepMessage('') }}
+            placeholder="공정 코드 스캔 후 Enter" autoComplete="off"
+            className="min-h-14 w-56 rounded-lg border-2 border-blue-400 px-3 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          <button type="submit" disabled={loading || !!error} className="min-h-14 rounded-lg bg-blue-700 px-5 text-base font-semibold text-white disabled:opacity-60">공정 확인</button>
+        </form>
+        {selectedOperationId && <button type="button" onClick={() => { setSelectedOperationId(null); setStepMessage('') }} className="min-h-11 rounded border px-3 text-sm">전체 공정</button>}
+        <span className="text-xs text-gray-500">선택한 작업지시의 공정만 대조합니다. 상태·실적은 자동 변경되지 않습니다.</span>
+      </div>}
+      {stepMessage && <p role="status" aria-live="polite" className={cn('border-b px-4 py-2 text-sm font-medium', stepError ? 'border-red-200 bg-red-50 text-red-900' : 'border-blue-200 bg-blue-50 text-blue-900')}>{stepMessage}</p>}
 
       {/* 콘텐츠 */}
       <div className="flex-1 overflow-y-auto p-4">
@@ -383,9 +491,11 @@ export default function OperationScreen() {
           <div className="text-center text-gray-400 text-[12px] mt-16">
             공정이 없습니다. (RELEASED 상태에서 자동 생성됩니다)
           </div>
+        ) : visibleOps.length === 0 ? (
+          <div role="alert" className="text-center text-red-700 text-sm mt-16">확인한 공정이 현재 작업지시에 없습니다. 전체 공정을 다시 조회하세요.</div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-            {ops.map(op => (
+            {visibleOps.map(op => (
               <OpCard
                 key={op.id}
                 op={op}
