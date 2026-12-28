@@ -298,7 +298,7 @@ export interface Operation {
   completedAt?: string
   workOrderId:  string
   workOrder?:   { woNumber: string; status: WoStatus }
-  routingStep?: { operationName: string } | null
+  routingStep?: { operationCode: string; operationName: string } | null
   workCenter?:  { id?: string; code?: string; name: string }
   machine?:     { id: string; machineCode: string; name: string } | null
   operator?:    { id: string; name: string } | null
