@@ -1010,6 +1010,7 @@ model Shipment {
   delayReason  String?
   holds        ShipmentHold[]
   issueAllocations ShipmentLineAllocation[]
+  erpInstructionLink ErpShipmentLineLink?
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
@@ -1571,11 +1572,33 @@ model ErpShipmentInstructionCorrelationLine {
   @@index([erpItemId])
 }
 
+/// One MES-owned Shipment per verified ERP instruction line. The ERP relay records this
+/// identifier before it may reserve a LOT; this is not a dispatch or inventory record.
+model ErpShipmentLineLink {
+  id                       String   @id @default(cuid())
+  erpLineId                String   @unique @db.Uuid
+  erpShipmentInstructionId String   @db.Uuid
+  erpSalesOrderId          String   @db.Uuid
+  erpCustomerId            String   @db.Uuid
+  mdmPartnerId             String   @db.Uuid
+  erpItemId                String   @db.Uuid
+  companyCode              String
+  warehouseCode            String
+  uom                      String
+  quantity                 Decimal  @db.Decimal(15, 3)
+  shipment                 Shipment @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  shipmentId               String   @unique
+  createdAt                DateTime @default(now())
+
+  @@index([erpShipmentInstructionId])
+}
+
 /// Immutable ERP reservation evidence inbox. Never creates a local Shipment, stock allocation or dispatch state.
 model ErpShipmentLotReservationEvidence {
   id                       String   @id @default(cuid())
   eventId                  String   @unique
   erpReservationId         String   @unique @db.Uuid
+  mesShipmentId            String?
   erpShipmentInstructionId String   @db.Uuid
   shipmentInstructionVersion Int
   erpShipmentInstructionLineId String @db.Uuid
