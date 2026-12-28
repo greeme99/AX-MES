@@ -128,5 +128,32 @@ async function fresh(){if(page)await page.context().close();page=await browser.n
   const viewer=(await good('POST','/auth/login',{username:'viewer',password},null)).token;
   assert.equal((await req('POST','/inspections',{operationId:target.op.id,inspectionType:'IN_PROCESS',inspectedQty:1,passQty:1,result:'PASS'},viewer)).status,403);
  });
+ await check('Batch7 exact WO scan finds an inspection target beyond the first 50 without changing quality rows',async()=>{
+  const before=await prisma.inspection.count();
+  const rows=Array.from({length:75},(_,i)=>({woNumber:`QC-B7-${i}-${randomUUID().slice(0,8)}`,itemId:target.wo.itemId,status:'RELEASED',plannedQty:1,
+    plannedStart:new Date(Date.now()-86400000),plannedEnd:new Date(Date.now()+86400000),priority:1}));
+  await prisma.workOrder.createMany({data:rows});
+  const first=await good('GET','/work-orders?limit=50');
+  assert.equal(first.data.some(wo=>wo.id===target.wo.id),false);
+  await fresh();await login('quality',qc);
+  const scan=page.getByRole('textbox',{name:'검사 작업지시 바코드'});
+  await scan.fill(target.wo.woNumber);await scan.press('Enter');
+  await page.getByRole('status').getByText(`${target.wo.woNumber} 선택됨`).waitFor({timeout:7000});
+  const select=page.locator('main select').first();assert.equal(await select.inputValue(),target.wo.id);
+  await page.getByRole('button',{name:'검사 등록',exact:true}).click();
+  await page.locator('select').last().locator('option[value="'+target.op.id+'"]').waitFor({state:'attached',timeout:7000});
+  await page.getByRole('button',{name:'취소',exact:true}).click();
+  await scan.fill('QC-NO-SUCH-WO');await scan.press('Enter');
+  await page.getByRole('status').getByText(/조회 실패/).waitFor({timeout:7000});
+  assert.equal(await select.inputValue(),target.wo.id);
+  let delayed=false;
+  await page.route('**/api/work-orders/by-number/**',async route=>{delayed=true;await new Promise(r=>setTimeout(r,500));await route.continue()});
+  await scan.fill(target.wo.woNumber);await scan.press('Enter');
+  await page.waitForTimeout(100);assert.equal(delayed,true);
+  await select.selectOption(first.data[0].id);
+  await page.waitForTimeout(700);assert.equal(await select.inputValue(),first.data[0].id);
+  await page.unroute('**/api/work-orders/by-number/**');
+  assert.equal(await prisma.inspection.count(),before);
+ });
  console.log(JSON.stringify(results));if(results.some(x=>!x.pass))process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await prisma.$disconnect()});
