@@ -298,9 +298,9 @@ export interface Operation {
   completedAt?: string
   workOrderId:  string
   workOrder?:   { woNumber: string; status: WoStatus }
-  routingStep?: { operationName: string } | null
+  routingStep?: { operationCode: string; operationName: string } | null
   workCenter?:  { id?: string; code?: string; name: string }
-  machine?:     { id: string; machineCode: string; name: string } | null
+  machine?:     { id: string; machineCode: string; name: string; isActive: boolean; statusHistory: Array<{ status: MachineStatus; startedAt: string }> } | null
   operator?:    { id: string; name: string } | null
   productionResults?: ProductionResult[]
 }
@@ -908,6 +908,18 @@ export interface KittingStatus {
   items:       KittingStatusItem[]
 }
 
+export interface MaterialBomReference {
+  workOrderId: string
+  woNumber: string
+  asOf: string
+  basis: 'CURRENT_EFFECTIVE_BOM_REFERENCE'
+  status: 'NO_REFERENCE' | 'AMBIGUOUS_REFERENCE' | 'COMPARABLE'
+  reference: null | { id: string; version: string; effectiveFrom: string; effectiveTo: string | null }
+  recorded: Array<{ id: string; itemCode: string; name: string; unit: string; recordCount: number }>
+  notInReference: Array<{ id: string; itemCode: string; name: string; unit: string; recordCount: number }>
+  notRecorded: Array<{ id: string; itemCode: string; name: string; unit: string }>
+}
+
 export interface CreateMaterialInputDto {
   workOrderId: string
   materialId:  string
@@ -926,6 +938,12 @@ export interface UpdateMaterialInputDto {
 export const materialInputApi = {
   list(workOrderId?: string) {
     return api.get<MaterialInput[]>('/material-inputs', workOrderId ? { workOrderId } : undefined)
+  },
+  traceLot(itemId: string, lotNo: string, page = 1, limit = 50) {
+    return api.get<PaginatedResponse<MaterialInput>>('/material-inputs/lot-trace', { itemId, lotNo, page, limit })
+  },
+  bomReference(workOrderId: string) {
+    return api.get<MaterialBomReference>(`/material-inputs/bom-reference/${encodeURIComponent(workOrderId)}`)
   },
   get(id: string) {
     return api.get<MaterialInput>(`/material-inputs/${id}`)
