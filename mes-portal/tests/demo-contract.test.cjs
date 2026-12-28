@@ -27,6 +27,13 @@ test('Batch1 demo scanner resolves only exact local WO without contacting an API
  await assert.rejects(a.workOrderApi.findByNumber('WO-NOT-FOUND'));
  assert.equal(network,0);
 });
+test('Batch7 quality WO scanner keeps demo lookup exact and inspection writes blocked',async()=>{
+ const {data}=await a.workOrderApi.list({limit:1});
+ assert.equal((await a.workOrderApi.findByNumber(data[0].woNumber)).id,data[0].id);
+ await assert.rejects(a.workOrderApi.findByNumber('QC-NO-SUCH-WO'));
+ await assert.rejects(a.inspectionApi.create({operationId:'demo-op'}),e=>e.status===403);
+ assert.equal(network,0);
+});
 test('Batch3 demo exposes actual routing codes without connecting or reporting',async()=>{
  const ops=await a.operationApi.listByWorkOrder('wo-001');
  assert.ok(ops.length>1);
