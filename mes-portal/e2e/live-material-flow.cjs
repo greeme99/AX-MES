@@ -174,7 +174,7 @@ const row=code=>page.getByRole('row').filter({hasText:code});
   const panel=page.getByRole('region',{name:'BOM 참고 대조'});
   await panel.getByRole('button',{name:'BOM 참고 조회'}).click();
   await panel.getByText('현재 BOM 버전 B5-1',{exact:false}).waitFor({timeout:8000});
-  await panel.getByText('참고 BOM에 없는 기록 1종',{exact:false}).waitFor();
+  await panel.getByText('참고 BOM에 없는 실투입 기록 1종',{exact:false}).waitFor({timeout:8000});
   await panel.getByText('실투입 기록이 없는 참고 BOM 구성품 1종',{exact:false}).waitFor();
   await panel.getByText('MAT-DECIMAL',{exact:false}).waitFor();
   await panel.getByText('MAT-OTHER',{exact:false}).waitFor();
