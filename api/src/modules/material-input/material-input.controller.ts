@@ -27,6 +27,16 @@ export class MaterialInputController {
     return this.svc.getKittingStatus(workOrderId)
   }
 
+  @Get('lot-trace')
+  @ApiOperation({ summary: '현재 자재투입 기록의 품목+LOT 정확 역조회 (재고/출하 검증 아님)' })
+  @ApiQuery({ name: 'itemId', required: true })
+  @ApiQuery({ name: 'lotNo', required: true })
+  @ApiQuery({ name: 'page', required: false })
+  @ApiQuery({ name: 'limit', required: false })
+  traceLot(@Query('itemId') itemId: string, @Query('lotNo') lotNo: string, @Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.svc.traceLot(itemId, lotNo, page === undefined ? 1 : Number(page), limit === undefined ? 50 : Number(limit))
+  }
+
   @Get(':id')
   @ApiOperation({ summary: '자재투입 단건 조회' })
   findOne(@Param('id') id: string) {

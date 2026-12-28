@@ -11,6 +11,7 @@ import {
   materialInputApi,
   workOrderApi, itemApi,
   type MaterialInput,
+  type PaginatedResponse,
   type KittingStatus,
   type WorkOrder,
   type Item,
@@ -329,6 +330,48 @@ export default function MaterialInputScreen() {
   const [loading,      setLoading]        = useState(false)
   const [editingId,    setEditingId]      = useState<string | null>(null)
   const [showCreate,   setShowCreate]     = useState(false)
+  const [traceText, setTraceText] = useState('')
+  const [traceBusy, setTraceBusy] = useState(false)
+  const [traceError, setTraceError] = useState('')
+  const [trace, setTrace] = useState<{ itemId: string; lotNo: string; result: PaginatedResponse<MaterialInput> } | null>(null)
+  const traceEpoch = useRef(0)
+  const traceRef = useRef<HTMLInputElement>(null)
+
+  function clearTrace() {
+    traceEpoch.current++
+    setTrace(null); setTraceBusy(false); setTraceError('')
+  }
+
+  async function loadTrace(itemId: string, lotNo: string, page = 1) {
+    const epoch = ++traceEpoch.current
+    setTraceBusy(true); setTraceError(''); setTrace(null)
+    try {
+      const result = await materialInputApi.traceLot(itemId, lotNo, page, 50)
+      if (epoch === traceEpoch.current) setTrace({ itemId, lotNo, result })
+    } catch (e) {
+      if (epoch === traceEpoch.current) setTraceError(e instanceof Error ? e.message : '자재 LOT 역조회에 실패했습니다.')
+    } finally {
+      if (epoch === traceEpoch.current) setTraceBusy(false)
+    }
+  }
+
+  function handleLotScan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const lotNo = traceText.trim()
+    clearTrace()
+    if (!lotNo || loading || !selectedWoId) {
+      setTraceError(!lotNo ? '자재 LOT 번호를 입력하세요.' : '작업지시의 자재투입 기록을 먼저 확인하세요.')
+      traceRef.current?.focus(); return
+    }
+    const matches = inputs.filter(input => input.lotNo === lotNo && input.actualQty > 0)
+    const materialIds = [...new Set(matches.map(input => input.material.id))]
+    if (materialIds.length !== 1) {
+      setTraceError(materialIds.length ? '같은 LOT 번호가 여러 품목에 기록됐습니다. 아래 품목 행에서 직접 역조회하세요.' : '선택한 작업지시에 이 LOT의 실투입 기록이 없습니다.')
+      traceRef.current?.focus(); return
+    }
+    void loadTrace(materialIds[0], lotNo)
+    traceRef.current?.focus()
+  }
 
   // 서버 검색 결과만 표시한다. 목록 첫 행을 자동 선택하지 않는다.
   useEffect(() => {
@@ -371,6 +414,7 @@ export default function MaterialInputScreen() {
     const woId = wo.id
     if (woId === currentWo.current) return
     currentWo.current = woId; requestId.current++
+    clearTrace(); setTraceText('')
     setSelectedWo(wo); setInputs([]); setKitting(null)
     setEditingId(null); setShowCreate(false); setError(''); setLoading(true)
   }
@@ -405,6 +449,7 @@ export default function MaterialInputScreen() {
       throw new Error('자재투입 변경 권한 또는 작업지시를 확인하세요.')
     }
     await materialInputApi.update(id, dto)
+    clearTrace()
     if (currentWo.current === selectedWoId) {
       setEditingId(null)
       await loadInputs(selectedWoId)
@@ -416,6 +461,7 @@ export default function MaterialInputScreen() {
     if (!confirm('이 자재투입 항목을 삭제하시겠습니까?')) return
     try {
       await materialInputApi.remove(id)
+      clearTrace()
       await loadInputs(selectedWoId)
     } catch (e) {
       if (currentWo.current === selectedWoId) setError(e instanceof Error ? e.message : '삭제 실패')
@@ -471,7 +517,7 @@ export default function MaterialInputScreen() {
 
         <div className="ml-auto flex items-center gap-2">
           <button
-            onClick={() => loadInputs(selectedWoId)}
+            onClick={() => { clearTrace(); loadInputs(selectedWoId) }}
             disabled={loading}
             className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg"
           >
@@ -492,6 +538,27 @@ export default function MaterialInputScreen() {
       {workOrderError && <p role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-900">{workOrderError}</p>}
       <div className="px-4 py-1 text-[10px] text-gray-500">자재투입 기록이며 재고 차감은 별도 입출고 처리입니다.</div>
       {error && <div role="alert" className="mx-4 my-1 text-[11px] text-red-600">{error}</div>}
+
+      {selectedWoId && <section className="mx-4 my-2 rounded-lg border border-blue-200 bg-white p-3" aria-label="자재 LOT 역추적">
+        <form onSubmit={handleLotScan} className="flex flex-wrap items-center gap-2">
+          <label htmlFor="material-lot-scan" className="text-sm font-semibold">자재 LOT 역추적</label>
+          <input id="material-lot-scan" ref={traceRef} aria-label="자재 LOT 바코드" value={traceText}
+            onChange={e => { clearTrace(); setTraceText(e.target.value) }} placeholder="현재 WO의 자재 LOT 스캔 후 Enter" autoComplete="off"
+            className="min-h-12 w-72 rounded-lg border-2 border-blue-400 px-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          <button type="submit" disabled={loading || traceBusy} className="min-h-12 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-60">관련 WO 조회</button>
+          <span className="text-xs text-gray-500">현재 MES 실투입 기록 조회 · 실물 LOT/재고 검증 아님</span>
+        </form>
+        {traceError && <p role="alert" className="mt-2 text-sm text-red-700">{traceError}</p>}
+        {traceBusy && <p role="status" className="mt-2 text-sm text-gray-600">LOT 기록 조회 중…</p>}
+        {trace && <div className="mt-3 text-xs">
+          <p role="status" className="font-semibold">{trace.lotNo} · 품목 {trace.result.data[0]?.material.itemCode ?? '기록 없음'} · 현재 기록 {trace.result.total}건</p>
+          <p className="mt-1 text-gray-500">수정·삭제 가능한 현재 기록입니다. 과거 사용 이력이나 출하 적합성 증거가 아닙니다.</p>
+          {trace.result.data.length > 0 && <div className="mt-2 max-h-40 overflow-auto"><table className="w-full text-left"><thead><tr><th>작업지시</th><th>품목</th><th>실투입량</th><th>기록 시각</th></tr></thead><tbody>
+            {trace.result.data.map(row => <tr key={row.id} className="border-t"><td>{row.workOrder.woNumber}</td><td>{row.material.itemCode}</td><td>{formatQty(row.actualQty)} {row.material.unit}</td><td>{row.inputAt ? new Date(row.inputAt).toLocaleString('ko-KR') : '시각 미기록'}</td></tr>)}
+          </tbody></table></div>}
+          {trace.result.total > trace.result.limit && <div className="mt-2 flex items-center gap-2"><button type="button" disabled={traceBusy || trace.result.page <= 1} onClick={() => void loadTrace(trace.itemId, trace.lotNo, trace.result.page - 1)}>이전</button><span>{trace.result.page} / {Math.ceil(trace.result.total / trace.result.limit)}</span><button type="button" disabled={traceBusy || trace.result.page * trace.result.limit >= trace.result.total} onClick={() => void loadTrace(trace.itemId, trace.lotNo, trace.result.page + 1)}>다음</button></div>}
+        </div>}
+      </section>}
 
       {/* ── KPI 행 ───────────────────────────────────────────── */}
       <div className="flex items-center gap-3 px-4 py-3 shrink-0 overflow-x-auto">
@@ -617,6 +684,7 @@ export default function MaterialInputScreen() {
                     </td>
                     <td className="px-3 py-2 text-[11px] font-mono text-gray-500">
                       {input.lotNo ?? <span className="text-gray-300 italic">미등록</span>}
+                      {input.lotNo && input.actualQty > 0 && <button type="button" onClick={() => { setTraceText(input.lotNo!); void loadTrace(input.material.id, input.lotNo!) }} className="ml-2 text-blue-700 underline" aria-label={`${input.material.itemCode} ${input.lotNo} 역추적`}>역추적</button>}
                     </td>
                     <td className="px-3 py-2">
                       <KittingBadge isKitted={input.isKitted} rate={input.kittingRate} actualQty={input.actualQty} />
@@ -650,7 +718,7 @@ export default function MaterialInputScreen() {
         <CreateModal
           workOrderId={selectedWoId}
           onClose={() => setShowCreate(false)}
-          onCreated={() => loadInputs(selectedWoId)}
+          onCreated={() => { clearTrace(); loadInputs(selectedWoId) }}
         />
       )}
     </div>

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
 import { Prisma } from '@prisma/client'
+import { PagedResult } from '../../common/response/paged-result'
 import { CreateMaterialInputDto } from './dto/create-material-input.dto'
 import { UpdateMaterialInputDto } from './dto/update-material-input.dto'
 
@@ -65,6 +66,25 @@ export class MaterialInputService {
     })
     if (!input) throw new NotFoundException(`MaterialInput ${id} not found`)
     return this._format(input)
+  }
+
+  // Current MES input records only: exact item + LOT, actual quantity > 0.
+  // This is not an immutable genealogy or a warehouse LOT allocation.
+  async traceLot(itemId: string, lotNo: string, page = 1, limit = 50) {
+    const item = itemId?.trim()
+    const lot = lotNo?.trim()
+    if (!item || item.length > 128 || !lot || lot.length > 128) {
+      throw new BadRequestException('품목 ID와 정확한 자재 LOT 번호가 필요합니다.')
+    }
+    if (!Number.isSafeInteger(page) || page < 1 || page > 1000000 || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+      throw new BadRequestException('page는 양의 정수, limit은 1~50이어야 합니다.')
+    }
+    const where: Prisma.MaterialInputWhereInput = { materialId: item, lotNo: lot, actualQty: { gt: 0 } }
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.materialInput.findMany({ where, select: MATERIAL_SELECT, orderBy: [{ workOrderId: 'asc' }, { id: 'asc' }], skip: (page - 1) * limit, take: limit }),
+      this.prisma.materialInput.count({ where }),
+    ])
+    return new PagedResult(rows.map(row => this._format(row)), total, page, limit)
   }
 
   // ── WO별 Full-kitting 달성률 ──────────────────────────────────

@@ -35,6 +35,16 @@ test('Batch3 demo exposes actual routing codes without connecting or reporting',
  await assert.rejects(a.operationApi.reportResult(ops[0].id,{goodQty:1,defectQty:0,submissionKey:'batch3-demo-key'}),e=>e.status===403);
  assert.equal(network,0);
 });
+test('Batch4 demo traces exact material and LOT only from local current input records',async()=>{
+ const inputs=await a.materialInputApi.list('wo-001');
+ const row=inputs.find(x=>x.lotNo&&x.actualQty>0);
+ assert.ok(row);
+ const trace=await a.materialInputApi.traceLot(row.material.id,row.lotNo,1,50);
+ assert.ok(trace.total>0);
+ assert.ok(trace.data.every(x=>x.material.id===row.material.id&&x.lotNo===row.lotNo&&x.actualQty>0));
+ assert.equal((await a.materialInputApi.traceLot('wrong-item',row.lotNo)).total,0);
+ assert.equal(network,0);
+});
 test('LOT trace follows same inspection',async()=>{
  const results=await a.lotApi.search('WO-2026-001');
  assert.equal(results.length,1);

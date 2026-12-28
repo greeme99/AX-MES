@@ -927,6 +927,9 @@ export const materialInputApi = {
   list(workOrderId?: string) {
     return api.get<MaterialInput[]>('/material-inputs', workOrderId ? { workOrderId } : undefined)
   },
+  traceLot(itemId: string, lotNo: string, page = 1, limit = 50) {
+    return api.get<PaginatedResponse<MaterialInput>>('/material-inputs/lot-trace', { itemId, lotNo, page, limit })
+  },
   get(id: string) {
     return api.get<MaterialInput>(`/material-inputs/${id}`)
   },

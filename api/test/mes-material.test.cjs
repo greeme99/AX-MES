@@ -68,3 +68,26 @@ test('MAT-06 recorded input is independent from warehouse ledger; no implicit st
  assert.equal(await prisma.stockMovement.count({where:{stockId:receipt.id}}),1);
  assert.equal((await status(f.wo)).rate,100);
 });
+test('MAT-07 exact item+LOT reverse trace is bounded, current-only and read-only',async()=>{
+ const f=await fixture('trace');const lot='MAT-TRACE-'+randomUUID().slice(0,8);
+ const recorded=good(await create({...f.body,actualQty:2,lotNo:lot}));
+ await create({...f.body,actualQty:0,lotNo:lot});
+ const otherMaterial=await prisma.item.create({data:{itemCode:'M-OTHER-'+randomUUID().slice(0,8),name:'Other synthetic material',itemType:'RAW_MATERIAL',unit:'EA'}});
+ await create({...f.body,materialId:otherMaterial.id,actualQty:1,lotNo:lot});
+ const batch=Array.from({length:51},(_,i)=>({woNumber:`WO-TRACE-${i}-${randomUUID().slice(0,8)}`,itemId:f.wo.itemId,plannedQty:1,plannedStart:new Date(),plannedEnd:new Date(Date.now()+86400000),status:'RELEASED'}));
+ await prisma.workOrder.createMany({data:batch});
+ const linked=await prisma.workOrder.findMany({where:{woNumber:{in:batch.map(row=>row.woNumber)}},select:{id:true}});
+ await prisma.materialInput.createMany({data:linked.map(wo=>({workOrderId:wo.id,materialId:f.material.id,lotNo:lot,plannedQty:1,actualQty:1,inputAt:new Date()}))});
+ const query=`/material-inputs/lot-trace?itemId=${f.material.id}&lotNo=${lot}`;
+ const first=good(await req('GET',query+'&page=1&limit=50'),200);
+ const second=good(await req('GET',query+'&page=2&limit=50'),200);
+ assert.equal(first.total,52);assert.equal(first.data.length,50);assert.equal(second.data.length,2);
+ assert.ok([...first.data,...second.data].every(row=>row.material.id===f.material.id&&row.lotNo===lot&&row.actualQty>0));
+ assert.equal(good(await req('GET',`/material-inputs/lot-trace?itemId=${otherMaterial.id}&lotNo=${lot}`),200).total,1);
+ assert.equal(good(await req('GET',`/material-inputs/lot-trace?itemId=${f.material.id}&lotNo=UNKNOWN`),200).total,0);
+ bad(await req('GET','/material-inputs/lot-trace?itemId=&lotNo='+lot));
+ bad(await req('GET',query+'&page=1&limit=51'));
+ good(await update(recorded.id,{actualQty:0}),200);
+ assert.equal(good(await req('GET',query),200).total,51);
+ assert.equal(await prisma.materialInput.count({where:{materialId:f.material.id,lotNo:lot}}),53);
+});
