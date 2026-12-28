@@ -6,7 +6,7 @@
 
 import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { useInspections } from '@/hooks/useInspections'
 import { useAuth } from '@/hooks/useAuth'
 import { useWorkOrders }  from '@/hooks/useWorkOrders'
@@ -14,6 +14,7 @@ import {
   inspectionApi,
   type Inspection, type CreateInspectionDto,
   type QualityResult, type InspectionType,
+  workOrderApi, type WorkOrder,
 } from '@/lib/api-client'
 import { operationApi, type Operation } from '@/lib/api-client'
 import Modal, { Btn } from '@/components/ui/Modal'
@@ -287,6 +288,31 @@ export default function QualityInspectionScreen({ inspectionType }: { inspection
   const [woFilter,     setWoFilter]     = useState('')
   const [resultFilter, setResultFilter] = useState<QualityResult | ''>('')
   const [formOpen,     setFormOpen]     = useState(false)
+  const [scanText,     setScanText]     = useState('')
+  const [scanMessage,  setScanMessage]  = useState('')
+  const [scanBusy,     setScanBusy]     = useState(false)
+  const [scannedWo,    setScannedWo]    = useState<WorkOrder | null>(null)
+  const scanEpoch = useRef(0)
+
+  useEffect(() => () => { scanEpoch.current++ }, [])
+
+  const scanWorkOrder = async () => {
+    const woNumber = scanText.trim()
+    const epoch = ++scanEpoch.current
+    if (!woNumber) { setScanMessage('작업지시 번호를 입력하세요.'); return }
+    setScanBusy(true); setScanMessage('')
+    try {
+      const wo = await workOrderApi.findByNumber(woNumber)
+      if (epoch !== scanEpoch.current) return
+      setScannedWo(wo); setWoFilter(wo.id)
+      setScanMessage(`${wo.woNumber} 선택됨`)
+    } catch (error) {
+      if (epoch !== scanEpoch.current) return
+      setScanMessage(error instanceof Error ? `조회 실패: ${error.message}` : '작업지시를 찾을 수 없습니다.')
+    } finally {
+      if (epoch === scanEpoch.current) setScanBusy(false)
+    }
+  }
 
   const { data, total, page, loading, error, setPage, setFilter, refresh, create }
     = useInspections(20)
@@ -344,13 +370,26 @@ export default function QualityInspectionScreen({ inspectionType }: { inspection
         <div className="flex items-center gap-3 bg-white rounded-lg border border-gray-200 px-4 py-2.5">
           <Search className="w-3.5 h-3.5 text-gray-400" />
 
+          <div className="flex flex-col gap-1">
+            <div className="flex gap-1">
+              <input aria-label="검사 작업지시 바코드" value={scanText} onChange={e => setScanText(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void scanWorkOrder() } }}
+                placeholder="WO 번호 스캔" className="border border-gray-200 rounded px-2 py-1 text-[12px] w-40" />
+              <button type="button" onClick={() => void scanWorkOrder()} disabled={scanBusy}
+                className="border border-gray-200 rounded px-2 text-[11px] disabled:opacity-50">조회</button>
+            </div>
+            {scanMessage && <span role="status" className="text-[10px] text-gray-600">{scanMessage}</span>}
+          </div>
+
           {/* WO 필터 */}
           <select
             value={woFilter}
-            onChange={e => setWoFilter(e.target.value)}
+            onChange={e => { scanEpoch.current++; setScanBusy(false); setScanMessage(''); setWoFilter(e.target.value) }}
             className="border border-gray-200 rounded px-2 py-1 text-[12px] outline-none focus:border-blue-300 min-w-[180px]"
           >
             <option value="">전체 작업지시</option>
+            {scannedWo && !workOrders.some(wo => wo.id === scannedWo.id) &&
+              <option value={scannedWo.id}>{scannedWo.woNumber} – {scannedWo.item.name}</option>}
             {workOrders.map(wo => (
               <option key={wo.id} value={wo.id}>
                 {wo.woNumber} – {wo.item.name}
