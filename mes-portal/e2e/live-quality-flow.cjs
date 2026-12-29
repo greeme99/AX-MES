@@ -155,5 +155,26 @@ async function fresh(){if(page)await page.context().close();page=await browser.n
   await page.unroute('**/api/work-orders/by-number/**');
   assert.equal(await prisma.inspection.count(),before);
  });
+ await check('Batch8 inspection operation code scan selects only an exact code',async()=>{
+  const before=await prisma.inspection.count();
+  await fresh();await login('quality',qc);
+  const wo=page.getByRole('textbox',{name:'검사 작업지시 바코드'});
+  await wo.fill(target.wo.woNumber);await wo.press('Enter');
+  await page.getByRole('status').getByText(`${target.wo.woNumber} 선택됨`).waitFor({timeout:7000});
+  await page.getByRole('button',{name:'검사 등록',exact:true}).click();
+  const operation=page.locator('select').last();
+  await operation.locator('option[value="'+target.op.id+'"]').waitFor({state:'attached',timeout:7000});
+  const scan=page.getByRole('textbox',{name:'검사 공정 코드 바코드'});
+  await scan.fill('UNKNOWN');await scan.press('Enter');
+  await page.getByRole('status').getByText(/없는 공정 코드/).waitFor();
+  assert.equal(await operation.inputValue(),'');
+  await scan.fill('QC');await scan.press('Enter');
+  await page.getByRole('status').getByText('QC / SEQ 1 검사 공정 선택됨').waitFor();
+  assert.equal(await operation.inputValue(),target.op.id);
+  await scan.fill('UNKNOWN');await scan.press('Enter');
+  await page.getByRole('status').getByText(/없는 공정 코드/).waitFor();
+  assert.equal(await operation.inputValue(),target.op.id);
+  assert.equal(await prisma.inspection.count(),before);
+ });
  console.log(JSON.stringify(results));if(results.some(x=>!x.pass))process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await prisma.$disconnect()});

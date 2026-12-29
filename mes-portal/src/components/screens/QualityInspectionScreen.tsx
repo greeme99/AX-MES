@@ -90,6 +90,8 @@ function InspectionFormModal({
   })
   const [saving, setSaving] = useState(false)
   const [err,    setErr]    = useState<string | null>(null)
+  const [operationCode, setOperationCode] = useState('')
+  const [operationMessage, setOperationMessage] = useState('')
 
   useEffect(() => {
     if (!workOrderId) return
@@ -99,6 +101,21 @@ function InspectionFormModal({
       .catch(() => { if (!cancelled) setErr('검사 공정을 불러오지 못했습니다.') })
     return () => { cancelled = true }
   }, [workOrderId])
+
+  const scanOperation = () => {
+    const code = operationCode.trim()
+    if (!code) { setOperationMessage('공정 코드를 입력하세요.'); return }
+    const matches = operations.filter(op => op.routingStep?.operationCode === code)
+    if (matches.length !== 1) {
+      setOperationMessage(matches.length
+        ? `${code}: 동일 코드 공정이 ${matches.length}건입니다. 목록에서 순서를 확인해 선택하세요.`
+        : `${code}: 선택한 작업지시에 없는 공정 코드입니다.`)
+      return
+    }
+    setForm(prev => ({ ...prev, operationId: matches[0].id }))
+    setErr(null)
+    setOperationMessage(`${code} / SEQ ${matches[0].sequence} 검사 공정 선택됨`)
+  }
 
   // passQty 변경 시 result 자동 판정
   const handleQtyChange = (key: 'inspectedQty' | 'passQty', val: number) => {
@@ -162,15 +179,25 @@ function InspectionFormModal({
           <label className="block text-[11px] font-medium text-gray-600 mb-1">
             검사 공정 <span className="text-red-500">*</span>
           </label>
+          <div className="flex gap-2 mb-2">
+            <input aria-label="검사 공정 코드 바코드" value={operationCode}
+              onChange={e => setOperationCode(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scanOperation() } }}
+              placeholder="공정 코드 스캔"
+              className="flex-1 rounded border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus-ring)]" />
+            <button type="button" onClick={scanOperation}
+              className="rounded border border-[var(--color-border)] px-3 py-2 text-[var(--color-action)] hover:bg-[var(--color-bg-hover)]">대조</button>
+          </div>
+          {operationMessage && <p role="status" className="mb-2 text-[var(--color-text-secondary)]">{operationMessage}</p>}
           <select
             value={form.operationId}
-            onChange={e => setForm(p => ({ ...p, operationId: e.target.value }))}
+            onChange={e => { setForm(p => ({ ...p, operationId: e.target.value })); setOperationMessage('') }}
             className="w-full border border-gray-300 rounded px-3 py-1.5 text-[12px] outline-none focus:border-blue-400"
           >
             <option value="">-- 공정 선택 --</option>
             {operations.map(op => (
               <option key={op.id} value={op.id}>
-                #{op.sequence} {op.routingStep?.operationName ?? `공정 ${op.sequence}`}
+                #{op.sequence} {op.routingStep?.operationCode ?? '코드 없음'} · {op.routingStep?.operationName ?? `공정 ${op.sequence}`}
                 {op.status === 'COMPLETED' ? ' ✓' : op.status === 'IN_PROGRESS' ? ' ▶' : ''}
               </option>
             ))}
