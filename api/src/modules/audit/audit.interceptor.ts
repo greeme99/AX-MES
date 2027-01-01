@@ -11,7 +11,7 @@ const ACTION_MAP: Record<string, string> = {
   DELETE: 'DELETE',
 }
 
-const SENSITIVE_KEYS = ['password', 'passwordHash', 'access_token', 'refresh_token', 'token']
+const SENSITIVE_KEYS = ['password', 'passwordHash', 'access_token', 'refresh_token', 'token', 'pin', 'badgeProof']
 
 function maskSensitive(body: unknown): unknown {
   if (!body || typeof body !== 'object') return body

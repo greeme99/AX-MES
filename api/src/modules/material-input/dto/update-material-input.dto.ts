@@ -1,8 +1,9 @@
 import { IsOptional, IsNumber, IsString, Min } from 'class-validator'
 import { ApiPropertyOptional } from '@nestjs/swagger'
 import { Type } from 'class-transformer'
+import { MaterialScanProofDto } from './verify-material-scan.dto'
 
-export class UpdateMaterialInputDto {
+export class UpdateMaterialInputDto extends MaterialScanProofDto {
   @ApiPropertyOptional({ description: '실 투입량' })
   @Type(() => Number)
   @IsNumber()

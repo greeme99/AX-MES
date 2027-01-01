@@ -78,15 +78,18 @@ function KittingBadge({ isKitted, rate, actualQty }: { isKitted: boolean; rate: 
 // ── 실투입 인라인 편집 폼 ────────────────────────────────
 function InlineEditRow({
   input,
+  scanRequired,
   onSave,
   onCancel,
 }: {
   input: MaterialInput
+  scanRequired: boolean
   onSave: (id: string, dto: UpdateMaterialInputDto) => Promise<void>
   onCancel: () => void
 }) {
   const [actualQty, setActualQty] = useState(String(input.actualQty))
   const [lotNo,     setLotNo]     = useState(input.lotNo ?? '')
+  const [materialLabel, setMaterialLabel] = useState('')
   const [saving,    setSaving]    = useState(false)
   const [error, setError] = useState('')
 
@@ -98,9 +101,15 @@ function InlineEditRow({
     }
     setSaving(true); setError('')
     try {
+      if (scanRequired && qty > 0 && !materialLabel.trim()) throw new Error('자재 LOT 바코드를 스캔하세요.')
+      const verified = scanRequired && qty > 0 ? await materialInputApi.verifyScan({
+        workOrderId: input.workOrderId, materialId: input.material.id, inputId: input.id,
+        actualQty: qty, label: materialLabel.trim(),
+      }) : null
       await onSave(input.id, {
         actualQty: qty,
-        lotNo:     lotNo.trim() || null,
+        lotNo: verified?.lotNo ?? (lotNo.trim() || null),
+        ...(verified ? { scanProof: verified.proof } : {}),
       })
     } catch (e) {
       setError(e instanceof Error ? e.message : '투입 수정 실패')
@@ -133,6 +142,8 @@ function InlineEditRow({
           placeholder="LOT 번호"
           className="w-28 border border-blue-300 rounded px-2 py-0.5 text-[11px] font-mono focus:outline-none focus:ring-1 focus:ring-blue-400"
         />
+        {scanRequired && <input aria-label="수정 자재 LOT 바코드" value={materialLabel} onChange={e => setMaterialLabel(e.target.value)}
+          placeholder="AX1|MAT|P01|WMS LOT ID" className="mt-1 w-full rounded border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-2 py-1 text-[var(--color-text-primary)]" />}
       </td>
       <td className="px-3 py-2 text-center">—</td>
       <td className="px-3 py-2">
@@ -159,17 +170,19 @@ function InlineEditRow({
 // ── 투입 등록 모달 ────────────────────────────────────────
 interface CreateModalProps {
   workOrderId: string
+  scanRequired: boolean
   onClose: () => void
   onCreated: () => void
 }
 
-function CreateModal({ workOrderId, onClose, onCreated }: CreateModalProps) {
+function CreateModal({ workOrderId, scanRequired, onClose, onCreated }: CreateModalProps) {
   const [items, setItems]       = useState<Item[]>([])
   const [query, setQuery] = useState('')
   const [itemsLoading, setItemsLoading] = useState(true)
   const [form,  setForm]        = useState<Partial<CreateMaterialInputDto>>({ workOrderId })
   const [saving, setSaving]     = useState(false)
   const [error,  setError]      = useState('')
+  const [materialLabel, setMaterialLabel] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -194,7 +207,13 @@ function CreateModal({ workOrderId, onClose, onCreated }: CreateModalProps) {
     setSaving(true)
     setError('')
     try {
-      await materialInputApi.create(form as CreateMaterialInputDto)
+      if (scanRequired && (form.actualQty ?? 0) > 0 && !materialLabel.trim()) throw new Error('자재 LOT 바코드를 스캔하세요.')
+      const verified = scanRequired && (form.actualQty ?? 0) > 0 ? await materialInputApi.verifyScan({
+        workOrderId, materialId: form.materialId, actualQty: form.actualQty!, label: materialLabel.trim(),
+      }) : null
+      await materialInputApi.create({ ...form as CreateMaterialInputDto,
+        ...(verified ? { lotNo: verified.lotNo, scanProof: verified.proof } : {}),
+      })
       onCreated()
       onClose()
     } catch (e: any) {
@@ -267,6 +286,11 @@ function CreateModal({ workOrderId, onClose, onCreated }: CreateModalProps) {
           </div>
 
           {/* LOT 번호 */}
+          {scanRequired && <div>
+            <label className="block text-[var(--color-text-secondary)]">자재 LOT 바코드 (실투입 시 필수)</label>
+            <input aria-label="자재 LOT 바코드" value={materialLabel} onChange={e => setMaterialLabel(e.target.value)}
+              placeholder="AX1|MAT|P01|WMS LOT ID" className="w-full rounded border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-[var(--color-text-primary)]" />
+          </div>}
           <div>
             <label className="block text-[11px] font-medium text-gray-600 mb-1">자재 LOT 번호</label>
             <input
@@ -309,10 +333,18 @@ function CreateModal({ workOrderId, onClose, onCreated }: CreateModalProps) {
 // ─────────────────────────────────────────────────────────────
 export default function MaterialInputScreen() {
   const { can } = useAuth()
-  const canManage = !DESIGN_DEMO_MODE && can('material:*')
+  const [scanGateRequired, setScanGateRequired] = useState<boolean | null>(DESIGN_DEMO_MODE ? false : null)
+  const canManage = !DESIGN_DEMO_MODE && can('material:*') && scanGateRequired !== null
   const currentWo = useRef('')
   const requestId = useRef(0)
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (DESIGN_DEMO_MODE) return
+    let active = true
+    materialInputApi.scanGateStatus().then(result => { if (active) setScanGateRequired(result.required) })
+      .catch(() => { if (active) { setScanGateRequired(null); setError('자재 스캔 게이트 상태를 확인할 수 없어 저장을 중단했습니다.') } })
+    return () => { active = false }
+  }, [])
   const [workOrders, setWorkOrders]       = useState<WorkOrder[]>([])
   const [workOrderTotal, setWorkOrderTotal] = useState(0)
   const [workOrderSearch, setWorkOrderSearch] = useState('')
@@ -458,7 +490,7 @@ export default function MaterialInputScreen() {
     } catch (e) {
       if (epoch !== scanEpoch.current) return
       setScanError(true)
-      setScanMessage(e instanceof Error ? e.message : '작업지시 조회에 실패했습니다.')
+      setScanMessage(`${number}: ${e instanceof Error ? e.message : '작업지시 조회에 실패했습니다.'}`)
     } finally {
       if (epoch === scanEpoch.current) { setScanBusy(false); scanRef.current?.focus() }
     }
@@ -503,6 +535,7 @@ export default function MaterialInputScreen() {
 
   return (
     <div className="h-full flex flex-col bg-gray-50 overflow-hidden">
+      {scanGateRequired && <div role="status" className="border-b border-[var(--color-border)] bg-[var(--color-status-warning-bg)] px-4 py-2 text-[var(--color-status-warning)]">실투입은 자재 바코드·WMS LOT·현재 BOM 대조 후 저장됩니다. WMS 조회는 재고 예약이 아닙니다.</div>}
       {/* ── 상단 툴바 ─────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 bg-white border-b border-gray-100 shrink-0">
         <Package size={16} className="text-blue-500 shrink-0" />
@@ -694,6 +727,7 @@ export default function MaterialInputScreen() {
                   <InlineEditRow
                     key={input.id}
                     input={input}
+                    scanRequired={scanGateRequired === true}
                     onSave={handleUpdate}
                     onCancel={() => setEditingId(null)}
                   />
@@ -762,6 +796,7 @@ export default function MaterialInputScreen() {
       {showCreate && canManage && selectedWoId && (
         <CreateModal
           workOrderId={selectedWoId}
+          scanRequired={scanGateRequired === true}
           onClose={() => setShowCreate(false)}
           onCreated={() => { clearTrace(); clearBomReference(); loadInputs(selectedWoId) }}
         />

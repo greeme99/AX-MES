@@ -216,8 +216,35 @@ model Operator {
 
   laborLogs     LaborLog[]
   resourceBaselines ResourceBaseline[]
+  badgeCredential OperatorBadgeCredential?
+  badgeProofs     OperatorBadgeProof[]
 
   @@index([employeeNo])
+}
+
+model OperatorBadgeCredential {
+  operatorId     String   @id
+  operator       Operator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  pinHash        String
+  mustChange     Boolean  @default(true)
+  failedAttempts Int      @default(0)
+  lockedUntil    DateTime?
+  updatedAt      DateTime @updatedAt
+}
+
+model OperatorBadgeProof {
+  tokenHash   String   @id
+  credentialHash String
+  operatorId  String
+  operator    Operator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  operationId String
+  actorSub    String
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([operationId, actorSub])
 }
 
 // ─────────────────────────────────────────────
@@ -386,13 +413,55 @@ model MaterialInput {
   material        Item        @relation(fields: [materialId], references: [id])
   materialId      String
   lotNo           String?     // 자재 LOT (Traceability 핵심)
+  wmsLotId        String?     @db.Uuid // Batch 10 검증된 WMS 원천 LOT ID. 기존 행은 미검증.
   plannedQty      Decimal     @db.Decimal(15, 6)
   actualQty       Decimal     @default(0) @db.Decimal(15, 6)
   inputAt         DateTime?
   operatorId      String?
+  scanEvidence    MaterialScanEvidence[]
 
   @@index([workOrderId])
   @@index([lotNo])
+  @@index([wmsLotId])
+}
+
+model MaterialScanProof {
+  tokenHash     String   @id
+  actorSub      String
+  workOrderId   String
+  materialId    String
+  inputId       String?
+  bomId         String
+  warehouseId   String   @db.Uuid
+  wmsLotId      String   @db.Uuid
+  lotNo         String
+  actualQty     Decimal  @db.Decimal(15, 6)
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  createdAt     DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([workOrderId, materialId])
+}
+
+model MaterialScanEvidence {
+  id              String   @id @default(cuid())
+  materialInputId String
+  materialInput   MaterialInput @relation(fields: [materialInputId], references: [id], onDelete: Restrict)
+  workOrderId     String
+  materialId      String
+  actorSub        String
+  bomId           String
+  warehouseId     String   @db.Uuid
+  wmsLotId        String   @db.Uuid
+  lotNo           String
+  previousQty     Decimal  @db.Decimal(15, 6)
+  actualQty       Decimal  @db.Decimal(15, 6)
+  checkedAt       DateTime
+  recordedAt      DateTime @default(now())
+
+  @@index([materialInputId, recordedAt])
+  @@index([wmsLotId])
 }
 
 // ─────────────────────────────────────────────

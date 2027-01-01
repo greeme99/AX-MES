@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {chromium}=require('playwright');
 const path=require('node:path');
+const {createBadgeFixture}=require(path.join(process.env.MES_API_DIR,'test/badge-fixture.cjs'));
 const db=new URL(process.env.DATABASE_URL||'postgresql://invalid.invalid/invalid');
 assert.ok(['localhost','127.0.0.1'].includes(db.hostname)&&db.pathname==='/mes_e2e');
 assert.equal(process.env.MES_E2E,'1');
@@ -12,7 +13,9 @@ for(const u of [web,api])assert.ok(['localhost','127.0.0.1'].includes(u.hostname
 const {PrismaClient}=require(path.join(process.env.MES_API_DIR,'node_modules/@prisma/client'));
 const prisma=new PrismaClient();
 const password=randomUUID();let token,browser,page;
+let badge;
 async function request(method,p,body){
+ if(method==='POST' && badge) body=await badge.prepare(p,body,token);
  const response=await fetch(api.origin+'/api'+p,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const data=await response.json();assert.ok(response.ok,JSON.stringify({status:response.status,path:p,data}));return data?.statusCode&&data?.data?data.data:data;
 }
@@ -44,6 +47,7 @@ async function login(){
 }
 (async()=>{
  token=(await request('POST','/auth/setup',{username:'portal-e2e-admin',password,name:'Synthetic Portal Admin',email:'portal@example.invalid'})).token;
+ badge=createBadgeFixture(()=>prisma,async body=>({status:201,data:await request('POST','/operators/badge-pin/verify',body)}));
  const released=await fixture('READY',false),active=await fixture('ACTIVE',true);
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  page=await browser.newPage({viewport:{width:1365,height:900}});
@@ -70,6 +74,8 @@ async function login(){
   await page.getByRole('button',{name:'실적입력'}).first().click();
   const modal=page.locator('input[type=number]');await modal.nth(0).fill('5');await modal.nth(1).fill('2');
   await page.locator('select').last().selectOption('SOLDER');
+  await page.getByRole('textbox',{name:'개인 배지 사번'}).fill((await badge.worker()).employeeNo);
+  await page.getByLabel('개인 PIN',{exact:true}).fill(badge.pin);
   const saved=page.waitForResponse(r=>r.url().endsWith('/results')&&r.request().method()==='POST');
   await page.getByRole('button',{name:'실적 보고',exact:true}).click();const response=await saved;
   assert.equal(response.status(),201,await response.text());

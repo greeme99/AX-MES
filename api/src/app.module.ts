@@ -14,6 +14,7 @@ import { MachineModule } from './modules/machine/machine.module'
 import { WorkOrderModule } from './modules/work-order/work-order.module'
 import { OperationModule } from './modules/operation/operation.module'
 import { KpiModule }       from './modules/kpi/kpi.module'
+import { PlaybookModule } from './modules/playbook/playbook.module'
 import { OperatorModule }    from './modules/operator/operator.module'
 import { InspectionModule }  from './modules/inspection/inspection.module'
 import { AlarmModule }       from './modules/alarm/alarm.module'
@@ -114,6 +115,9 @@ import { DemandForecastDraftModule } from './modules/demand-forecast-draft/deman
 
     // ── 실시간 KPI (Step 2 4순위) ─────────────
     KpiModule,
+
+    // ── 플레이북 진도 ─────────────────────────
+    PlaybookModule,
   ],
   controllers: [HealthController],
   providers: [

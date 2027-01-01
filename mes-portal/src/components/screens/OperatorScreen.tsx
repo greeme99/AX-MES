@@ -6,9 +6,9 @@
 import { DESIGN_DEMO_MODE } from '@/lib/api-client'
 import { useAuth } from '@/hooks/useAuth'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useOperators } from '@/hooks/useOperators'
-import { type Operator, type CreateOperatorDto } from '@/lib/api-client'
+import { operatorApi, type Operator, type CreateOperatorDto } from '@/lib/api-client'
 import DataTable, { type ColumnDef } from '@/components/ui/DataTable'
 import Modal, { Btn } from '@/components/ui/Modal'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
@@ -236,6 +236,25 @@ export default function OperatorScreen() {
   const [selected,   setSelected]   = useState<Operator | null>(null)
   const [delTarget,  setDelTarget]  = useState<Operator | null>(null)
   const [delLoading, setDelLoading] = useState(false)
+  const [temporaryPin, setTemporaryPin] = useState('')
+  const [badgeMessage, setBadgeMessage] = useState('')
+  const [badgeBusy, setBadgeBusy] = useState(false)
+  useEffect(() => { setTemporaryPin(''); setBadgeMessage('') }, [selected?.id])
+
+  const issueTemporaryPin = async () => {
+    if (!selected || !canChange || !/^\d{6,12}$/.test(temporaryPin)) {
+      setBadgeMessage('임시 PIN은 숫자 6~12자리여야 합니다.')
+      return
+    }
+    setBadgeBusy(true); setBadgeMessage('')
+    try {
+      await operatorApi.resetBadgePin(selected.id, temporaryPin)
+      setTemporaryPin('')
+      setBadgeMessage('임시 PIN을 발급했습니다. 작업자는 첫 사용 시 개인 PIN으로 변경해야 합니다.')
+    } catch (e) {
+      setBadgeMessage(e instanceof Error ? e.message : '임시 PIN 발급 실패')
+    } finally { setBadgeBusy(false) }
+  }
 
   const handleSearch = useCallback((val: string) => {
     setSearchVal(val); search(val)
@@ -413,6 +432,16 @@ export default function OperatorScreen() {
           </div>
 
           <div className="p-4 space-y-4">
+
+            {canChange && selected.isActive && <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 space-y-2">
+              <label htmlFor="temporary-badge-pin" className="block text-[var(--color-text-secondary)]">임시 배지 PIN 발급·재설정</label>
+              <input id="temporary-badge-pin" type="password" inputMode="numeric" autoComplete="off" value={temporaryPin}
+                onChange={e => setTemporaryPin(e.target.value)} placeholder="숫자 6~12자리"
+                className="w-full rounded border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-[var(--color-text-primary)]" />
+              <button type="button" onClick={() => void issueTemporaryPin()} disabled={badgeBusy || !temporaryPin}
+                className="rounded border border-[var(--color-border)] px-3 py-2 text-[var(--color-action)] disabled:opacity-50">임시 PIN 발급</button>
+              {badgeMessage && <p role="status" className="text-[var(--color-text-secondary)]">{badgeMessage}</p>}
+            </div>}
 
             {/* 기본 정보 */}
             <div className="bg-white rounded-lg border border-gray-200 p-3 space-y-2.5">

@@ -7,3 +7,5 @@ MES-P05,제조설계와 기준정보 변경 확인,"제조기술|BOM/공정 관�
 MES-P06,계획 예외와 변경 초안 검토,"생산계획자|자원 기준정보 담당|계획 승인자","mrm-030|prod-002|prod-003|prod-004","합성 API/DB/Chromium; 계획 자동 적용 없음"
 MES-P07,알람 확인과 ACK 권한 통제,"알람 담당자|IAM 권한 관리자|교대 책임자","mes-alarm-001|sys-role-001","합성 role-revoke 403; 운영 alarm:ack 미부여"
 MES-P08,예측 초안과 실제 수주 데이터 분리,"수요계획자|영업지원|수요예측 검토자","scm-fc-001|scm-fc-002|scm-ord-001","합성 draft/source 분리; accuracy key 미확정"
+MES-P09,합성 디바이스 양산 흐름 점검,"자재담당|조립 작업자|품질담당","mes-mat-001|mes-op-001|mfgq-001|mfgq-ncr-001","합성 UI E2E; 실제 BOM·포장·출하 미검증"
+MES-P10,합성 액상 카트리지 양산 흐름 점검,"자재담당|카트리지 작업자|품질담당","mes-mat-001|mes-op-001|mfgq-001|mfgq-ncr-001","합성 UI E2E; 실제 충전·누설·포장 미검증"

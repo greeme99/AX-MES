@@ -63,7 +63,8 @@ export class MachineService {
       this.prisma.machine.count({ where }),
     ])
 
-    return new PagedResult(data, total, page, limit)
+    // 화면은 currentStatus를 읽는다. 없으면 모든 설비가 '대기'로 보인다.
+    return new PagedResult(data.map(m => ({ ...m, currentStatus: m.statusHistory[0] ?? null })), total, page, limit)
   }
 
   async findOne(id: string) {
@@ -78,7 +79,7 @@ export class MachineService {
       },
     })
     if (!machine) throw new MesNotFoundException('Machine', id)
-    return machine
+    return { ...machine, currentStatus: machine.statusHistory[0] ?? null }
   }
 
   async create(dto: CreateMachineDto): Promise<Machine> {

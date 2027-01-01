@@ -10,6 +10,7 @@ for(const u of [db,api,web])assert.ok(['localhost','127.0.0.1'].includes(u.hostn
 assert.equal(db.pathname,'/mes_e2e');assert.equal(process.env.MES_E2E,'1');
 const setupSecret=process.env.SETUP_ADMIN_SECRET;assert.ok(setupSecret);
 const {PrismaClient}=require(path.join(process.env.MES_API_DIR,'node_modules/@prisma/client'));
+const {createBadgeFixture}=require(path.join(process.env.MES_API_DIR,'test/badge-fixture.cjs'));
 const prisma=new PrismaClient();let browser,page,adminToken;
 const password=randomUUID(), username='bootstrap-admin', outcomes=[];
 const menu=(category,id)=>'/menu/'+encodeURIComponent(category)+'?screen='+id;
@@ -90,6 +91,8 @@ async function fixture(){
   await good('POST','/users',{username:code.toLowerCase(),name:code,email:code.toLowerCase()+'@example.invalid',password,roleId:role.id});
  }
  const {wo,op}=await fixture();
+ const badge=createBadgeFixture(()=>prisma,async body=>({status:201,data:await good('POST','/operators/badge-pin/verify',body)}));
+ const badgeWorker=await badge.worker();
  await check('ROLE-01 viewer can read WO but has no WO or operation mutation controls',async()=>{
   await fresh();await login('viewer',password);
   await page.getByText(wo.woNumber,{exact:true}).first().waitFor({timeout:8000});
@@ -107,6 +110,7 @@ async function fixture(){
   await disabledOrAbsent(page.getByRole('button',{name:'완료',exact:true}));
   const report=page.getByRole('button',{name:'실적입력'}).first();assert.equal(await report.isEnabled(),true);await report.click();
   const modal=page.locator('input[type=number]');await modal.nth(0).fill('5');await modal.nth(1).fill('1');
+  await page.getByRole('textbox',{name:'개인 배지 사번'}).fill(badgeWorker.employeeNo);await page.getByLabel('개인 PIN',{exact:true}).fill(badge.pin);
   const response=page.waitForResponse(r=>r.url().endsWith('/results')&&r.request().method()==='POST');
   await page.getByRole('button',{name:'실적 보고',exact:true}).click();assert.equal((await response).status(),201);
   const operator=(await good('POST','/auth/login',{username:'operator',password},null)).token;

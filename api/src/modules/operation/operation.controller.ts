@@ -1,12 +1,13 @@
 import { WritePermission } from '../auth/guards/access-policy'
 import {
   Controller, Get, Post, Patch,
-  Param, Body, HttpCode, HttpStatus,
+  Param, Body, HttpCode, HttpStatus, Req,
 } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiParam, ApiResponse } from '@nestjs/swagger'
 import { OperationService } from './operation.service'
 import { ChangeOpStatusDto } from './dto/change-op-status.dto'
 import { ReportResultDto } from './dto/report-result.dto'
+import type { AuthenticatedUser } from '../auth/guards/ax-jwt.guard'
 
 @ApiTags('Operation – 공정지시')
 @WritePermission('op:*')
@@ -58,7 +59,7 @@ COMPLETED 시:
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: '생산 실적 보고 (양품/불량 수량 입력)' })
   @ApiResponse({ status: 400, description: 'IN_PROGRESS 아닌 상태에서 보고 시 오류' })
-  reportResult(@Param('id') id: string, @Body() dto: ReportResultDto) {
-    return this.operationService.reportResult(id, dto)
+  reportResult(@Param('id') id: string, @Body() dto: ReportResultDto, @Req() req: { user: AuthenticatedUser }) {
+    return this.operationService.reportResult(id, dto, req.user.sub)
   }
 }

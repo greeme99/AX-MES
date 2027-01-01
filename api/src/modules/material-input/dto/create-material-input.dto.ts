@@ -1,8 +1,9 @@
 import { IsString, IsOptional, IsNumber, IsPositive, Min } from 'class-validator'
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Type } from 'class-transformer'
+import { MaterialScanProofDto } from './verify-material-scan.dto'
 
-export class CreateMaterialInputDto {
+export class CreateMaterialInputDto extends MaterialScanProofDto {
   @ApiProperty({ description: '작업지시 ID' })
   @IsString()
   workOrderId!: string

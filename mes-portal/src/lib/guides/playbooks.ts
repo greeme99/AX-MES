@@ -171,6 +171,44 @@ export const PLAYBOOKS: Playbook[] = [
     evidence: '합성 API/DB/Chromium: docs/P31_demand_forecast_data_integrity.md, mes-portal/e2e/live-p31-demand-forecast-flow.cjs.',
     demoNote,
     limits: '실 ERP 주문 연계·모델 생성·예측 정확도 산식과 공통 대사키는 아직 미확정이다.'
+  },
+  {
+    id: 'MES-P09',
+    title: '합성 디바이스 양산 흐름 점검',
+    role: '자재담당 · 조립 작업자 · 품질담당',
+    situation: '합성 디바이스 작업지시의 기판·하우징 BOM, 조립 실적, 기능 검사와 부적합 원 공정을 확인한다.',
+    preconditions: 'SYN-DEVICE 품목·BOM SYN-1·routing과 별도 합성 WO가 필요하다. 실제 그린텍 승인 품목·공정이 아니다.',
+    steps: [
+      {screen:'mes-mat-001',instruction:'디바이스 WO를 정확히 선택하고 합성 기판 LOT와 실투입 수량을 기록한다.',expected:'다른 제품 WO의 자재와 섞이지 않고 WO·품목·LOT·수량이 일치한다.'},
+      {screen:'mes-op-001',instruction:'기판 조립 공정에서 개인 배지·PIN을 확인한 뒤 부분 실적을 보고한다.',expected:'양품·불량 수량과 작업자 증거가 해당 공정에 남는다.'},
+      {screen:'mfgq-001',instruction:'같은 WO·공정에 검사 수량과 합격·불합격 수량을 입력한다.',expected:'검사 수량 보존과 수량 초과 차단을 확인한다.'},
+      {screen:'mfgq-ncr-001',instruction:'불량 수량의 NCR을 원래 WO·공정에 연결한다.',expected:'부적합 수량·공정·원 WO를 다시 조회할 수 있다.'}
+    ],
+    exception: '미존재 WO 스캔, 잘못된 수량, 배지·PIN 오류 또는 LOT 불일치 시 저장을 멈추고 입력·원천을 다시 확인한다.',
+    decision: '품질 처분과 재작업은 승인된 운영 절차가 확인된 뒤 진행한다. 이 합성 검증은 출하 허가가 아니다.',
+    completion: '합성 환경에서 자재·실적·검사·NCR의 WO/공정 연결을 확인한다. 실제 양산 완료는 별도 판정이다.',
+    evidence: '로컬 합성 PostgreSQL/Nest/Next/Chromium: docs/GREENTEK_SYNTHETIC_PLAYBOOK.md; mes-portal/e2e/greentek-synthetic-flow.cjs (10/10 전체 시나리오).',
+    demoNote,
+    limits: '실제 BOM·기능검사 기준, WMS 게이트 UI, QMS 처분, Box/Pallet 포장 계보와 ERP 출하는 미검증이다.'
+  },
+  {
+    id: 'MES-P10',
+    title: '합성 액상 카트리지 양산 흐름 점검',
+    role: '자재담당 · 카트리지 작업자 · 품질담당',
+    situation: '합성 카트리지 작업지시의 용기·액상 BOM, 조립 실적, 누설 검사와 부적합 원 공정을 확인한다.',
+    preconditions: 'SYN-CART 품목·BOM SYN-1·routing과 별도 합성 WO가 필요하다. 실제 충전량·누설 판정 기준이 아니다.',
+    steps: [
+      {screen:'mes-mat-001',instruction:'카트리지 WO를 정확히 선택하고 합성 용기 LOT와 실투입 수량을 기록한다.',expected:'디바이스 WO·품목과 섞이지 않고 입력 수량이 보존된다.'},
+      {screen:'mes-op-001',instruction:'카트리지 조립 공정에서 개인 배지·PIN을 확인한 뒤 부분 실적을 보고한다.',expected:'실적과 작업자 증거가 카트리지 공정에만 연결된다.'},
+      {screen:'mfgq-001',instruction:'같은 WO·공정에 합격·불합격 수량을 분리해 검사 기록을 남긴다.',expected:'합격 수량 초과 입력이 네트워크 저장 전에 차단된다.'},
+      {screen:'mfgq-ncr-001',instruction:'불량 수량의 NCR을 원래 카트리지 WO·공정에 연결한다.',expected:'디바이스 NCR과 구분된 원천 WO·공정이 남는다.'}
+    ],
+    exception: 'WO·LOT·수량 불일치, 액상 원천 미확인, 검사 기준 부재 시 운영 판정이나 포장 진행으로 간주하지 않는다.',
+    decision: '실제 충전·누설·라벨 기준은 품질 승인 자료로 확정한 뒤 현장 UAT를 실시한다.',
+    completion: '합성 환경에서 자재·실적·검사·NCR의 카트리지 연결을 확인한다. 실제 충전 적합성은 판정하지 않는다.',
+    evidence: '로컬 합성 PostgreSQL/Nest/Next/Chromium: docs/GREENTEK_SYNTHETIC_PLAYBOOK.md; mes-portal/e2e/greentek-synthetic-flow.cjs (10/10 전체 시나리오).',
+    demoNote,
+    limits: '실제 액상 LOT·충전량·누설 기준, WMS/QMS 운영 계약, Box/Pallet 계보와 출하는 미검증이다.'
   }
 ]
 

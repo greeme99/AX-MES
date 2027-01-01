@@ -3,7 +3,7 @@
 // ─────────────────────────────────────────────────────────────
 'use client'
 
-import { DESIGN_DEMO_MODE } from '@/lib/api-client'
+import { ApiError, DESIGN_DEMO_MODE } from '@/lib/api-client'
 
 import { useState, useRef, useEffect, type FormEvent } from 'react'
 import { useWorkOrders } from '@/hooks/useWorkOrders'
@@ -11,7 +11,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useOperations } from '@/hooks/useOperations'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Modal, { Btn } from '@/components/ui/Modal'
-import { workOrderApi, type WorkOrder, type Operation, type OpStatus } from '@/lib/api-client'
+import { workOrderApi, badgeApi, type WorkOrder, type Operation, type OpStatus } from '@/lib/api-client'
 import { type ReportResultDto } from '@/lib/api-client'
 import { Search, RefreshCw, ClipboardCheck, AlertCircle, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -33,7 +33,7 @@ const OP_LABEL: Record<OpStatus, string> = {
 }
 
 // ── 실적 보고 폼 ─────────────────────────────────────────────
-type PendingReport = { submissionKey: string; payload: { goodQty: number; defectQty: number; defectCode?: string } }
+type PendingReport = { submissionKey: string; badgeProof: string; payload: { goodQty: number; defectQty: number; defectCode?: string } }
 const pendingReportStorageKey = (operationId: string) => `ax-mes:pending-production-result:${operationId}`
 function readPendingReport(operationId: string): PendingReport | null {
   if (typeof window === 'undefined') return null
@@ -41,7 +41,7 @@ function readPendingReport(operationId: string): PendingReport | null {
     const raw = window.sessionStorage.getItem(pendingReportStorageKey(operationId))
     if (!raw) return null
     const value = JSON.parse(raw) as Partial<PendingReport>
-    if (typeof value.submissionKey !== 'string' || !value.payload || !Number.isInteger(value.payload.goodQty) || !Number.isInteger(value.payload.defectQty)) return null
+    if (typeof value.submissionKey !== 'string' || typeof value.badgeProof !== 'string' || !value.payload || !Number.isInteger(value.payload.goodQty) || !Number.isInteger(value.payload.defectQty)) return null
     return value as PendingReport
   } catch { return null }
 }
@@ -59,6 +59,20 @@ function ResultForm({
   const [reason,     setReason]     = useState(() => readPendingReport(op.id)?.payload.defectCode ?? '')
   const [busy,       setBusy]       = useState(false)
   const [err,        setErr]        = useState('')
+  const [employeeNo, setEmployeeNo] = useState('')
+  const [pin, setPin] = useState('')
+  const [newPin, setNewPin] = useState('')
+
+  async function changePin() {
+    if (!employeeNo.trim() || !pin || !newPin) { setErr('사번·임시 PIN·새 PIN을 입력하세요.'); return }
+    setBusy(true); setErr('')
+    try {
+      await badgeApi.change(employeeNo.trim(), pin, newPin)
+      setPin(newPin); setNewPin('')
+      setErr('개인 PIN으로 변경했습니다. 실적 보고를 다시 누르세요.')
+    } catch (e) { setErr(e instanceof Error ? e.message : 'PIN 변경 실패') }
+    finally { setBusy(false) }
+  }
 
   async function handleSubmit() {
     const g = Number(goodQty)
@@ -74,15 +88,22 @@ function ResultForm({
     }
     try {
       if (!intent) {
-        intent = { submissionKey: window.crypto.randomUUID(), payload }
+        if (!employeeNo.trim() || !pin) throw new Error('개인 배지 사번과 PIN을 입력하세요.')
+        const verified = await badgeApi.verify(employeeNo.trim(), pin, op.id)
+        intent = { submissionKey: window.crypto.randomUUID(), badgeProof: verified.proof, payload }
+        setPin('')
         try { window.sessionStorage.setItem(pendingReportStorageKey(op.id), JSON.stringify(intent)) } catch { /* keep the id in component state for this mounted retry */ }
         setPending(intent)
       }
-      await onSubmit({ ...payload, submissionKey: intent.submissionKey })
+      await onSubmit({ ...payload, submissionKey: intent.submissionKey, badgeProof: intent.badgeProof })
       try { window.sessionStorage.removeItem(pendingReportStorageKey(op.id)) } catch { /* no persistent entry */ }
       setPending(null)
       onClose()
     } catch (e) {
+      if (e instanceof ApiError && [400, 403, 409, 422].includes(e.status)) {
+        try { window.sessionStorage.removeItem(pendingReportStorageKey(op.id)) } catch { /* unavailable */ }
+        setPending(null)
+      }
       setErr(e instanceof Error ? e.message : '보고 실패')
     } finally {
       setBusy(false)
@@ -97,6 +118,24 @@ function ResultForm({
       </div>
 
       {pending && <div role="status" className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">이전 제출 응답을 확인하지 못했습니다. 같은 제출 식별키와 내용으로 재시도합니다.</div>}
+
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-[var(--color-text-secondary)]">개인 배지 사번
+          <input aria-label="개인 배지 사번" value={employeeNo} onChange={e => setEmployeeNo(e.target.value)} disabled={!!pending}
+            autoComplete="off" className="mt-1 w-full rounded border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-[var(--color-text-primary)]" />
+        </label>
+        <label className="text-[var(--color-text-secondary)]">개인 PIN
+          <input aria-label="개인 PIN" type="password" value={pin} onChange={e => setPin(e.target.value)} disabled={!!pending}
+            autoComplete="off" inputMode="numeric" className="mt-1 w-full rounded border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-[var(--color-text-primary)]" />
+        </label>
+      </div>
+      {!pending && <div className="flex gap-2">
+        <input aria-label="새 개인 PIN" type="password" value={newPin} onChange={e => setNewPin(e.target.value)}
+          autoComplete="off" inputMode="numeric" placeholder="임시 PIN 변경 시 새 PIN"
+          className="flex-1 rounded border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-[var(--color-text-primary)]" />
+        <button type="button" onClick={() => void changePin()} disabled={busy || DESIGN_DEMO_MODE}
+          className="rounded border border-[var(--color-border)] px-3 text-[var(--color-action)] disabled:opacity-50">PIN 변경</button>
+      </div>}
 
       <div>
         <label className="block text-[11px] font-semibold text-gray-600 mb-1">양품 수량 *</label>

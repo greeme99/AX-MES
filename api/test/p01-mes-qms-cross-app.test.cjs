@@ -2,6 +2,7 @@
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { randomUUID } = require('node:crypto')
+const { createBadgeFixture } = require('./badge-fixture.cjs')
 const path = require('node:path')
 
 const db = new URL(process.env.DATABASE_URL || 'postgresql://invalid.invalid/invalid')
@@ -23,6 +24,7 @@ const { AppModule } = require('../dist/src/app.module')
 const { PrismaService } = require('../dist/src/prisma/prisma.service')
 
 let app, prisma, mes, mesToken
+let badge
 let qmsPrisma
 async function request(base, method, path, body, headers = {}) {
   const response = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
@@ -30,7 +32,10 @@ async function request(base, method, path, body, headers = {}) {
   return { status: response.status, data: data?.data && 'statusCode' in data ? data.data : data }
 }
 function ok(r, code = 200) { assert.equal(r.status, code, JSON.stringify(r)); return r.data }
-const mr = (method, path, body) => request(mes, method, path, body, mesToken ? { authorization: 'Bearer ' + mesToken } : {})
+const mr = async (method, path, body) => {
+  if (method === 'POST' && badge) body = await badge.prepare(path, body, mesToken)
+  return request(mes, method, path, body, mesToken ? { authorization: 'Bearer ' + mesToken } : {})
+}
 const tokens = new Map()
 async function token(user, azp = 'ax-qms-api') {
   const key = `${user}:${azp}`
@@ -49,6 +54,7 @@ before(async () => {
   mes = (await app.getUrl()) + '/api'
   prisma = app.get(PrismaService)
   mesToken = ok(await mr('POST', '/auth/setup', { username: 'p01-admin', password: randomUUID(), name: 'Synthetic Pilot', email: 'p01@example.invalid' }), 201).token
+  badge = createBadgeFixture(() => prisma, body => mr('POST', '/operators/badge-pin/verify', body))
 })
 after(async () => { if (app) await app.close() })
 

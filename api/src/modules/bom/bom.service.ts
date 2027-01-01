@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common'
 import { PrismaService } from '@/prisma/prisma.service'
 
 @Injectable()
@@ -140,20 +140,28 @@ export class BomService {
     scrapRate?: number
     note?: string
   }>) {
-    const bom = await this.prisma.bom.findUnique({ where: { id } })
-    if (!bom) throw new NotFoundException(`BOM not found: ${id}`)
-
-    // 기존 라인 삭제 후 재생성 (설계변경)
-    await this.prisma.bomLine.deleteMany({ where: { bomId: id } })
-    await this.prisma.bomLine.createMany({
-      data: lines.map(l => ({
-        bomId:           id,
-        sequence:        l.sequence,
-        componentItemId: l.componentItemId,
-        quantity:        l.quantity,
-        scrapRate:       l.scrapRate ?? 0,
-        note:            l.note,
-      })),
+    await this.prisma.$transaction(async tx => {
+      // A scanned material issue cites this BOM ID. Replacing its lines would
+      // silently rewrite the historical basis of that evidence.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${id}))`
+      const bom = await tx.bom.findUnique({ where: { id } })
+      if (!bom) throw new NotFoundException(`BOM not found: ${id}`)
+      const [verified, used] = await Promise.all([
+        tx.materialScanProof.count({ where: { bomId: id } }),
+        tx.materialScanEvidence.count({ where: { bomId: id } }),
+      ])
+      if (verified || used) throw new ConflictException('자재 스캔에 사용된 BOM은 수정할 수 없습니다. 새 버전을 등록하세요.')
+      await tx.bomLine.deleteMany({ where: { bomId: id } })
+      await tx.bomLine.createMany({
+        data: lines.map(l => ({
+          bomId:           id,
+          sequence:        l.sequence,
+          componentItemId: l.componentItemId,
+          quantity:        l.quantity,
+          scrapRate:       l.scrapRate ?? 0,
+          note:            l.note,
+        })),
+      })
     })
 
     return this.getBom(id)

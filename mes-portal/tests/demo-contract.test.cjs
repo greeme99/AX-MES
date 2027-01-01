@@ -144,8 +144,8 @@ test('partial shipment and KPI count match sample list',async()=>{
 test('guide IDs and all linked screens are registered',()=>{
  const {PLAYBOOKS,guideMenu}=require('../src/lib/guides/playbooks.ts');
  const router=fs.readFileSync('src/components/ScreenRouter.tsx','utf8');
- assert.equal(PLAYBOOKS.length,8);
- assert.equal(new Set(PLAYBOOKS.map(p=>p.id)).size,8);
+ assert.equal(PLAYBOOKS.length,10);
+ assert.equal(new Set(PLAYBOOKS.map(p=>p.id)).size,10);
  for(const p of PLAYBOOKS){
   for(const key of ['role','preconditions','exception','decision','completion','evidence','demoNote','limits'])assert.ok(p[key]?.trim(),p.id+': '+key);
   assert.ok(p.steps.length>=2,p.id+' needs a workflow');

@@ -92,7 +92,9 @@ async function request<T>(
     }
     let detail: unknown
     try { detail = await res.json() } catch { /* empty */ }
-    throw new ApiError(res.status, `API Error ${res.status}: ${path}`, detail)
+    // 서버가 알려준 사유를 화면에 그대로 보여 준다.
+    const reason = (detail as { message?: string | string[] } | undefined)?.message
+    throw new ApiError(res.status, [reason].flat().filter(Boolean).join(' / ') || `API Error ${res.status}: ${path}`, detail)
   }
 
   // 204 No Content
@@ -318,8 +320,19 @@ export interface ReportResultDto {
   goodQty:       number
   defectQty:     number
   defectCode?: string
-  operatorId?:   string
-  submissionKey?: string
+  badgeProof:    string
+  submissionKey: string
+}
+
+export const badgeApi = {
+  verify(employeeNo: string, pin: string, operationId: string) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<{ proof: string; operator: { id: string; name: string; employeeNo: string } }>()
+    return api.post<{ proof: string; operator: { id: string; name: string; employeeNo: string } }>('/operators/badge-pin/verify', { employeeNo, pin, operationId })
+  },
+  change(employeeNo: string, currentPin: string, newPin: string) {
+    if (DESIGN_DEMO_MODE) return demoReadOnly<{ operatorId: string }>()
+    return api.post<{ operatorId: string }>('/operators/badge-pin/change', { employeeNo, currentPin, newPin })
+  },
 }
 
 export const operationApi = {
@@ -847,6 +860,9 @@ export interface CreateOperatorDto {
 }
 
 export const operatorApi = {
+  resetBadgePin(id: string, temporaryPin: string) {
+    return api.post<{ operatorId: string; mustChange: boolean }>(`/operators/${id}/badge-pin/reset`, { temporaryPin })
+  },
   list(params?: { search?: string; department?: string; isActive?: boolean; page?: number; limit?: number }) {
     return api.get<PaginatedResponse<Operator>>('/operators', params)
   },
@@ -870,6 +886,7 @@ export interface MaterialInput {
   id:          string
   workOrderId: string
   lotNo?:      string
+  wmsLotId?:   string | null
   plannedQty:  number
   actualQty:   number
   inputAt?:    string
@@ -927,15 +944,36 @@ export interface CreateMaterialInputDto {
   plannedQty:  number
   actualQty?:  number
   operatorId?: string
+  scanProof?: string
 }
 
 export interface UpdateMaterialInputDto {
   actualQty?:  number
   lotNo?:      string | null
   operatorId?: string
+  scanProof?: string
+}
+
+export interface MaterialScanVerification {
+  proof: string
+  expiresInSeconds: number
+  workOrderId: string
+  materialId: string
+  inputId: string | null
+  wmsLotId: string
+  lotNo: string
+  bomId: string
+  availableAtCheck: string
+  basis: 'WMS_READ_ONLY_SNAPSHOT'
 }
 
 export const materialInputApi = {
+  scanGateStatus() {
+    return api.get<{ required: boolean; labelFormat: string; source: string }>('/material-inputs/scan-gate/status')
+  },
+  verifyScan(dto: { workOrderId: string; materialId: string; inputId?: string; actualQty: number; label: string }) {
+    return api.post<MaterialScanVerification>('/material-inputs/scan-gate/verify', dto)
+  },
   list(workOrderId?: string) {
     return api.get<MaterialInput[]>('/material-inputs', workOrderId ? { workOrderId } : undefined)
   },
@@ -1821,4 +1859,10 @@ export const forecastDraftApi={
  snapshots:(modelId:string)=>api.get<ForecastDraftSnapshot[]>('/forecast-model-drafts/'+modelId+'/snapshots'),
  addSnapshot:(modelId:string,body:unknown)=>api.post<ForecastDraftSnapshot>('/forecast-model-drafts/'+modelId+'/snapshots',body),
  withdraw:(id:string,revision:number)=>api.post<ForecastDraftSnapshot>('/forecast-model-drafts/snapshots/'+id+'/withdraw',{revision}),
+}
+
+// ── 플레이북 진도 (로그인 계정에 저장) ───────────────────────
+export const playbookApi = {
+  load: () => request<{ progress: Record<string, number[]> }>('/me/playbook-progress').then(r => r.progress),
+  save: (cases: Record<string, number[]>) => request('/me/playbook-progress', { method: 'PATCH', body: JSON.stringify({ cases }) }),
 }

@@ -8,10 +8,12 @@ for(const u of [db,api,web])assert.ok(['localhost','127.0.0.1'].includes(u.hostn
 assert.equal(db.pathname,'/mes_e2e');assert.equal(process.env.MES_E2E,'1');const setupSecret=process.env.SETUP_ADMIN_SECRET;assert.ok(setupSecret);
 const {PrismaClient}=require(path.join(process.env.MES_API_DIR,'node_modules/@prisma/client'));
 const prisma=new PrismaClient();let browser,page,admin,quality;
+const {createBadgeFixture}=require(path.join(process.env.MES_API_DIR,'test/badge-fixture.cjs'));let badge;
 const password=randomUUID(),results=[];
 const menu=(cat,id)=>'/menu/'+encodeURIComponent(cat)+'?screen='+id;
 const qc=menu('제조품질','mfgq-001'),ncr=menu('제조품질','mfgq-ncr-001'),trace=menu('설비','eqp-040');
 async function req(method,p,body,token=admin,headers={}){
+ if(method==='POST'&&badge)body=await badge.prepare(p,body,token);
  const r=await fetch(api.origin+'/api'+p,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
  return {status:r.status,data:await r.json()};
 }
@@ -48,6 +50,7 @@ async function fresh(){if(page)await page.context().close();page=await browser.n
 (async()=>{
  assert.equal((await req('GET','/work-orders')).status,401);
  admin=(await good('POST','/auth/setup',{username:'quality-admin',password,name:'Synthetic admin',email:'qc-admin@example.invalid'},null,{'x-setup-admin-secret':setupSecret})).token;
+ badge=createBadgeFixture(()=>prisma,async body=>{const r=await req('POST','/operators/badge-pin/verify',body);return {status:r.status,data:r.data?.data??r.data}});
  const roles=await good('GET','/roles');
  for(const code of ['QUALITY','VIEWER'])await good('POST','/users',{username:code.toLowerCase(),name:code,email:code.toLowerCase()+'@example.invalid',password,roleId:roles.find(r=>r.code===code).id});
  quality=(await good('POST','/auth/login',{username:'quality',password},null)).token;

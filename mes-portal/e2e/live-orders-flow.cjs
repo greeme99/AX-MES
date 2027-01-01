@@ -5,14 +5,16 @@ for(const u of [db,api,web])assert.ok(['localhost','127.0.0.1'].includes(u.hostn
 assert.equal(db.pathname,'/mes_e2e');assert.equal(process.env.MES_E2E,'1');assert.ok(process.env.SETUP_ADMIN_SECRET);
 process.env.TZ='Asia/Seoul';
 const {PrismaClient}=require(path.join(process.env.MES_API_DIR,'node_modules/@prisma/client'));const prisma=new PrismaClient();let browser,page,admin;
+const {createBadgeFixture}=require(path.join(process.env.MES_API_DIR,'test/badge-fixture.cjs'));let badge;
 const password=randomUUID(),results=[];const route=id=>'/menu/'+encodeURIComponent('수요계획')+'?screen='+id;
-async function req(method,p,body,token=admin,headers={}){const r=await fetch(api.origin+'/api'+p,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:r.status,data:await r.json()}}
+async function req(method,p,body,token=admin,headers={}){if(method==='POST'&&badge)body=await badge.prepare(p,body,token);const r=await fetch(api.origin+'/api'+p,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:r.status,data:await r.json()}}
 async function good(method,p,body,token,headers){const r=await req(method,p,body,token,headers);assert.ok(r.status>=200&&r.status<300,JSON.stringify({path:p,status:r.status,message:r.data.message}));return r.data?.statusCode&&r.data?.data?r.data.data:r.data;}
 async function check(id,fn){try{await fn();results.push({id,pass:true});console.log('PASS',id)}catch(e){results.push({id,pass:false});console.log('FAIL',id,String(e).slice(0,500))}}
 const row=id=>page.getByRole('row').filter({hasText:id});
 
 (async()=>{
  admin=(await good('POST','/auth/setup',{username:'orders-admin',password,name:'Synthetic admin',email:'orders-admin@example.invalid'},null,{'x-setup-admin-secret':process.env.SETUP_ADMIN_SECRET})).token;
+ badge=createBadgeFixture(()=>prisma,async body=>{const r=await req('POST','/operators/badge-pin/verify',body);return {status:r.status,data:r.data?.data??r.data}});
  const roles=await good('GET','/roles');await good('POST','/users',{username:'viewer',password,name:'Viewer',email:'viewer@example.invalid',roleId:roles.find(x=>x.code==='VIEWER').id});
  const item=await prisma.item.create({data:{itemCode:'ERP-P7-ITEM',name:'Synthetic product',itemType:'PRODUCT',unit:'EA'}});
  const wc=await prisma.workCenter.create({data:{code:'P7-WC',name:'Synthetic center'}});
