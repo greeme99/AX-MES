@@ -116,7 +116,6 @@ export default function Header({
         </span>
       </button>
 
-      <GuideMenu />
       {/* Spacer */}
       <div className="flex-1" />
 
@@ -169,7 +168,10 @@ export default function Header({
       </button>
 
       {/* 전사 공통 클러스터 마운트 지점 (AX-EP 가기 · 테마 · 공지/알람 · 4대 표준 사용자 메뉴) */}
-      <div data-ax-tools className="flex items-center" />
+      <div className="ax-guide-group">
+        <GuideMenu />
+        <div data-ax-tools className="flex items-center" />
+      </div>
 
       {/* 모바일 검색 드롭다운 */}
       {showMobileSearch && (
