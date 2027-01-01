@@ -71,6 +71,14 @@ NEXT_PUBLIC_DEMO_MODE=true npm run dev
 
 데모 데이터는 실제 운영 DB나 ERP/WMS 상태를 보여주지 않습니다. 실모드에서는 API 주소와 유효한 인증 구성이 필요하며, 연결 실패를 데모 성공으로 바꾸지 않습니다. 운영 DB에는 로컬 예시 계정, 샘플 시드, 스키마 강제 동기화를 적용하지 마세요.
 
+## 사용자 가이드
+
+상단 `사용자 가이드` 버튼에서 **E2E 시나리오 · Playbook · 사용설명서** 3탭을 본다(`STD-UI-10`). 플레이북 체크 진도는 로그인 계정에 저장한다(`GET/PATCH /api/me/playbook-progress`).
+
+- 이 기능의 코드는 아직 이 저장소에 올라오지 않았다. 반영 후 아래 조건이 적용된다.
+- 진도 테이블 SQL(`api/prisma/sql/playbook_progress.sql`) 적용이 필요하다. Prisma 스키마에 없는 테이블이므로 `db push`/`migrate dev`는 쓰지 않는다.
+- E2E 결과는 개발 환경 기준이다. ERP 수주 수신은 연계 설정이 없어 미확인이다.
+
 ## 검증
 
 ~~~bash
