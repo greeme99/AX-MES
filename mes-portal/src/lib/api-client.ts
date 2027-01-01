@@ -93,7 +93,7 @@ async function request<T>(
     let detail: unknown
     try { detail = await res.json() } catch { /* empty */ }
     // 서버가 알려준 사유를 화면에 그대로 보여 준다.
-    const reason = (detail as { message?: string | string[] } | undefined)?.message
+    const reason = res.status < 500 ? (detail as { message?: string | string[] } | undefined)?.message : undefined
     throw new ApiError(res.status, [reason].flat().filter(Boolean).join(' / ') || `API Error ${res.status}: ${path}`, detail)
   }
 
