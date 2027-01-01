@@ -8,6 +8,7 @@ import { ReportResultDto } from './dto/report-result.dto'
 import { OperationStatus, WorkOrderStatus, Prisma } from '@prisma/client'
 import { serializable } from '../../common/db/serializable'
 import { OutboxService } from '../../common/outbox/outbox.service'
+import { createHash } from 'node:crypto'
 
 // 중앙 Event 카탈로그 등록 명칭 (@ax/event-schema MES_EVENT_TYPES와 동일해야 한다).
 const MES_PRODUCTION_RESULT_RECORDED = 'com.ax.mes.production-result.recorded.v1'
@@ -123,12 +124,19 @@ export class OperationService {
   }
 
   // ── 실적 보고 (생산 수량 입력) ─────────────────
-  async reportResult(id: string, dto: ReportResultDto) {
+  async reportResult(id: string, dto: ReportResultDto, actorSub: string) {
     if (!Number.isSafeInteger(dto.goodQty) || !Number.isSafeInteger(dto.defectQty ?? 0) ||
       dto.goodQty < 0 || (dto.defectQty ?? 0) < 0 || dto.goodQty + (dto.defectQty ?? 0) <= 0) {
       throw new BadRequestException('양품/불량 수량 합계는 양의 정수여야 합니다.')
     }
     return serializable(this.prisma, async tx => {
+      const tokenHash = createHash('sha256').update(dto.badgeProof).digest('hex')
+      const proof = await tx.operatorBadgeProof.findUnique({ where: { tokenHash } })
+      if (!proof || proof.operationId !== id || proof.actorSub !== actorSub) {
+        throw new BadRequestException('배지 증명이 공정 또는 로그인 사용자와 일치하지 않습니다.')
+      }
+      const operator = await tx.operator.findUnique({ where: { id: proof.operatorId }, select: { isActive: true, badgeCredential: { select: { pinHash: true } } } })
+      if (!operator?.isActive) throw new BadRequestException('비활성 작업자입니다.')
       if (dto.submissionKey) {
         const previous = await tx.productionResult.findUnique({
           where: { operationId_submissionKey: { operationId: id, submissionKey: dto.submissionKey } },
@@ -137,13 +145,21 @@ export class OperationService {
           const samePayload = previous.goodQty.eq(dto.goodQty) &&
             previous.defectQty.eq(dto.defectQty ?? 0) &&
             (previous.defectCode ?? null) === (dto.defectCode ?? null) &&
-            (previous.operatorId ?? null) === (dto.operatorId ?? null) &&
+            (previous.operatorId ?? null) === proof.operatorId &&
             (previous.note ?? null) === (dto.note ?? null) &&
             (previous.productionLotId ?? null) === (dto.productionLotId ?? null)
           if (!samePayload) throw new ConflictException('제출 식별키가 다른 생산실적 내용에 이미 사용되었습니다.')
           return previous
         }
       }
+      if (!operator.badgeCredential || createHash('sha256').update(operator.badgeCredential.pinHash).digest('hex') !== proof.credentialHash) {
+        throw new ConflictException('PIN이 변경되었습니다. 배지와 PIN을 다시 확인하세요.')
+      }
+      const claimed = await tx.operatorBadgeProof.updateMany({
+        where: { tokenHash, consumedAt: null, expiresAt: { gt: new Date() } },
+        data: { consumedAt: new Date() },
+      })
+      if (claimed.count !== 1) throw new ConflictException('배지 증명이 만료되었거나 이미 사용됐습니다. 다시 확인하세요.')
       const operation = await tx.operation.findUnique({ where: { id }, select: { workOrderId: true } })
       if (!operation) throw new MesNotFoundException('Operation', id)
       // Coordinate first-report/LOT registration without a WO row lock that deadlocks completion.
@@ -169,7 +185,7 @@ export class OperationService {
           goodQty:     dto.goodQty,
           defectQty:   dto.defectQty ?? 0,
           defectCode:  dto.defectCode,
-          operatorId:  dto.operatorId,
+          operatorId:  proof.operatorId,
           note:        dto.note,
           submissionKey: dto.submissionKey,
           productionLotId: productionLot?.id,

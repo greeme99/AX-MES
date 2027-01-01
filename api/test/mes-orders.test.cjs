@@ -2,6 +2,7 @@
 const {before,after,test}=require('node:test');
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
+const {createBadgeFixture}=require('./badge-fixture.cjs');
 const db=new URL(process.env.DATABASE_URL||'postgresql://invalid.invalid/invalid');
 assert.ok(['localhost','127.0.0.1'].includes(db.hostname)&&db.pathname==='/mes_e2e','Use a new LOCAL mes_e2e database only');
 assert.equal(process.env.MES_E2E,'1','Explicit synthetic E2E opt-in required');
@@ -13,7 +14,9 @@ const {ValidationPipe}=require('@nestjs/common');
 const {AppModule}=require('../dist/src/app.module');
 const {PrismaService}=require('../dist/src/prisma/prisma.service');
 let app, prisma, base, token;
+let badge;
 async function req(method,path,body){
+ if(method==='POST' && badge) body=await badge.prepare(path,body,token);
  const r=await fetch(base+'/api'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const raw=await r.text();let data;try{data=JSON.parse(raw)}catch{data=raw}
  return {status:r.status,data:data?.data&&'statusCode' in data?data.data:data};
@@ -25,6 +28,7 @@ before(async()=>{
  app.setGlobalPrefix('api');app.useGlobalPipes(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true,transformOptions:{enableImplicitConversion:true}}));
  await app.listen(0,'127.0.0.1');
  base=await app.getUrl();prisma=app.get(PrismaService);
+ badge=createBadgeFixture(()=>prisma,(body)=>req('POST','/operators/badge-pin/verify',body));
  const setup=good(await req('POST','/auth/setup',{username:'e2e-admin',password:randomUUID(),name:'E2E Synthetic',email:'e2e@example.invalid'}),201);
  token=setup.token;assert.ok(token);
  await seed();

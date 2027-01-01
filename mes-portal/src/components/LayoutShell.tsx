@@ -10,6 +10,9 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const pathname = usePathname()
 
+  // 사용자 가이드는 자체 헤더를 가진 전체 화면이다.
+  if (pathname === '/guide') return <div className="flex-1 overflow-auto">{children}</div>
+
   if (pathname?.startsWith('/login')) {
     return <main className="flex-1 overflow-auto">{children}</main>
   }

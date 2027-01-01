@@ -2,6 +2,7 @@
 const {before,after,test}=require('node:test');
 const assert=require('node:assert/strict');
 const {randomUUID,createHmac}=require('node:crypto');
+const {createBadgeFixture}=require('./badge-fixture.cjs');
 const db=new URL(process.env.DATABASE_URL||'postgresql://invalid.invalid/invalid');
 assert.ok(['127.0.0.1','localhost'].includes(db.hostname)&&db.pathname==='/mes_e2e');
 assert.equal(process.env.MES_E2E,'1');
@@ -13,7 +14,9 @@ const {ValidationPipe}=require('@nestjs/common');
 const {AppModule}=require('../dist/src/app.module');
 const {PrismaService}=require('../dist/src/prisma/prisma.service');
 let app,prisma,base,admin,viewer,operator,viewerId,operatorId,item,po,wc;
+let badge;
 async function req(method,path,body,token,headers={}){
+ if(method==='POST' && badge && token && token!==viewer) body=await badge.prepare(path,body,token);
  const r=await fetch(base+'/api'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const raw=await r.text();let data;try{data=JSON.parse(raw)}catch{data=raw}return {status:r.status,data};
 }
@@ -21,6 +24,7 @@ function is(r,status){assert.equal(r.status,status,JSON.stringify(r.data));retur
 before(async()=>{
  app=await NestFactory.create(AppModule,{logger:['error','warn']});app.setGlobalPrefix('api');app.useGlobalPipes(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true,transformOptions:{enableImplicitConversion:true}}));
  await app.listen(0,'127.0.0.1');base=await app.getUrl();prisma=app.get(PrismaService);
+ badge=createBadgeFixture(()=>prisma,(body,actor)=>req('POST','/operators/badge-pin/verify',body,actor).then(r=>({status:r.status,data:r.data?.data??r.data})));
  const password=randomUUID();
  const pair=await Promise.all([req('POST','/auth/setup',{username:'auth-e2e-admin',password,name:'E2E Admin',email:'e2e-auth@example.invalid'}),req('POST','/auth/setup',{username:'auth-e2e-admin2',password,name:'E2E Admin 2',email:'e2e-auth2@example.invalid'})]);
  assert.equal(pair.filter(r=>r.status===201).length,1,JSON.stringify(pair));

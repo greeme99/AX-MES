@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validator'
+import { IsInt, IsOptional, IsString, IsUUID, Matches, Min } from 'class-validator'
 import { Type } from 'class-transformer'
 
 export class ReportResultDto {
@@ -8,10 +8,13 @@ export class ReportResultDto {
   @IsString()
   productionLotId?: string
 
-  @ApiPropertyOptional({ description: '같은 제출 의도의 네트워크 재시도에서 재사용하는 UUID' })
-  @IsOptional()
+  @ApiProperty({ description: '같은 제출 의도의 네트워크 재시도에서 재사용하는 UUID' })
   @IsUUID()
-  submissionKey?: string
+  submissionKey: string
+
+  @ApiProperty({ description: '별도 배지·PIN 검증 API의 일회성 증명' })
+  @IsString() @Matches(/^[A-Za-z0-9_-]{40,80}$/)
+  badgeProof: string
 
   @ApiProperty({ example: 100, description: '양품 수량' })
   @Type(() => Number)
@@ -30,11 +33,6 @@ export class ReportResultDto {
   @IsOptional()
   @IsString()
   defectCode?: string
-
-  @ApiPropertyOptional({ description: '보고 작업자 ID' })
-  @IsOptional()
-  @IsString()
-  operatorId?: string
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -141,6 +141,28 @@ function LotNcrHistory({ workOrderId }: { workOrderId: string }) {
 }
 
 // ── 공정 타임라인 카드 ────────────────────────────────────────
+type MaterialRow = { lotNo: string | null; actualQty: string | number; inputAt: string | null; material: { itemCode: string; name: string; unit: string } }
+
+function LotMaterials({ rows }: { rows: MaterialRow[] }) {
+  return (
+    <div className="border border-gray-200 rounded-lg p-3">
+      <h3 className="text-[11px] font-semibold text-gray-700 mb-2">투입 자재 ({rows.length}건)</h3>
+      {rows.length === 0 ? <p className="text-[10px] text-gray-400">자재투입 기록이 없습니다</p> : (
+        <ul className="space-y-1 text-[10px] text-gray-700">
+          {rows.map((r, i) => (
+            <li key={i} className="flex flex-wrap gap-2">
+              <span className="font-mono">{r.material.itemCode}</span>
+              <span>{r.material.name}</span>
+              <span>{Number(r.actualQty)} {r.material.unit}</span>
+              <span className="font-mono text-blue-700">{r.lotNo ?? 'LOT 미등록'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function OpCard({ op, last, inspectionOnly = false }: { op: LotTraceOperation; last: boolean; inspectionOnly?: boolean }) {
   const [open, setOpen] = useState(true)
 
@@ -500,6 +522,7 @@ export default function TraceabilityScreen({ inspectionOnly = false, modelSearch
               </div>}
 
               {!inspectionOnly && <LotNcrHistory key={trace.id} workOrderId={trace.id} />}
+              {!inspectionOnly && <LotMaterials rows={(trace as unknown as { materialInputs?: MaterialRow[] }).materialInputs ?? []} />}
 
               {/* 공정 타임라인 */}
               <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-3 flex items-center gap-1.5">

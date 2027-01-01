@@ -495,11 +495,15 @@ export default function WorkOrderScreen() {
     canChange,
   )
 
+  const [statusError, setStatusError] = useState<string | null>(null)
+
   async function doQuickStatus() {
     if (!confirmState || !canChange) return
-    setBusy(true)
+    setBusy(true); setStatusError(null)
     try {
       await changeStatus(confirmState.wo.id, confirmState.status)
+    } catch (e) {
+      setStatusError(`${confirmState.wo.woNumber}: ${e instanceof Error ? e.message : '상태 변경 실패'}`)
     } finally {
       setBusy(false)
       setConfirmState(null)
@@ -551,9 +555,9 @@ export default function WorkOrderScreen() {
         </div>
 
         {/* 에러 */}
-        {error && (
-          <div className="m-4 p-3 bg-red-50 border border-red-200 rounded text-[12px] text-red-600 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" /> {error}
+        {(statusError || error) && (
+          <div role="alert" className="m-4 p-3 bg-red-50 border border-red-200 rounded text-[12px] text-red-600 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" /> {statusError || error}
           </div>
         )}
 

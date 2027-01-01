@@ -411,6 +411,10 @@ export class WorkOrderService {
       include: {
         item: true,
         routing: { select: { version: true } },
+        materialInputs: {
+          orderBy: { inputAt: 'asc' },
+          select: { lotNo: true, actualQty: true, inputAt: true, material: { select: { itemCode: true, name: true, unit: true } } },
+        },
         operations: {
           orderBy: { sequence: 'asc' },
           include: {
@@ -423,7 +427,7 @@ export class WorkOrderService {
               take: 1,
               orderBy: { startedAt: 'desc' },
             },
-            productionResults: { select: { goodQty: true, defectQty: true, reportedAt: true } },
+            productionResults: { select: { goodQty: true, defectQty: true, reportedAt: true, operatorId: true } },
             inspections: {
               select: { inspectionType: true, result: true, passQty: true, failQty: true, inspectedAt: true, note: true },
             },
@@ -432,7 +436,19 @@ export class WorkOrderService {
       },
     })
     if (!wo) throw new MesNotFoundException('WorkOrder(lotNo)', lotNo)
-    return wo
+    // 배지로 보고한 실적은 laborLog 없이 operatorId만 남는다. 계보의 작업자로 채운다.
+    const ids = wo.operations.flatMap(o => o.productionResults.map(r => r.operatorId)).filter((id): id is string => !!id)
+    const people = ids.length
+      ? await this.prisma.operator.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, employeeNo: true } })
+      : []
+    return {
+      ...wo,
+      operations: wo.operations.map(o => {
+        const reporter = people.find(p => p.id === o.productionResults.find(r => r.operatorId)?.operatorId)
+        if (o.laborLogs.length || !reporter) return o
+        return { ...o, laborLogs: [{ operator: { name: reporter.name, employeeNo: reporter.employeeNo }, startedAt: o.startedAt, endedAt: o.completedAt }] }
+      }),
+    }
   }
 
   async searchLots(query: string) {

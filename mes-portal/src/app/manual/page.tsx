@@ -7,8 +7,8 @@ export default function ManualPage() {
     <div className="mx-auto max-w-4xl space-y-4">
       <header className="rounded-xl border bg-white p-5">
         <h1 className="text-2xl font-bold">AX-MES 사용설명서</h1>
-        <p className="mt-2 text-sm text-slate-600">8개 현장 플레이북에서 쓰는 메뉴로 바로 이동합니다. 데모는 합성 데이터 조회 전용이며 실적, ERP 상태, 승인·ACK를 변경하지 않습니다.</p>
-        <Link href="/playbooks" className="mt-3 inline-block text-blue-700 underline">현장 플레이북 8개 보기</Link>
+        <p className="mt-2 text-sm text-slate-600">{PLAYBOOKS.length}개 현장 플레이북에서 쓰는 메뉴로 바로 이동합니다. 데모는 합성 데이터 조회 전용이며 실적, ERP 상태, 승인·ACK를 변경하지 않습니다.</p>
+        <Link href="/playbooks" className="mt-3 inline-block text-blue-700 underline">현장 플레이북 {PLAYBOOKS.length}개 보기</Link>
       </header>
       {steps.map(s => {
         const menu = guideMenu(s.screen)

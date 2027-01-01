@@ -1,13 +1,16 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
 import { Prisma } from '@prisma/client'
 import { PagedResult } from '../../common/response/paged-result'
 import { CreateMaterialInputDto } from './dto/create-material-input.dto'
 import { UpdateMaterialInputDto } from './dto/update-material-input.dto'
+import { MaterialScanGateService } from './material-scan-gate.service'
+import { serializable } from '../../common/db/serializable'
 
 const MATERIAL_SELECT = {
   id: true,
   lotNo: true,
+  wmsLotId: true,
   plannedQty: true,
   actualQty: true,
   inputAt: true,
@@ -46,7 +49,7 @@ function materialQuantity(value: unknown, positive = false): Prisma.Decimal {
 
 @Injectable()
 export class MaterialInputService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly scanGate: MaterialScanGateService) {}
 
   // ── 목록 조회 ─────────────────────────────────────────────────
   async findAll(workOrderId?: string) {
@@ -157,7 +160,7 @@ export class MaterialInputService {
   }
 
   // ── 생성 ─────────────────────────────────────────────────────
-  async create(dto: CreateMaterialInputDto) {
+  async create(dto: CreateMaterialInputDto, actorSub = '') {
     const plannedQty = materialQuantity(dto.plannedQty, true)
     const actualQty = materialQuantity(dto.actualQty === undefined ? 0 : dto.actualQty)
     // WO 존재 확인
@@ -168,41 +171,63 @@ export class MaterialInputService {
     const item = await this.prisma.item.findUnique({ where: { id: dto.materialId }, select: { id: true } })
     if (!item) throw new NotFoundException(`Item ${dto.materialId} not found`)
 
-    const input = await this.prisma.materialInput.create({
-      data: {
-        workOrderId: dto.workOrderId,
-        materialId:  dto.materialId,
-        lotNo:       dto.lotNo,
-        plannedQty,
-        actualQty,
-        inputAt:     actualQty.gt(0) ? new Date() : null,
-        operatorId:  dto.operatorId,
-      },
-      select: MATERIAL_SELECT,
+    const input = await serializable(this.prisma, async tx => {
+      const proof = this.scanGate.required() && actualQty.gt(0)
+        ? await this.scanGate.claim(tx, dto.scanProof, actorSub, { workOrderId: dto.workOrderId, materialId: dto.materialId, actualQty, lotNo: dto.lotNo })
+        : null
+      const created = await tx.materialInput.create({ data: {
+        workOrderId: dto.workOrderId, materialId: dto.materialId, lotNo: proof?.lotNo ?? dto.lotNo,
+        wmsLotId: proof?.wmsLotId, plannedQty, actualQty, inputAt: actualQty.gt(0) ? new Date() : null,
+        operatorId: dto.operatorId,
+      }, select: MATERIAL_SELECT })
+      if (proof) await tx.materialScanEvidence.create({ data: {
+        materialInputId: created.id, workOrderId: dto.workOrderId, materialId: dto.materialId,
+        actorSub, bomId: proof.bomId, warehouseId: proof.warehouseId, wmsLotId: proof.wmsLotId,
+        lotNo: proof.lotNo, previousQty: 0, actualQty, checkedAt: proof.createdAt,
+      } })
+      return created
     })
     return this._format(input)
   }
 
   // ── 수정 (실투입량 업데이트) ──────────────────────────────────
-  async update(id: string, dto: UpdateMaterialInputDto) {
+  async update(id: string, dto: UpdateMaterialInputDto, actorSub = '') {
     const actualQty = dto.actualQty === undefined ? undefined : materialQuantity(dto.actualQty)
-    await this.findOne(id) // 존재 확인
-    const input = await this.prisma.materialInput.update({
-      where: { id },
-      data: {
-        ...(actualQty !== undefined && { actualQty, inputAt: actualQty.gt(0) ? new Date() : null }),
-        ...(dto.lotNo     !== undefined && { lotNo: dto.lotNo }),
+    const input = await serializable(this.prisma, async tx => {
+      const before = await tx.materialInput.findUnique({ where: { id } })
+      if (!before) throw new NotFoundException(`MaterialInput ${id} not found`)
+      const nextQty = actualQty ?? before.actualQty
+      const proof = this.scanGate.required() && nextQty.gt(0)
+        ? await this.scanGate.claim(tx, dto.scanProof, actorSub, { workOrderId: before.workOrderId, materialId: before.materialId, inputId: id, actualQty: nextQty, lotNo: dto.lotNo === undefined ? undefined : dto.lotNo })
+        : null
+      const changed = await tx.materialInput.update({ where: { id }, data: {
+        ...(actualQty !== undefined && { actualQty, inputAt: nextQty.gt(0) ? new Date() : null }),
+        ...(proof ? { lotNo: proof.lotNo, wmsLotId: proof.wmsLotId } : {
+          ...(dto.lotNo !== undefined && { lotNo: dto.lotNo }),
+          ...((actualQty !== undefined || dto.lotNo !== undefined) && { wmsLotId: null }),
+        }),
         ...(dto.operatorId !== undefined && { operatorId: dto.operatorId }),
-      },
-      select: MATERIAL_SELECT,
+      }, select: MATERIAL_SELECT })
+      if (proof) await tx.materialScanEvidence.create({ data: {
+        materialInputId: id, workOrderId: before.workOrderId, materialId: before.materialId,
+        actorSub, bomId: proof.bomId, warehouseId: proof.warehouseId, wmsLotId: proof.wmsLotId,
+        lotNo: proof.lotNo, previousQty: before.actualQty, actualQty: nextQty, checkedAt: proof.createdAt,
+      } })
+      return changed
     })
     return this._format(input)
   }
 
   // ── 삭제 ─────────────────────────────────────────────────────
   async remove(id: string) {
-    await this.findOne(id)
-    await this.prisma.materialInput.delete({ where: { id } })
+    await serializable(this.prisma, async tx => {
+      const input = await tx.materialInput.findUnique({ where: { id }, select: { actualQty: true, scanEvidence: { select: { id: true }, take: 1 } } })
+      if (!input) throw new NotFoundException(`MaterialInput ${id} not found`)
+      if (input.scanEvidence.length || (this.scanGate.required() && input.actualQty.gt(0))) {
+        throw new ConflictException('실투입 검증 기록은 삭제할 수 없습니다. 수량 정정 절차를 사용하세요.')
+      }
+      await tx.materialInput.delete({ where: { id } })
+    })
     return { id }
   }
 
@@ -214,6 +239,7 @@ export class MaterialInputService {
       id:          input.id,
       workOrderId: input.workOrderId,
       lotNo:       input.lotNo,
+      wmsLotId:    input.wmsLotId,
       plannedQty:  planned,
       actualQty:   actual,
       inputAt:     input.inputAt,

@@ -5,6 +5,19 @@
 @tailwind utilities;
 
 :root {
+  /* Work App Design System semantic tokens used by the field scan and guide UI. */
+  --color-bg-canvas: #F0F2F7;
+  --color-bg-surface: #FFFFFF;
+  --color-bg-raised: #FFFFFF;
+  --color-bg-subtle: #F7F8FB;
+  --color-border: #E3E6EF;
+  --color-border-strong: #CBD1E0;
+  --color-text-primary: #111827;
+  --color-text-secondary: #5A6080;
+  --color-action: #2F6FE4;
+  --color-action-hover: #1E56C4;
+  --color-status-warning: #8A5A00;
+  --color-status-warning-bg: #FDEFCD;
   /* @ax/design-system tokens.ts와 동기화 (PoC WP1 — 드리프트 정정 2026-07-17) */
   --navy-900: #111A3A;
   --navy-800: #18244A;
@@ -15,6 +28,21 @@
   --status-normal:  #22C55E;
   --status-warning: #F59E0B;
   --status-danger:  #EF4444;
+}
+
+:root[data-theme="dark"] {
+  --color-bg-canvas: #0F1420;
+  --color-bg-surface: #171D2B;
+  --color-bg-raised: #1E2637;
+  --color-bg-subtle: #1E2637;
+  --color-border: #2A3346;
+  --color-border-strong: #3A4560;
+  --color-text-primary: #E8EAF2;
+  --color-text-secondary: #A3AAC2;
+  --color-action: #7CA9FA;
+  --color-action-hover: #83B0F9;
+  --color-status-warning: #F5C451;
+  --color-status-warning-bg: rgba(240,180,41,.16);
 }
 
 @layer base {
